@@ -1,0 +1,44 @@
+{
+  "name": "cinema-ticket-booking",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "workspaces": [
+    "services/core",
+    "services/payment",
+    "services/notification"
+  ],
+  "scripts": {
+    "db:migrate": "npm run db:migrate --workspaces --if-present",
+    "db:rollback": "npm run db:rollback --workspaces --if-present",
+    "db:seed": "npm run db:seed --workspaces --if-present",
+    "dev": "concurrently -k -n core,payment,notification -c cyan,magenta,yellow \"npm run dev -w services/core\" \"npm run dev -w services/payment\" \"npm run dev -w services/notification\"",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "tsc --noEmit",
+    "check": "npm run lint && npm run format:check && npm run typecheck && npm test",
+    "test": "vitest run --passWithNoTests"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.0",
+    "@types/cors": "^2.8.17",
+    "@types/express": "^5.0.0",
+    "@types/node": "^22.0.0",
+    "@types/pg": "^8.11.0",
+    "@types/supertest": "^6.0.0",
+    "concurrently": "^9.2.1",
+    "eslint": "^10.0.0",
+    "eslint-config-prettier": "^10.1.0",
+    "globals": "^17.0.0",
+    "prettier": "^3.0.0",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.0",
+    "typescript-eslint": "^8.0.0",
+    "vitest": "^5.1.2"
+  }
+}

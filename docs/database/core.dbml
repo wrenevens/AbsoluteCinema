@@ -1,6 +1,6 @@
-Project cinema_ticket_booking {
+Project cinema_core {
   database_type: 'PostgreSQL'
-  Note: 'One PostgreSQL database. Role core_app owns schemas auth and core; role payment_app owns schema payment. Notification service has no tables. Extension pg_trgm in schema public.'
+  Note: 'Database cinema_core_db. Role core_app owns schemas auth and core. Extension pg_trgm in schema public. Payment data belongs to the separate cinema_payment_db; no cross-service SQL access.'
 }
 
 // =====================================================
@@ -144,8 +144,8 @@ Table core.cinemas {
 
 Table core.cinema_details {
   cinema_id uuid [pk, ref: - core.cinemas.id]
-  address varchar(255)
-  city varchar(100)
+  address varchar(255) [not null]
+  city varchar(100) [not null]
   phone_number varchar(20)
 }
 
@@ -159,12 +159,12 @@ Table core.auditoriums {
 
   indexes {
     (id, cinema_id) [unique, name: 'uq_auditoriums_id_cinema', note: 'Target of fk_showtimes_auditorium_in_cinema']
-    (id, width, height) [unique, name: 'uq_auditoriums_id_size', note: 'Target of fk_seats_auditorium_size']
+    (cinema_id, name) [unique, name: 'uq_auditoriums_cinema_name']
   }
   checks {
-    `width >= 1 AND height >= 1` [name: 'ck_auditoriums_size_positive']
+    `width BETWEEN 1 AND 100 AND height BETWEEN 1 AND 100` [name: 'ck_auditoriums_size_range']
   }
-  Note: 'phòng chiếu'
+  Note: 'phòng chiếu. Grid limit 100 x 100. PostgreSQL migration core_layout_constraints.sql prevents resizing outside existing seat coordinates.'
 }
 
 Table core.seats {
@@ -179,29 +179,45 @@ Table core.seats {
     (auditorium_id, row_no, col_no) [unique]
   }
 
-  Note: 'sơ đồ ghế. A couple seat occupies (row_no, col_no) and (row_no, col_no + 1).'
+  checks {
+    `row_no >= 1 AND col_no >= 1` [name: 'ck_seats_coordinates_positive']
+  }
+
+  Note: 'sơ đồ ghế. A couple seat occupies (row_no, col_no) and (row_no, col_no + 1). PostgreSQL migration core_layout_constraints.sql enforces grid boundaries and prevents overlapping seats, including couple seats.'
 }
 // ---------- catalog ----------
 
 Table core.genres {
   id uuid [pk, default: `gen_random_uuid()`]
-  name varchar(50) [not null]
+  name varchar(50) [not null, unique]
   created_at timestamptz [not null, default: `now()`]
-  Note: 'thể loại'
+  Note: 'thể loại. Genre names are unique; normalize whitespace and case in the service if desired.'
 }
 
 Table core.movies {
   id uuid [pk, default: `gen_random_uuid()`]
-  genre_id uuid [not null, ref: > core.genres.id]
   title varchar(200) [not null]
   created_at timestamptz [not null, default: `now()`]
   Note: 'Autocomplete (Postgres-only): CREATE INDEX ix_movies_title_trgm ON core.movies USING gin (lower(title) gin_trgm_ops);'
 }
 
+Table core.movie_genres {
+  movie_id uuid [not null]
+  genre_id uuid [not null, ref: > core.genres.id]
+
+  indexes {
+    (movie_id, genre_id) [pk]
+    genre_id
+  }
+  Note: 'Many-to-many movie genres. Create or update a movie with at least one genre in a single service transaction.'
+}
+
+Ref: core.movie_genres.movie_id > core.movies.id [delete: cascade]
+
 Table core.movie_details {
   movie_id uuid [pk, ref: - core.movies.id]
   description text
-  duration_minutes int
+  duration_minutes int [not null]
   release_date date
   age_rating core.age_rating
   director varchar(100)
@@ -209,6 +225,11 @@ Table core.movie_details {
   language varchar(50)
   poster_url varchar(2048)
   trailer_url varchar(2048)
+
+  checks {
+    `duration_minutes > 0` [name: 'ck_movie_details_duration_positive']
+  }
+  Note: 'Create movie and movie_details in one service transaction; duration is required.'
 }
 
 // ---------- pricing ----------
@@ -216,6 +237,9 @@ Table core.movie_details {
 Table core.seat_prices {
   seat_type core.seat_type [pk]
   price int [not null, note: 'VND']
+  checks {
+    `price >= 0` [name: 'ck_seat_prices_price_nonnegative']
+  }
   Note: 'bảng giá'
 }
 
@@ -224,6 +248,9 @@ Table core.combos {
   name varchar(100) [not null]
   price int [not null, note: 'VND']
   created_at timestamptz [not null, default: `now()`]
+  checks {
+    `price >= 0` [name: 'ck_combos_price_nonnegative']
+  }
   Note: 'combo bắp nước'
 }
 
@@ -317,41 +344,4 @@ Table core.webhook_events {
     received_at
   }
   Note: 'Replay protection: INSERT ... ON CONFLICT DO NOTHING; 0 rows inserted = replay. Rows older than 1 day can be deleted.'
-}
-
-// =====================================================
-// PAYMENT SERVICE - schema payment
-// =====================================================
-
-Enum payment.payment_status {
-  pending
-  succeeded
-  failed
-}
-
-Enum payment.event_type {
-  payment_succeeded
-  payment_failed
-}
-
-Table payment.payments {
-  id uuid [pk, default: `gen_random_uuid()`]
-  booking_id uuid [not null, note: 'core.bookings.id (other service, no FK)']
-  amount int [not null, note: 'VND']
-  status payment.payment_status [not null, default: 'pending']
-  created_at timestamptz [not null, default: `now()`]
-
-  indexes {
-    booking_id
-  }
-}
-
-Table payment.outbox_events {
-  id uuid [pk, default: `gen_random_uuid()`, note: 'Sent as the webhook event id']
-  payment_id uuid [not null, ref: > payment.payments.id]
-  type payment.event_type [not null]
-  created_at timestamptz [not null, default: `now()`]
-  delivered_at timestamptz
-
-  Note: 'Transactional outbox: written in the same transaction as the payment status change; a worker POSTs it to core and sets delivered_at. Postgres-only: CREATE INDEX ix_outbox_events_undelivered ON payment.outbox_events (created_at) WHERE delivered_at IS NULL;'
 }

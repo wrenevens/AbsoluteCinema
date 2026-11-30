@@ -1,0 +1,41 @@
+Project cinema_payment {
+  database_type: 'PostgreSQL'
+  Note: 'Database cinema_payment_db. Role payment_app owns schema payment. Booking references are logical identifiers in cinema_core_db, not foreign keys.'
+}
+
+// =====================================================
+// PAYMENT SERVICE - schema payment
+// =====================================================
+
+Enum payment.payment_status {
+  pending
+  succeeded
+  failed
+}
+
+Enum payment.event_type {
+  payment_succeeded
+  payment_failed
+}
+
+Table payment.payments {
+  id uuid [pk, default: `gen_random_uuid()`]
+  booking_id uuid [not null, note: 'cinema_core_db: core.bookings.id (other service, no FK)']
+  amount int [not null, note: 'VND']
+  status payment.payment_status [not null, default: 'pending']
+  created_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    booking_id
+  }
+}
+
+Table payment.outbox_events {
+  id uuid [pk, default: `gen_random_uuid()`, note: 'Sent as the webhook event id']
+  payment_id uuid [not null, ref: > payment.payments.id]
+  type payment.event_type [not null]
+  created_at timestamptz [not null, default: `now()`]
+  delivered_at timestamptz
+
+  Note: 'Transactional outbox: written in the same transaction as the payment status change; a worker POSTs it to core and sets delivered_at. Postgres-only: CREATE INDEX ix_outbox_events_undelivered ON payment.outbox_events (created_at) WHERE delivered_at IS NULL;'
+}

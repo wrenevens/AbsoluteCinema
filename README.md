@@ -1,0 +1,242 @@
+# Cinema Ticket Booking
+
+SOA-based cinema ticket booking system: one React SPA (added later) and three
+Express services — **Core**, **Payment**, **Notification** — on PostgreSQL 17 with
+Knex 3.
+
+This repository currently contains the **development infrastructure, frozen core
+database migrations, demo seed data and API contracts**. Application endpoints are
+implemented by service owners against those contracts.
+
+---
+
+## 1. Quick start
+
+Requirements: Node.js **≥22**, npm, Docker with Compose.
+
+```bash
+cp .env.example .env          # then review/change the dev passwords
+docker compose up -d          # PostgreSQL 17 + Mailpit
+npm ci
+npm run db:migrate
+npm run db:seed
+npm run dev
+```
+
+Verify:
+
+| URL                            | Expected                     |
+| ------------------------------ | ---------------------------- |
+| `http://localhost:3000/health` | `core-service` alive         |
+| `http://localhost:3001/health` | `payment-service` alive      |
+| `http://localhost:3002/health` | `notification-service` alive |
+| `http://localhost:8025`        | Mailpit inbox                |
+
+`docker compose ps` should show both containers healthy. `npm run dev` runs all
+three Node services with `node --watch`.
+
+---
+
+## 2. Architecture
+
+```text
+Browser / SPA  ──REST──>  Core (:3000)       ──> cinema_core_db
+                          │                        schemas: auth, core
+                          │ service token / webhook
+                          v
+                       Payment (:3001)      ──> cinema_payment_db
+                          │                        schema: payment
+                          v
+                       Notification (:3002)  ──> no tables (Mailpit in dev)
+```
+
+- Each developer runs **their own** local PostgreSQL container. Nothing in this
+  setup points at a shared database.
+- `cinema_core_db` and `cinema_payment_db` are separate databases with separate
+  login roles. `init.sql` revokes `CONNECT` from `PUBLIC`, so `payment_app` cannot
+  connect to the core database and vice versa.
+- Services communicate only through the contracts in `docs/api/`; no cross-service SQL.
+
+### Ports and databases
+
+| Item              | Default             | Env var             |
+| ----------------- | ------------------- | ------------------- |
+| Core HTTP         | 3000                | `CORE_PORT`         |
+| Payment HTTP      | 3001                | `PAYMENT_PORT`      |
+| Notification HTTP | 3002                | `NOTIFICATION_PORT` |
+| PostgreSQL        | 5432                | `POSTGRES_PORT`     |
+| Mailpit SMTP      | 1025                | `MAILPIT_SMTP_PORT` |
+| Mailpit UI        | 8025                | `MAILPIT_UI_PORT`   |
+| Core database     | `cinema_core_db`    | `CORE_DB_NAME`      |
+| Payment database  | `cinema_payment_db` | `PAYMENT_DB_NAME`   |
+
+---
+
+## 3. Repository layout
+
+```text
+docker-compose.yml             Local infrastructure (Postgres + Mailpit)
+.env.example                   All required variables, with dev placeholders
+infrastructure/postgres/
+  init.sh                      Passes .env values to psql on first startup
+  init.sql                     Roles, databases, extensions, access boundaries
+docs/
+  constraint.md                Project requirements and constraints
+  database/
+    core.dbml                  Core design reference
+    payment.dbml               Payment design reference
+    core_layout_constraints.sql  Seat layout SQL (ported into a Knex migration)
+  api/
+    conventions.md             Shared REST standard (auth, errors, pagination, ...)
+    core-api.md                Frozen Core CRUD contracts  <-- implement against this
+    payment-api.md             Draft, not frozen
+    notification-api.md        Draft, not frozen
+services/
+  core/    knexfile.js, migrations/, seeds/, src/*.ts, tests/
+  payment/ knexfile.js, migrations/, seeds/, src/*.ts, tests/
+  notification/                src/*.ts, tests/  (no database)
+tsconfig.json                  Strict TypeScript config for services/*/src
+types/express.d.ts             Request augmentation (req.id)
+eslint.config.js               ESLint 10 flat config (JS + TypeScript)
+.prettierrc.json               Formatting rules
+.github/workflows/ci.yml       Lint + format + typecheck + tests on pushes/PRs
+```
+
+Service `src/` is **TypeScript** and runs through `tsx`. `knexfile.js`, migrations
+and seeds stay JavaScript on purpose: the Knex CLI runs them directly with no
+loader, and there is little to gain from typing SQL migration files.
+
+---
+
+## 4. npm scripts
+
+Run from the repository root:
+
+| Command               | What it does                                           |
+| --------------------- | ------------------------------------------------------ |
+| `npm ci`              | Install the locked dependency tree for all workspaces. |
+| `npm run db:migrate`  | `knex migrate:latest` in Core, then Payment.           |
+| `npm run db:rollback` | Roll back the last batch in both services.             |
+| `npm run db:seed`     | Run Core seed files (idempotent).                      |
+| `npm run dev`         | Start Core, Payment and Notification with `tsx watch`. |
+| `npm run lint`        | ESLint on JS and TS source (`lint:fix` to auto-fix).   |
+| `npm run format`      | Prettier write (`format:check` to verify only).        |
+| `npm run typecheck`   | `tsc --noEmit` with strict mode.                       |
+| `npm run check`       | All four quality gates locally, in CI order.           |
+| `npm test`            | Run Vitest across the repository.                      |
+
+Workspace-level equivalents also work, e.g. `npm run db:migrate -w services/core`.
+Run `npm run check` before opening a PR; CI runs exactly the same commands.
+
+---
+
+## 5. Database rules
+
+1. **DBML is the design reference; committed Knex migrations are the executable
+   source of truth.** Nobody creates or alters tables by hand.
+2. Never edit a migration that has been applied on another machine. Add a new
+   timestamped migration and a matching `down()` instead.
+3. Migration files must be safe to run from an empty database: `npm ci` →
+   `npm run db:migrate` → `npm run db:seed` must always work.
+4. Do not use cross-database foreign keys. Logical IDs are validated in the service.
+5. `init.sql` runs **only on a fresh Postgres volume**. Changing DB names, role
+   names or passwords requires `docker compose down -v` (this deletes local data).
+
+### What is migrated today
+
+| Migration                                | Content                                                     |
+| ---------------------------------------- | ----------------------------------------------------------- |
+| `...0001_create_schemas_and_enums`       | `auth`, `core` schemas and native enum types                |
+| `...0002_create_users_and_venue`         | users, cinemas, auditoriums, seats + checks/indexes         |
+| `...0003_create_seat_layout_constraints` | gist non-overlap + bounds/resize triggers                   |
+| `...0004_create_auth_tables`             | accounts, roles, refresh tokens, one-time tokens            |
+| `...0005_create_catalog_tables`          | genres, movies, movie_genres, movie_details + pg_trgm index |
+| `...0006_create_pricing_tables`          | seat_prices, combos, combo_details                          |
+| Payment `...0001_create_payment_schema`  | payments, outbox_events + partial index                     |
+
+**Not migrated yet (deliberately):** showtimes, bookings, booking seats/combos and
+webhook events. Their DBML is still changing; they will land in new migrations once
+the design is signed off. Do not build booking endpoints against an assumed schema.
+
+### Demo data
+
+`npm run db:seed` loads 2 cinemas, 3 auditoriums, 213 seats (including one couple
+seat per room), 6 genres, 3 movies, 3 seat prices, 2 combos and one admin account.
+It is safe to re-run: rows are deleted in foreign-key-safe order first.
+
+| Role  | Email                                        | Password                          |
+| ----- | -------------------------------------------- | --------------------------------- |
+| Admin | `admin@cinema.local` (or `SEED_ADMIN_EMAIL`) | `SEED_ADMIN_PASSWORD` from `.env` |
+
+Other roles have no seeded accounts yet. The password hash is bcrypt; change the
+dev password in `.env` if you share your screen or deploy this stack.
+
+---
+
+## 6. Implementing a CRUD module
+
+1. Read [conventions.md](./docs/api/conventions.md) and your module section in
+   [core-api.md](./docs/api/core-api.md).
+2. Add Zod schemas for path/query/body, derive DTO types with `z.infer`, and reuse
+   the schemas for OpenAPI via `zod-to-openapi` — one source of truth for runtime
+   validation, TypeScript types and documentation.
+3. Add a router under `services/core/src/routes/`, mount it in
+   `services/core/src/app.ts` under `/api/v1`, and use the existing helpers:
+   - `ok` / `created` / `noContent` from `src/http/responses.ts`
+   - `ApiError` / `errorHandler` from `src/http/errors.ts`
+   - `authenticate`, `authorize`, `scopeToCinema`, `verifyResourceOwnership` from
+     `src/middleware/auth.ts` (fail-closed stubs; implement when auth is frozen)
+   - `db` from `src/db.ts` (Knex, parameterized queries, allowlisted sort columns)
+4. Add Supertest integration tests in `services/core/tests/` with at least one
+   success and one error case per endpoint.
+5. Run `npm run check`, then update `core-api.md` in the same PR if the contract
+   changes (team agreement required for shared conventions).
+
+---
+
+## 7. Quality gates and CI
+
+`.github/workflows/ci.yml` runs on every push to `main` and on every pull request:
+
+1. `npm ci` (locked dependencies, `node-version: 22`)
+2. `npm run lint` — ESLint 10 flat config with `typescript-eslint`; unused
+   parameters prefixed `_` are allowed for middleware interfaces.
+3. `npm run format:check` — Prettier; run `npm run format` to fix failures.
+4. `npm run typecheck` — strict `tsc --noEmit` over `services/*/src`.
+5. `npm test` — Vitest.
+
+No database is required by CI yet, so contributors do not need Docker to get a
+green build. Deployment (CD) is intentionally deferred until the services and
+their Docker images exist.
+
+---
+
+## 8. Status of the work
+
+| Area                                   | Status                                         |
+| -------------------------------------- | ---------------------------------------------- |
+| Docker Compose + DB bootstrap          | Done                                           |
+| Core foundation migrations + seeds     | Done                                           |
+| Core CRUD contracts                    | Done                                           |
+| Shared middleware interfaces           | Done (fail-closed stubs)                       |
+| TypeScript source + strict typecheck   | Done                                           |
+| ESLint + Prettier + GitHub Actions CI  | Done                                           |
+| Showtime / Booking / Payment DBML      | `[ONWORKING WITH THE .dbml, NEED UPDATE SOON]` |
+| Payment and Notification API contracts | Draft                                          |
+| Shared staging deployment / CD         | Later                                          |
+
+---
+
+## 9. Troubleshooting
+
+| Symptom                                                 | Fix                                                                                                 |
+| ------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `Missing CORE_DB_HOST...`                               | Copy `.env.example` to `.env` and fill in the values.                                               |
+| `permission denied for database ...`                    | You are using the wrong role/database pair; each service must use its own `*_DB_*` variables.       |
+| Init SQL changes have no effect                         | Init scripts run once. `docker compose down -v`, then `docker compose up -d` (destroys local data). |
+| `knex_migrations` already exists but tables are missing | Run `npm run db:rollback`, then `npm run db:migrate` again.                                         |
+| `docker compose` cannot connect to the daemon           | Start Docker Desktop / the Docker service and re-run.                                               |
+| Seat insert rejected by `ex_seats_no_overlap`           | A couple seat occupies two columns; `colNo + 1` must be free.                                       |
+| `npm run typecheck` fails in `app.ts`                   | Check the Express 5 handler types; handlers must not return `Response` from async callbacks.        |
+| `npm run format:check` fails                            | Run `npm run format`, then commit the changes.                                                      |
+| `npm run lint` fails on `_req` / `_res`                 | Only deliberately unused parameters may use the `_` prefix; remove others.                          |

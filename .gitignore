@@ -1,0 +1,28 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+
+# Logs and coverage
+*.log
+logs/
+coverage/
+
+# Build / caches
+dist/
+build/
+.vite/
+*.tsbuildinfo
+.npm/
+
+# Editors / OS
+.DS_Store
+.idea/
+.vscode/
+
+# Docker data is in a named volume; keep any bind-mount leftovers out of git.
+infrastructure/postgres/data/

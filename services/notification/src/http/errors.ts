@@ -1,0 +1,58 @@
+import type { NextFunction, Request, Response } from 'express';
+import { config } from '../config.js';
+
+// Shared error envelope: docs/api/conventions.md section 4.2.
+export class ApiError extends Error {
+  readonly status: number;
+  readonly code: string;
+  readonly details: unknown;
+
+  constructor(status: number, code: string, message: string, details: unknown = null) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code;
+    this.details = details;
+  }
+}
+
+interface RequestError {
+  status?: number;
+  type?: string;
+}
+
+export function errorHandler(
+  err: unknown,
+  _req: Request,
+  res: Response,
+  _next: NextFunction,
+): void {
+  if (res.headersSent) return;
+
+  let status = 500;
+  let code = 'INTERNAL_ERROR';
+  let message = 'Unexpected server error.';
+  let details: unknown = null;
+
+  if (err instanceof ApiError) {
+    status = err.status;
+    code = err.code;
+    details = err.details;
+    message = err.message;
+  } else {
+    const error = (err ?? {}) as RequestError;
+    if (error.status === 400 || error.type === 'entity.parse.failed') {
+      status = 400;
+      code = 'VALIDATION_ERROR';
+      message = 'Malformed request body.';
+    }
+  }
+
+  if (status >= 500 && config.env === 'production') details = null;
+
+  res.status(status).json({
+    success: false,
+    error: { code, message, details },
+    meta: { requestId: res.locals.requestId ?? null },
+  });
+}
