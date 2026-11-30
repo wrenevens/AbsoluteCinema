@@ -1,5 +1,4 @@
 import type { NextFunction, Request, Response } from 'express';
-import { config } from '../config.js';
 
 // Shared error envelope: docs/api/conventions.md section 4.2.
 export class ApiError extends Error {
@@ -59,7 +58,7 @@ export function errorHandler(
     }
   }
 
-  if (status >= 500 && config.env === 'production') {
+  if (status >= 500 && process.env.NODE_ENV === 'production') {
     // Never expose stack traces, SQL or infrastructure details.
     details = null;
   }
