@@ -1,13 +1,23 @@
 import { randomUUID } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type { NextFunction, Request, Response } from 'express';
 import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
 import pino from 'pino';
 import { pinoHttp } from 'pino-http';
+import swaggerUi from 'swagger-ui-express';
+import YAML from 'yaml';
 import { config } from './config.js';
 import { db } from './db.js';
 import { ApiError, errorHandler } from './http/errors.js';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const openapiSpec = YAML.parse(
+  fs.readFileSync(path.resolve(here, '../openai.yaml'), 'utf8'),
+) as Record<string, unknown>;
 
 const ok = (res: Response, data: unknown, status = 200): void => {
   res.status(status).json({ success: true, data, meta: null });
@@ -31,9 +41,11 @@ export function createApp(): express.Express {
       autoLogging: { ignore: (req) => req.url === '/health' },
     }),
   );
-  app.use(helmet());
+  app.use(helmet({ contentSecurityPolicy: false }));
   app.use(cors({ origin: config.corsOrigin, credentials: true }));
   app.use(express.json({ limit: '1mb' }));
+
+  app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(openapiSpec));
 
   app.get('/health', (_req, res) => {
     ok(res, { status: 'ok', service: 'payment-service' });

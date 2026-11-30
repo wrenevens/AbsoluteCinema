@@ -25,12 +25,15 @@ npm run dev
 
 Verify:
 
-| URL                            | Expected                     |
-| ------------------------------ | ---------------------------- |
-| `http://localhost:3000/health` | `core-service` alive         |
-| `http://localhost:3001/health` | `payment-service` alive      |
-| `http://localhost:3002/health` | `notification-service` alive |
-| `http://localhost:8025`        | Mailpit inbox                |
+| URL                              | Expected                        |
+| -------------------------------- | ------------------------------- |
+| `http://localhost:3000/health`   | `core-service` alive            |
+| `http://localhost:3001/health`   | `payment-service` alive         |
+| `http://localhost:3002/health`   | `notification-service` alive    |
+| `http://localhost:3000/api-docs` | Core Swagger UI                 |
+| `http://localhost:3001/api-docs` | Payment Swagger UI (draft)      |
+| `http://localhost:3002/api-docs` | Notification Swagger UI (draft) |
+| `http://localhost:8025`          | Mailpit inbox                   |
 
 `docker compose ps` should show both containers healthy. `npm run dev` runs all
 three Node services with `node --watch`.
@@ -92,9 +95,9 @@ docs/
     payment-api.md             Draft, not frozen
     notification-api.md        Draft, not frozen
 services/
-  core/    knexfile.js, migrations/, seeds/, src/*.ts, tests/
-  payment/ knexfile.js, migrations/, seeds/, src/*.ts, tests/
-  notification/                src/*.ts, tests/  (no database)
+  core/    knexfile.js, migrations/, seeds/, src/*.ts, tests/, openai.yaml
+  payment/ knexfile.js, migrations/, seeds/, src/*.ts, tests/, openai.yaml
+  notification/                src/*.ts, tests/, openai.yaml  (no database)
 tsconfig.json                  Strict TypeScript config for services/*/src
 types/express.d.ts             Request augmentation (req.id)
 eslint.config.js               ESLint 10 flat config (JS + TypeScript)

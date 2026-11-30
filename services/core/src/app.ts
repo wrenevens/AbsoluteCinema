@@ -1,14 +1,26 @@
 import { randomUUID } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type { NextFunction, Request, Response } from 'express';
 import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
 import pino from 'pino';
 import { pinoHttp } from 'pino-http';
+import swaggerUi from 'swagger-ui-express';
+import YAML from 'yaml';
 import { config } from './config.js';
 import { db } from './db.js';
 import { ApiError, errorHandler } from './http/errors.js';
 import { ok } from './http/responses.js';
+import { createGenreRepository } from './modules/genres/genre.repository.js';
+import { createGenresRouter } from './modules/genres/genre.router.js';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const openapiSpec = YAML.parse(
+  fs.readFileSync(path.resolve(here, '../openai.yaml'), 'utf8'),
+) as Record<string, unknown>;
 
 export function createApp(): express.Express {
   const app = express();
@@ -29,9 +41,11 @@ export function createApp(): express.Express {
       autoLogging: { ignore: (req) => req.url === '/health' },
     }),
   );
-  app.use(helmet());
+  app.use(helmet({ contentSecurityPolicy: false }));
   app.use(cors({ origin: config.corsOrigin, credentials: true }));
   app.use(express.json({ limit: '1mb' }));
+
+  app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(openapiSpec));
 
   app.get('/health', (_req, res) => {
     ok(res, { status: 'ok', service: 'core-service' });
@@ -46,8 +60,7 @@ export function createApp(): express.Express {
     }
   });
 
-  // Route modules for the frozen CRUD resources are added here by service owners.
-  // app.use('/api/v1', router);
+  app.use('/api/v1', createGenresRouter(createGenreRepository(db)));
 
   app.use((req: Request, _res: Response, next: NextFunction) => {
     next(new ApiError(404, 'RESOURCE_NOT_FOUND', `No route for ${req.method} ${req.path}.`));

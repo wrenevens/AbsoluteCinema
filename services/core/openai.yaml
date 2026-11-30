@@ -1,0 +1,352 @@
+openapi: 3.1.0
+info:
+  title: AbsoluteCinema Core Service - Genres Catalog
+  version: 1.0.0
+  description: |
+    Simple CRUD API for the genres catalog in the Core service.
+    This specification follows the shared API conventions in `docs/api/conventions.md`.
+servers:
+  - url: http://localhost:3000/api/v1
+    description: Local development
+tags:
+  - name: Genres
+    description: Genre catalog CRUD operations
+
+paths:
+  /genres:
+    get:
+      tags: [Genres]
+      summary: List genres
+      description: Returns a paginated list of genres.
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+        - name: search
+          in: query
+          description: Case-insensitive search by genre name.
+          required: false
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 100
+        - name: sortBy
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [name, createdAt]
+            default: createdAt
+        - name: sortOrder
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [asc, desc]
+            default: desc
+      responses:
+        '200':
+          description: Genres listed successfully.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenreListResponse'
+              example:
+                success: true
+                data:
+                  - id: '00000000-0000-4000-8000-000000000051'
+                    name: Action
+                    createdAt: '2026-11-30T10:00:00Z'
+                meta:
+                  pagination:
+                    page: 1
+                    limit: 20
+                    totalItems: 1
+                    totalPages: 1
+        '400':
+          $ref: '#/components/responses/BadRequest'
+    post:
+      tags: [Genres]
+      summary: Create a genre
+      description: Creates a new genre. Admin-only in the frozen contract; auth wiring may be added later.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateGenreRequest'
+            example:
+              name: Action
+      responses:
+        '201':
+          description: Genre created.
+          headers:
+            Location:
+              description: URL of the created genre.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenreResponse'
+              example:
+                success: true
+                data:
+                  id: '00000000-0000-4000-8000-000000000051'
+                  name: Action
+                  createdAt: '2026-11-30T10:00:00Z'
+                meta: null
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+
+  /genres/{genreId}:
+    parameters:
+      - $ref: '#/components/parameters/GenreId'
+    get:
+      tags: [Genres]
+      summary: Get a genre by ID
+      responses:
+        '200':
+          description: Genre found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenreResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [Genres]
+      summary: Update a genre
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateGenreRequest'
+            example:
+              name: Adventure
+      responses:
+        '200':
+          description: Genre updated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenreResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+    delete:
+      tags: [Genres]
+      summary: Delete a genre
+      responses:
+        '204':
+          description: Genre deleted.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Genre is referenced by another resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                success: false
+                error:
+                  code: RESOURCE_IN_USE
+                  message: Genre is linked to one or more movies.
+                  details: null
+                meta:
+                  requestId: req-abc123
+
+components:
+  parameters:
+    GenreId:
+      name: genreId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    Page:
+      name: page
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    Limit:
+      name: limit
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+
+  schemas:
+    Genre:
+      type: object
+      additionalProperties: false
+      required: [id, name, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          minLength: 1
+          maxLength: 50
+        createdAt:
+          type: string
+          format: date-time
+
+    CreateGenreRequest:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 50
+
+    UpdateGenreRequest:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 50
+
+    PaginationMeta:
+      type: object
+      additionalProperties: false
+      required: [page, limit, totalItems, totalPages]
+      properties:
+        page:
+          type: integer
+          minimum: 1
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 100
+        totalItems:
+          type: integer
+          minimum: 0
+        totalPages:
+          type: integer
+          minimum: 0
+
+    GenreResponse:
+      type: object
+      additionalProperties: false
+      required: [success, data, meta]
+      properties:
+        success:
+          type: boolean
+          const: true
+        data:
+          $ref: '#/components/schemas/Genre'
+        meta:
+          type: 'null'
+
+    GenreListResponse:
+      type: object
+      additionalProperties: false
+      required: [success, data, meta]
+      properties:
+        success:
+          type: boolean
+          const: true
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Genre'
+        meta:
+          type: object
+          additionalProperties: false
+          required: [pagination]
+          properties:
+            pagination:
+              $ref: '#/components/schemas/PaginationMeta'
+
+    ErrorDetail:
+      type: object
+      additionalProperties: false
+      required: [field, message]
+      properties:
+        field:
+          type: string
+        message:
+          type: string
+
+    ErrorResponse:
+      type: object
+      additionalProperties: false
+      required: [success, error, meta]
+      properties:
+        success:
+          type: boolean
+          const: false
+        error:
+          type: object
+          additionalProperties: false
+          required: [code, message, details]
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+            details:
+              oneOf:
+                - type: array
+                  items:
+                    $ref: '#/components/schemas/ErrorDetail'
+                - type: 'null'
+        meta:
+          type: object
+          additionalProperties: false
+          required: [requestId]
+          properties:
+            requestId:
+              type: [string, 'null']
+
+  responses:
+    BadRequest:
+      description: Invalid request format or parameters.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    NotFound:
+      description: Resource not found.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Conflict:
+      description: Resource conflict.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    UnprocessableContent:
+      description: Semantic validation failed.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
