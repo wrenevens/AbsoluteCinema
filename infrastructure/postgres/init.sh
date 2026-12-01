@@ -22,4 +22,4 @@ psql -v ON_ERROR_STOP=1 \
   -v payment_db_name="$PAYMENT_DB_NAME" \
   -v payment_app_role="$PAYMENT_DB_USER" \
   -v payment_app_password="$PAYMENT_DB_PASSWORD" \
-  -f /docker-entrypoint-initdb.d/02-init.sql
+  -f /opt/postgres-init.sql
