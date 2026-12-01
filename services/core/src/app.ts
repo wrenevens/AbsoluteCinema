@@ -14,8 +14,16 @@ import { config } from './config.js';
 import { db } from './db.js';
 import { ApiError, errorHandler } from './http/errors.js';
 import { ok } from './http/responses.js';
+import { createAuditoriumRepository } from './modules/auditoriums/auditorium.repository.js';
+import { createAuditoriumsRouter } from './modules/auditoriums/auditorium.router.js';
+import { createCinemaRepository } from './modules/cinemas/cinema.repository.js';
+import { createCinemasRouter } from './modules/cinemas/cinema.router.js';
 import { createGenreRepository } from './modules/genres/genre.repository.js';
 import { createGenresRouter } from './modules/genres/genre.router.js';
+import { createSeatPriceRepository } from './modules/seat-prices/seat-price.repository.js';
+import { createSeatPricesRouter } from './modules/seat-prices/seat-price.router.js';
+import { createSeatRepository } from './modules/seats/seat.repository.js';
+import { createSeatsRouter } from './modules/seats/seat.router.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const openapiSpec = YAML.parse(
@@ -61,6 +69,10 @@ export function createApp(): express.Express {
   });
 
   app.use('/api/v1', createGenresRouter(createGenreRepository(db)));
+  app.use('/api/v1', createCinemasRouter(createCinemaRepository(db)));
+  app.use('/api/v1', createAuditoriumsRouter(createAuditoriumRepository(db)));
+  app.use('/api/v1', createSeatsRouter(createSeatRepository(db)));
+  app.use('/api/v1', createSeatPricesRouter(createSeatPriceRepository(db)));
 
   app.use((req: Request, _res: Response, next: NextFunction) => {
     next(new ApiError(404, 'RESOURCE_NOT_FOUND', `No route for ${req.method} ${req.path}.`));
