@@ -27,6 +27,8 @@ import { createCinemaRepository } from './modules/cinemas/cinema.repository.js';
 import { createCinemasRouter } from './modules/cinemas/cinema.router.js';
 import { createGenreRepository } from './modules/genres/genre.repository.js';
 import { createGenresRouter } from './modules/genres/genre.router.js';
+import { createMovieRepository } from './modules/movies/movie.repository.js';
+import { createMoviesRouter } from './modules/movies/movie.router.js';
 import { createSeatPriceRepository } from './modules/seat-prices/seat-price.repository.js';
 import { createSeatPricesRouter } from './modules/seat-prices/seat-price.router.js';
 import { createSeatRepository } from './modules/seats/seat.repository.js';
@@ -125,6 +127,7 @@ export function createApp(): express.Express {
   );
   app.use('/api/v1', createUsersRouter(createUserRepository(db), authenticate));
   app.use('/api/v1', createGenresRouter(createGenreRepository(db), authenticate));
+  app.use('/api/v1', createMoviesRouter(createMovieRepository(db), authenticate));
   app.use('/api/v1', createCinemasRouter(createCinemaRepository(db), authenticate));
   app.use('/api/v1', createAuditoriumsRouter(createAuditoriumRepository(db), authenticate));
   app.use('/api/v1', createSeatsRouter(createSeatRepository(db), authenticate));

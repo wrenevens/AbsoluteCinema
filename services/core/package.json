@@ -9,6 +9,7 @@
     "db:migrate": "knex migrate:latest",
     "db:rollback": "knex migrate:rollback",
     "db:seed": "knex seed:run",
+    "openapi:movies": "tsx scripts/generate-movie-openapi.ts",
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
@@ -30,6 +31,7 @@
     "zod": "^4.1.0"
   },
   "devDependencies": {
+    "@asteasolutions/zod-to-openapi": "9.1.0",
     "@types/cookie-parser": "^1.4.10",
     "@types/nodemailer": "^8.0.2",
     "@types/swagger-ui-express": "^4.1.8",

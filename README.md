@@ -131,6 +131,15 @@ Run from the repository root:
 Workspace-level equivalents also work, e.g. `npm run db:migrate -w services/core`.
 Run `npm run check` before opening a PR; CI runs exactly the same commands.
 
+Run `npm run openapi:movies -w services/core` after editing a Movie Catalog
+schema or operation to regenerate its entries in `services/core/openai.yaml`.
+If Core is already running, restart it to load the regenerated Swagger
+specification.
+
+Run `npm exec -- tsx services/core/tests/movies.postgres.integration.ts` to verify
+Movie Catalog against a migrated local Core database. The script rolls back
+its fixtures.
+
 ---
 
 ## 5. Database rules
