@@ -7,6 +7,7 @@
     "node": ">=22"
   },
   "workspaces": [
+    "apps/web",
     "services/core",
     "services/payment",
     "services/notification"
@@ -16,6 +17,7 @@
     "db:rollback": "npm run db:rollback --workspaces --if-present",
     "db:seed": "npm run db:seed --workspaces --if-present",
     "dev": "concurrently -k -n core,payment,notification -c cyan,magenta,yellow \"npm run dev -w services/core\" \"npm run dev -w services/payment\" \"npm run dev -w services/notification\"",
+    "dev:web": "npm run dev -w apps/web",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",

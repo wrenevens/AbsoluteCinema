@@ -6,9 +6,9 @@ import tseslint from 'typescript-eslint';
 export default tseslint.config(
   {
     ignores: [
-      'node_modules/**',
-      'coverage/**',
-      'dist/**',
+      '**/node_modules/**',
+      '**/coverage/**',
+      '**/dist/**',
       'package-lock.json',
       // Design/reference documents are not executable source.
       'docs/**',

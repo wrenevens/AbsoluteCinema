@@ -21,6 +21,9 @@ npm ci
 npm run db:migrate
 npm run db:seed
 npm run dev
+
+# In a second terminal, start the React SPA
+npm run dev:web
 ```
 
 Verify:
@@ -34,6 +37,7 @@ Verify:
 | `http://localhost:3001/api-docs` | Payment Swagger UI (draft)      |
 | `http://localhost:3002/api-docs` | Notification Swagger UI (draft) |
 | `http://localhost:8025`          | Mailpit inbox                   |
+| `http://localhost:5173`          | React SPA                       |
 
 `docker compose ps` should show both containers healthy. `npm run dev` runs all
 three Node services with `node --watch`.
@@ -98,6 +102,8 @@ services/
   core/    knexfile.js, migrations/, seeds/, src/*.ts, tests/, openai.yaml
   payment/ knexfile.js, migrations/, seeds/, src/*.ts, tests/, openai.yaml
   notification/                src/*.ts, tests/, openai.yaml  (no database)
+apps/
+  web/     React 19 + Vite SPA (customer and admin route layout)
 tsconfig.json                  Strict TypeScript config for services/*/src
 types/express.d.ts             Request augmentation (req.id)
 eslint.config.js               ESLint 10 flat config (JS + TypeScript)
