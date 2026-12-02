@@ -195,20 +195,7 @@ npm run db:seed
 npm run dev
 ```
 
-Frontend chạy ở terminal khác:
-
-```bash
-cd apps/web
-npm ci
-Copy-Item .env.example .env   # PowerShell
-npm run dev
-```
-
-Với Git Bash, dùng `cp .env.example .env` thay cho `Copy-Item`.
-
-Frontend local mặc định dùng Core API tại `http://localhost:3000` (cấu hình bằng
-`VITE_API_URL` trong `apps/web/.env`).
-
+Frontend portals (admin/client) will be integrated later as separate app workspaces.
 ---
 
 ## 5. npm scripts
@@ -239,9 +226,6 @@ Dockerfile.service               Dockerfile dùng chung cho backend services
 infrastructure/postgres/
   init.sh                        Khởi tạo role/database và gọi init.sql
   init.sql                       SQL khởi tạo database, quyền và extensions
-apps/web/
-  Dockerfile                     Multi-stage build frontend + Nginx
-  nginx.conf                     Nginx config cho SPA
 docs/
   constraint.md                  Project requirements and constraints
   database/                      DBML và SQL database reference

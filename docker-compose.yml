@@ -127,20 +127,5 @@ services:
     ports:
       - "${NOTIFICATION_PORT:-3002}:3002"
 
-  web:
-    build:
-      context: ./apps/web
-      dockerfile: Dockerfile
-      args:
-        VITE_API_URL: http://localhost:${CORE_PORT:-3000}
-    container_name: absolutecinema-web
-    restart: unless-stopped
-    ports:
-      - "5173:80"
-    depends_on:
-      - core
-      - payment
-      - notification
-
 volumes:
   pgdata:
