@@ -39,6 +39,25 @@ export function createSeatRepository(db: Knex) {
   const table = () => db<SeatRow>('core.seats');
 
   return {
+    /** Owning cinema of an auditorium; used for manager cinema scope. */
+    async getCinemaIdByAuditorium(auditoriumId: string): Promise<string | null> {
+      const row = await db('core.auditoriums')
+        .select<{ cinema_id: string }>('cinema_id')
+        .where({ id: auditoriumId })
+        .first();
+      return row?.cinema_id ?? null;
+    },
+
+    /** Owning cinema of a seat (seat -> auditorium -> cinema). */
+    async getCinemaIdBySeat(seatId: string): Promise<string | null> {
+      const row = await db('core.seats as s')
+        .join('core.auditoriums as a', 'a.id', 's.auditorium_id')
+        .select<{ cinema_id: string }>('a.cinema_id')
+        .where('s.id', seatId)
+        .first();
+      return row?.cinema_id ?? null;
+    },
+
     async getAuditoriumGrid(auditoriumId: string): Promise<AuditoriumGridRow | null> {
       const row = await db<AuditoriumGridRow>('core.auditoriums')
         .select('id', 'width', 'height')
