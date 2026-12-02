@@ -123,9 +123,16 @@ export function createSeatRepository(db: Knex) {
 
         const inserted = (await trx('core.seats')
           .insert(toInsert)
-          .returning(['id', 'auditorium_id', 'row_no', 'col_no', 'type', 'created_at'])) as SeatRow[];
+          .returning([
+            'id',
+            'auditorium_id',
+            'row_no',
+            'col_no',
+            'type',
+            'created_at',
+          ])) as SeatRow[];
 
-        inserted.sort((a, b) => (a.row_no - b.row_no) || (a.col_no - b.col_no));
+        inserted.sort((a, b) => a.row_no - b.row_no || a.col_no - b.col_no);
 
         return {
           auditoriumId: grid.id,

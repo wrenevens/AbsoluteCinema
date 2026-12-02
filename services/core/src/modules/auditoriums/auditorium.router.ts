@@ -83,7 +83,9 @@ export function createAuditoriumsRouter(repo: AuditoriumRepository): Router {
       } catch (err) {
         const dbErr = err as { code?: string };
         if (dbErr.code === '23505') {
-          next(new ApiError(409, 'DUPLICATE_RESOURCE', 'Auditorium name already exists in cinema.'));
+          next(
+            new ApiError(409, 'DUPLICATE_RESOURCE', 'Auditorium name already exists in cinema.'),
+          );
           return;
         }
         next(err);
@@ -105,7 +107,9 @@ export function createAuditoriumsRouter(repo: AuditoriumRepository): Router {
       } catch (err) {
         const dbErr = err as { code?: string };
         if (dbErr.code === '23505') {
-          next(new ApiError(409, 'DUPLICATE_RESOURCE', 'Auditorium name already exists in cinema.'));
+          next(
+            new ApiError(409, 'DUPLICATE_RESOURCE', 'Auditorium name already exists in cinema.'),
+          );
           return;
         }
         if (dbErr.code === '23514') {

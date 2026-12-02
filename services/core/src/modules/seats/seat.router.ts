@@ -28,7 +28,11 @@ function parseOrThrow<T>(schema: z.ZodType<T>, data: unknown, status: 400 | 422)
 
 function mapSeatDbError(err: unknown): ApiError | null {
   const dbErr = err as { code?: string; constraint?: string };
-  if (dbErr.code === '23P01' || dbErr.constraint === 'ex_seats_no_overlap' || dbErr.code === '23505') {
+  if (
+    dbErr.code === '23P01' ||
+    dbErr.constraint === 'ex_seats_no_overlap' ||
+    dbErr.code === '23505'
+  ) {
     return new ApiError(
       409,
       'SEAT_OVERLAP',

@@ -1,0 +1,256 @@
+import express from 'express';
+import request from 'supertest';
+import { describe, expect, it, vi } from 'vitest';
+import { errorHandler } from '../src/http/errors.js';
+import { createAuditoriumsRouter } from '../src/modules/auditoriums/auditorium.router.js';
+import type { AuditoriumRepository } from '../src/modules/auditoriums/auditorium.repository.js';
+
+function makeApp(repo: AuditoriumRepository) {
+  const app = express();
+  app.use(express.json());
+  app.use((req, res, next) => {
+    res.locals.requestId = 'req-test';
+    next();
+  });
+  app.use('/api/v1', createAuditoriumsRouter(repo));
+  app.use(errorHandler);
+  return app;
+}
+
+const cinemaId = '00000000-0000-4000-8000-000000000010';
+const auditoriumId = '00000000-0000-4000-8000-000000000020';
+
+const sampleAuditorium = {
+  id: auditoriumId,
+  cinemaId,
+  name: 'Room 3',
+  width: 12,
+  height: 8,
+  createdAt: '2026-11-30T10:00:00.000Z',
+};
+
+function makeRepo(overrides: Partial<AuditoriumRepository> = {}): AuditoriumRepository {
+  return {
+    cinemaExists: vi.fn().mockResolvedValue(true),
+    listByCinema: vi.fn().mockResolvedValue({ items: [sampleAuditorium], totalItems: 1 }),
+    findById: vi.fn().mockResolvedValue(sampleAuditorium),
+    create: vi.fn().mockResolvedValue(sampleAuditorium),
+    update: vi.fn().mockResolvedValue(sampleAuditorium),
+    delete: vi.fn().mockResolvedValue(true),
+    ...overrides,
+  };
+}
+
+describe('GET /api/v1/cinemas/:cinemaId/auditoriums', () => {
+  it('returns paginated auditoriums', async () => {
+    const repo = makeRepo();
+    const app = makeApp(repo);
+
+    const res = await request(app).get(
+      `/api/v1/cinemas/${cinemaId}/auditoriums?page=1&limit=10&sortBy=name&sortOrder=asc`,
+    );
+
+    expect(res.status).toBe(200);
+    expect(res.body.success).toBe(true);
+    expect(res.body.data).toEqual([sampleAuditorium]);
+    expect(res.body.meta.pagination).toEqual({
+      page: 1,
+      limit: 10,
+      totalItems: 1,
+      totalPages: 1,
+    });
+    expect(repo.listByCinema).toHaveBeenCalledWith(cinemaId, {
+      page: 1,
+      limit: 10,
+      sortBy: 'name',
+      sortOrder: 'asc',
+    });
+  });
+
+  it('returns 404 when the cinema is missing', async () => {
+    const app = makeApp(makeRepo({ cinemaExists: vi.fn().mockResolvedValue(false) }));
+
+    const res = await request(app).get(`/api/v1/cinemas/${cinemaId}/auditoriums`);
+
+    expect(res.status).toBe(404);
+    expect(res.body.error.code).toBe('RESOURCE_NOT_FOUND');
+  });
+
+  it('returns 400 for invalid query or uuid', async () => {
+    const app = makeApp(makeRepo());
+
+    expect((await request(app).get(`/api/v1/cinemas/${cinemaId}/auditoriums?limit=0`)).status).toBe(
+      400,
+    );
+    expect((await request(app).get('/api/v1/cinemas/not-a-uuid/auditoriums')).status).toBe(400);
+  });
+});
+
+describe('GET /api/v1/auditoriums/:auditoriumId', () => {
+  it('returns an auditorium', async () => {
+    const app = makeApp(makeRepo());
+
+    const res = await request(app).get(`/api/v1/auditoriums/${auditoriumId}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ success: true, data: sampleAuditorium, meta: null });
+  });
+
+  it('returns 404 when missing', async () => {
+    const app = makeApp(makeRepo({ findById: vi.fn().mockResolvedValue(null) }));
+
+    const res = await request(app).get(`/api/v1/auditoriums/${auditoriumId}`);
+
+    expect(res.status).toBe(404);
+    expect(res.body.error.code).toBe('RESOURCE_NOT_FOUND');
+  });
+
+  it('returns 400 for invalid uuid', async () => {
+    const app = makeApp(makeRepo());
+
+    const res = await request(app).get('/api/v1/auditoriums/not-a-uuid');
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('VALIDATION_ERROR');
+  });
+});
+
+describe('POST /api/v1/cinemas/:cinemaId/auditoriums', () => {
+  it('creates an auditorium', async () => {
+    const repo = makeRepo();
+    const app = makeApp(repo);
+    const body = { name: 'Room 3', width: 12, height: 8 };
+
+    const res = await request(app).post(`/api/v1/cinemas/${cinemaId}/auditoriums`).send(body);
+
+    expect(res.status).toBe(201);
+    expect(res.headers.location).toBe(`/api/v1/auditoriums/${auditoriumId}`);
+    expect(res.body).toEqual({ success: true, data: sampleAuditorium, meta: null });
+    expect(repo.create).toHaveBeenCalledWith(cinemaId, body);
+  });
+
+  it('returns 404 when the cinema is missing', async () => {
+    const app = makeApp(makeRepo({ cinemaExists: vi.fn().mockResolvedValue(false) }));
+
+    const res = await request(app)
+      .post(`/api/v1/cinemas/${cinemaId}/auditoriums`)
+      .send({ name: 'Room 3', width: 12, height: 8 });
+
+    expect(res.status).toBe(404);
+    expect(res.body.error.code).toBe('RESOURCE_NOT_FOUND');
+  });
+
+  it('rejects dimensions outside 1-100', async () => {
+    const app = makeApp(makeRepo());
+
+    const res = await request(app)
+      .post(`/api/v1/cinemas/${cinemaId}/auditoriums`)
+      .send({ name: 'Room 3', width: 0, height: 101 });
+
+    expect(res.status).toBe(422);
+    expect(res.body.error.code).toBe('VALIDATION_ERROR');
+  });
+
+  it('maps duplicate name to 409', async () => {
+    const repo = makeRepo({ create: vi.fn().mockRejectedValue({ code: '23505' }) });
+    const app = makeApp(repo);
+
+    const res = await request(app)
+      .post(`/api/v1/cinemas/${cinemaId}/auditoriums`)
+      .send({ name: 'Room 3', width: 12, height: 8 });
+
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe('DUPLICATE_RESOURCE');
+  });
+});
+
+describe('PATCH /api/v1/auditoriums/:auditoriumId', () => {
+  it('updates an auditorium', async () => {
+    const repo = makeRepo({
+      update: vi.fn().mockResolvedValue({ ...sampleAuditorium, name: 'Room 4' }),
+    });
+    const app = makeApp(repo);
+
+    const res = await request(app)
+      .patch(`/api/v1/auditoriums/${auditoriumId}`)
+      .send({ name: 'Room 4' });
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.name).toBe('Room 4');
+    expect(repo.update).toHaveBeenCalledWith(auditoriumId, { name: 'Room 4' });
+  });
+
+  it('returns 404 when missing', async () => {
+    const app = makeApp(makeRepo({ update: vi.fn().mockResolvedValue(null) }));
+
+    const res = await request(app)
+      .patch(`/api/v1/auditoriums/${auditoriumId}`)
+      .send({ name: 'Room 4' });
+
+    expect(res.status).toBe(404);
+    expect(res.body.error.code).toBe('RESOURCE_NOT_FOUND');
+  });
+
+  it('maps duplicate name to 409', async () => {
+    const repo = makeRepo({ update: vi.fn().mockRejectedValue({ code: '23505' }) });
+    const app = makeApp(repo);
+
+    const res = await request(app)
+      .patch(`/api/v1/auditoriums/${auditoriumId}`)
+      .send({ name: 'Room 1' });
+
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe('DUPLICATE_RESOURCE');
+  });
+
+  it('maps resize trigger violation to 409 LAYOUT_CONFLICT', async () => {
+    const repo = makeRepo({ update: vi.fn().mockRejectedValue({ code: '23514' }) });
+    const app = makeApp(repo);
+
+    const res = await request(app).patch(`/api/v1/auditoriums/${auditoriumId}`).send({ width: 5 });
+
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe('LAYOUT_CONFLICT');
+  });
+
+  it('rejects invalid body', async () => {
+    const app = makeApp(makeRepo());
+
+    const res = await request(app)
+      .patch(`/api/v1/auditoriums/${auditoriumId}`)
+      .send({ width: 'wide' });
+
+    expect(res.status).toBe(422);
+    expect(res.body.error.code).toBe('VALIDATION_ERROR');
+  });
+});
+
+describe('DELETE /api/v1/auditoriums/:auditoriumId', () => {
+  it('deletes an auditorium', async () => {
+    const app = makeApp(makeRepo());
+
+    const res = await request(app).delete(`/api/v1/auditoriums/${auditoriumId}`);
+
+    expect(res.status).toBe(204);
+    expect(res.text).toBe('');
+  });
+
+  it('returns 404 when missing', async () => {
+    const app = makeApp(makeRepo({ delete: vi.fn().mockResolvedValue(false) }));
+
+    const res = await request(app).delete(`/api/v1/auditoriums/${auditoriumId}`);
+
+    expect(res.status).toBe(404);
+    expect(res.body.error.code).toBe('RESOURCE_NOT_FOUND');
+  });
+
+  it('maps FK violation to 409 RESOURCE_IN_USE', async () => {
+    const repo = makeRepo({ delete: vi.fn().mockRejectedValue({ code: '23503' }) });
+    const app = makeApp(repo);
+
+    const res = await request(app).delete(`/api/v1/auditoriums/${auditoriumId}`);
+
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe('RESOURCE_IN_USE');
+  });
+});

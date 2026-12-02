@@ -1,18 +1,701 @@
 openapi: 3.1.0
 info:
-  title: AbsoluteCinema Core Service - Genres Catalog
-  version: 1.0.0
+  title: AbsoluteCinema Core Service API
+  version: 1.1.0
   description: |
-    Simple CRUD API for the genres catalog in the Core service.
-    This specification follows the shared API conventions in `docs/api/conventions.md`.
+    CRUD API for the Core service: cinemas, auditoriums, seat layout, seat pricing
+    and the genres catalog. This specification follows the shared API conventions in
+    `docs/api/conventions.md` and the contracts in `docs/api/core-api.md`.
 servers:
   - url: http://localhost:3000/api/v1
     description: Local development
 tags:
+  - name: Cinemas
+    description: Cinema catalog CRUD operations
+  - name: Auditoriums
+    description: Auditorium CRUD operations scoped to a cinema
+  - name: Seats
+    description: Seat layout operations scoped to an auditorium
+  - name: Seat Prices
+    description: Price per seat type
   - name: Genres
     description: Genre catalog CRUD operations
 
 paths:
+  /cinemas:
+    get:
+      tags: [Cinemas]
+      summary: List cinemas
+      description: Returns a paginated list of cinemas. `search` matches name or city.
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+        - name: search
+          in: query
+          description: Case-insensitive search by cinema name or city.
+          required: false
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 100
+        - name: city
+          in: query
+          description: Case-insensitive filter by city.
+          required: false
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 100
+        - name: sortBy
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [name, city, createdAt]
+            default: createdAt
+        - name: sortOrder
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [asc, desc]
+            default: desc
+      responses:
+        '200':
+          description: Cinemas listed successfully.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CinemaListResponse'
+              example:
+                success: true
+                data:
+                  - id: '00000000-0000-4000-8000-000000000010'
+                    name: Cinema Central
+                    address: 123 Nguyen Hue
+                    city: Ho Chi Minh City
+                    phoneNumber: '028 3820 1234'
+                    createdAt: '2026-11-30T10:00:00Z'
+                meta:
+                  pagination:
+                    page: 1
+                    limit: 20
+                    totalItems: 1
+                    totalPages: 1
+        '400':
+          $ref: '#/components/responses/BadRequest'
+    post:
+      tags: [Cinemas]
+      summary: Create a cinema
+      description: Writes `core.cinemas` and `core.cinema_details` in one transaction.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCinemaRequest'
+            example:
+              name: Cinema Central
+              address: 123 Nguyen Hue
+              city: Ho Chi Minh City
+              phoneNumber: '028 3820 1234'
+      responses:
+        '201':
+          description: Cinema created.
+          headers:
+            Location:
+              description: URL of the created cinema.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CinemaResponse'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+
+  /cinemas/{cinemaId}:
+    parameters:
+      - $ref: '#/components/parameters/CinemaId'
+    get:
+      tags: [Cinemas]
+      summary: Get a cinema by ID
+      responses:
+        '200':
+          description: Cinema found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CinemaResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [Cinemas]
+      summary: Update a cinema
+      description: Updates the cinema row and its details row in one transaction.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateCinemaRequest'
+            example:
+              city: Ha Noi
+      responses:
+        '200':
+          description: Cinema updated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CinemaResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+    delete:
+      tags: [Cinemas]
+      summary: Delete a cinema
+      responses:
+        '204':
+          description: Cinema and its details deleted.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Cinema still has auditoriums.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                success: false
+                error:
+                  code: RESOURCE_IN_USE
+                  message: Cinema has auditoriums and cannot be deleted.
+                  details: null
+                meta:
+                  requestId: req-abc123
+
+  /cinemas/{cinemaId}/auditoriums:
+    parameters:
+      - $ref: '#/components/parameters/CinemaId'
+    get:
+      tags: [Auditoriums]
+      summary: List auditoriums in a cinema
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+        - name: sortBy
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [name, createdAt]
+            default: createdAt
+        - name: sortOrder
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [asc, desc]
+            default: desc
+      responses:
+        '200':
+          description: Auditoriums listed successfully.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditoriumListResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags: [Auditoriums]
+      summary: Create an auditorium in a cinema
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateAuditoriumRequest'
+            example:
+              name: Room 3
+              width: 12
+              height: 8
+      responses:
+        '201':
+          description: Auditorium created.
+          headers:
+            Location:
+              description: URL of the created auditorium.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditoriumResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Auditorium name already exists in this cinema.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                success: false
+                error:
+                  code: DUPLICATE_RESOURCE
+                  message: Auditorium name already exists in cinema.
+                  details: null
+                meta:
+                  requestId: req-abc123
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+
+  /auditoriums/{auditoriumId}:
+    parameters:
+      - $ref: '#/components/parameters/AuditoriumId'
+    get:
+      tags: [Auditoriums]
+      summary: Get an auditorium by ID
+      responses:
+        '200':
+          description: Auditorium found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditoriumResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [Auditoriums]
+      summary: Update an auditorium
+      description: Shrinking the grid below an existing seat returns `LAYOUT_CONFLICT`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateAuditoriumRequest'
+            example:
+              width: 14
+      responses:
+        '200':
+          description: Auditorium updated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditoriumResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Duplicate name or layout conflict.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                duplicate:
+                  summary: Duplicate name
+                  value:
+                    success: false
+                    error:
+                      code: DUPLICATE_RESOURCE
+                      message: Auditorium name already exists in cinema.
+                      details: null
+                    meta:
+                      requestId: req-abc123
+                layout:
+                  summary: Resize would leave seats outside the grid
+                  value:
+                    success: false
+                    error:
+                      code: LAYOUT_CONFLICT
+                      message: Resize would leave existing seats outside the auditorium grid.
+                      details: null
+                    meta:
+                      requestId: req-abc123
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+    delete:
+      tags: [Auditoriums]
+      summary: Delete an auditorium
+      responses:
+        '204':
+          description: Auditorium deleted.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Auditorium still contains seats or showtimes.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                success: false
+                error:
+                  code: RESOURCE_IN_USE
+                  message: Auditorium contains seats or showtimes and cannot be deleted.
+                  details: null
+                meta:
+                  requestId: req-abc123
+
+  /auditoriums/{auditoriumId}/seats:
+    parameters:
+      - $ref: '#/components/parameters/AuditoriumId'
+    get:
+      tags: [Seats]
+      summary: List seats in an auditorium
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+        - name: rowNo
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+        - name: colNo
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+        - name: type
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/SeatType'
+        - name: sortBy
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [rowNo, colNo, createdAt]
+            default: rowNo
+        - name: sortOrder
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [asc, desc]
+            default: asc
+      responses:
+        '200':
+          description: Seats listed successfully.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SeatListResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags: [Seats]
+      summary: Create a seat in an auditorium
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateSeatRequest'
+            example:
+              rowNo: 2
+              colNo: 3
+              type: vip
+      responses:
+        '201':
+          description: Seat created.
+          headers:
+            Location:
+              description: URL of the created seat.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SeatResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Seat overlaps an existing seat, including a couple seat cell.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                success: false
+                error:
+                  code: SEAT_OVERLAP
+                  message: The seat overlaps an existing seat (including a couple seat cell).
+                  details: null
+                meta:
+                  requestId: req-abc123
+        '422':
+          description: Seat coordinates exceed the auditorium grid.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                success: false
+                error:
+                  code: SEAT_OUT_OF_BOUNDS
+                  message: Seat coordinates exceed the auditorium grid boundaries.
+                  details: null
+                meta:
+                  requestId: req-abc123
+
+  /auditoriums/{auditoriumId}/seats/layout:
+    parameters:
+      - $ref: '#/components/parameters/AuditoriumId'
+    get:
+      tags: [Seats]
+      summary: Get the complete seat layout
+      description: Returns the full grid (max 10,000 seats) instead of a paginated list.
+      responses:
+        '200':
+          description: Seat layout found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SeatLayoutResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [Seats]
+      summary: Replace the complete seat layout
+      description: Deletes and re-inserts all seats atomically. Never partially applies.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReplaceSeatLayoutRequest'
+            example:
+              seats:
+                - rowNo: 1
+                  colNo: 1
+                  type: regular
+                - rowNo: 1
+                  colNo: 11
+                  type: couple
+      responses:
+        '200':
+          description: Layout replaced successfully.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SeatLayoutResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Seat overlap.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                success: false
+                error:
+                  code: SEAT_OVERLAP
+                  message: The seat overlaps an existing seat (including a couple seat cell).
+                  details: null
+                meta:
+                  requestId: req-abc123
+        '422':
+          description: Invalid layout, duplicate coordinates, or out-of-grid seats.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                duplicate:
+                  summary: Duplicate seat coordinates
+                  value:
+                    success: false
+                    error:
+                      code: VALIDATION_ERROR
+                      message: Duplicate seat coordinates in layout.
+                      details:
+                        - field: seats
+                          message: Duplicate seat at row 1, col 1.
+                    meta:
+                      requestId: req-abc123
+                bounds:
+                  summary: Seat outside the grid
+                  value:
+                    success: false
+                    error:
+                      code: SEAT_OUT_OF_BOUNDS
+                      message: Seat coordinates exceed the auditorium grid boundaries.
+                      details: null
+                    meta:
+                      requestId: req-abc123
+
+  /seats/{seatId}:
+    parameters:
+      - $ref: '#/components/parameters/SeatId'
+    patch:
+      tags: [Seats]
+      summary: Update a seat
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateSeatRequest'
+            example:
+              type: vip
+      responses:
+        '200':
+          description: Seat updated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SeatResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Seat overlap.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                success: false
+                error:
+                  code: SEAT_OVERLAP
+                  message: The seat overlaps an existing seat (including a couple seat cell).
+                  details: null
+                meta:
+                  requestId: req-abc123
+        '422':
+          description: Seat coordinates exceed the auditorium grid.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                success: false
+                error:
+                  code: SEAT_OUT_OF_BOUNDS
+                  message: Seat coordinates exceed the auditorium grid boundaries.
+                  details: null
+                meta:
+                  requestId: req-abc123
+    delete:
+      tags: [Seats]
+      summary: Delete a seat
+      responses:
+        '204':
+          description: Seat deleted.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Seat is referenced by bookings or holds.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                success: false
+                error:
+                  code: RESOURCE_IN_USE
+                  message: Seat is referenced by bookings or holds.
+                  details: null
+                meta:
+                  requestId: req-abc123
+
+  /seat-prices:
+    get:
+      tags: [Seat Prices]
+      summary: List seat prices
+      description: All three seat types always exist (seeded).
+      responses:
+        '200':
+          description: Seat prices listed successfully.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SeatPriceListResponse'
+              example:
+                success: true
+                data:
+                  - seatType: couple
+                    price: 120000
+                  - seatType: regular
+                    price: 70000
+                  - seatType: vip
+                    price: 95000
+                meta: null
+
+  /seat-prices/{seatType}:
+    parameters:
+      - $ref: '#/components/parameters/SeatTypeParam'
+    get:
+      tags: [Seat Prices]
+      summary: Get the price for a seat type
+      responses:
+        '200':
+          description: Seat price found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SeatPriceResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [Seat Prices]
+      summary: Set the price for a seat type
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateSeatPriceRequest'
+            example:
+              price: 80000
+      responses:
+        '200':
+          description: Seat price updated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SeatPriceResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+
   /genres:
     get:
       tags: [Genres]
@@ -170,6 +853,33 @@ paths:
 
 components:
   parameters:
+    CinemaId:
+      name: cinemaId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    AuditoriumId:
+      name: auditoriumId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    SeatId:
+      name: seatId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    SeatTypeParam:
+      name: seatType
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/SeatType'
     GenreId:
       name: genreId
       in: path
@@ -196,6 +906,251 @@ components:
         default: 20
 
   schemas:
+    SeatType:
+      type: string
+      enum: [regular, vip, couple]
+
+    Cinema:
+      type: object
+      additionalProperties: false
+      required: [id, name, address, city, phoneNumber, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        address:
+          type: string
+          minLength: 1
+          maxLength: 255
+        city:
+          type: string
+          minLength: 1
+          maxLength: 100
+        phoneNumber:
+          type: [string, 'null']
+          maxLength: 20
+        createdAt:
+          type: string
+          format: date-time
+
+    CreateCinemaRequest:
+      type: object
+      additionalProperties: false
+      required: [name, address, city]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        address:
+          type: string
+          minLength: 1
+          maxLength: 255
+        city:
+          type: string
+          minLength: 1
+          maxLength: 100
+        phoneNumber:
+          type: [string, 'null']
+          minLength: 1
+          maxLength: 20
+
+    UpdateCinemaRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        address:
+          type: string
+          minLength: 1
+          maxLength: 255
+        city:
+          type: string
+          minLength: 1
+          maxLength: 100
+        phoneNumber:
+          type: [string, 'null']
+          minLength: 1
+          maxLength: 20
+
+    Auditorium:
+      type: object
+      additionalProperties: false
+      required: [id, cinemaId, name, width, height, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        cinemaId:
+          type: string
+          format: uuid
+        name:
+          type: string
+          minLength: 1
+          maxLength: 50
+        width:
+          type: integer
+          minimum: 1
+          maximum: 100
+        height:
+          type: integer
+          minimum: 1
+          maximum: 100
+        createdAt:
+          type: string
+          format: date-time
+
+    CreateAuditoriumRequest:
+      type: object
+      additionalProperties: false
+      required: [name, width, height]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 50
+        width:
+          type: integer
+          minimum: 1
+          maximum: 100
+        height:
+          type: integer
+          minimum: 1
+          maximum: 100
+
+    UpdateAuditoriumRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 50
+        width:
+          type: integer
+          minimum: 1
+          maximum: 100
+        height:
+          type: integer
+          minimum: 1
+          maximum: 100
+
+    Seat:
+      type: object
+      additionalProperties: false
+      required: [id, auditoriumId, rowNo, colNo, type, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        auditoriumId:
+          type: string
+          format: uuid
+        rowNo:
+          type: integer
+          minimum: 1
+          maximum: 100
+        colNo:
+          type: integer
+          minimum: 1
+          maximum: 100
+        type:
+          $ref: '#/components/schemas/SeatType'
+        createdAt:
+          type: string
+          format: date-time
+
+    CreateSeatRequest:
+      type: object
+      additionalProperties: false
+      required: [rowNo, colNo, type]
+      properties:
+        rowNo:
+          type: integer
+          minimum: 1
+          maximum: 100
+        colNo:
+          type: integer
+          minimum: 1
+          maximum: 100
+        type:
+          $ref: '#/components/schemas/SeatType'
+
+    UpdateSeatRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        rowNo:
+          type: integer
+          minimum: 1
+          maximum: 100
+        colNo:
+          type: integer
+          minimum: 1
+          maximum: 100
+        type:
+          $ref: '#/components/schemas/SeatType'
+
+    ReplaceSeatLayoutRequest:
+      type: object
+      additionalProperties: false
+      required: [seats]
+      properties:
+        seats:
+          type: array
+          minItems: 1
+          maxItems: 10000
+          items:
+            $ref: '#/components/schemas/CreateSeatRequest'
+
+    SeatLayout:
+      type: object
+      additionalProperties: false
+      required: [auditoriumId, width, height, seats]
+      properties:
+        auditoriumId:
+          type: string
+          format: uuid
+        width:
+          type: integer
+          minimum: 1
+          maximum: 100
+        height:
+          type: integer
+          minimum: 1
+          maximum: 100
+        seats:
+          type: array
+          items:
+            $ref: '#/components/schemas/Seat'
+
+    SeatPrice:
+      type: object
+      additionalProperties: false
+      required: [seatType, price]
+      properties:
+        seatType:
+          $ref: '#/components/schemas/SeatType'
+        price:
+          type: integer
+          minimum: 0
+
+    UpdateSeatPriceRequest:
+      type: object
+      additionalProperties: false
+      required: [price]
+      properties:
+        price:
+          type: integer
+          minimum: 0
+
     Genre:
       type: object
       additionalProperties: false
@@ -251,6 +1206,139 @@ components:
           type: integer
           minimum: 0
 
+    PaginatedMeta:
+      type: object
+      additionalProperties: false
+      required: [pagination]
+      properties:
+        pagination:
+          $ref: '#/components/schemas/PaginationMeta'
+
+    CinemaResponse:
+      type: object
+      additionalProperties: false
+      required: [success, data, meta]
+      properties:
+        success:
+          type: boolean
+          const: true
+        data:
+          $ref: '#/components/schemas/Cinema'
+        meta:
+          type: 'null'
+
+    CinemaListResponse:
+      type: object
+      additionalProperties: false
+      required: [success, data, meta]
+      properties:
+        success:
+          type: boolean
+          const: true
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Cinema'
+        meta:
+          $ref: '#/components/schemas/PaginatedMeta'
+
+    AuditoriumResponse:
+      type: object
+      additionalProperties: false
+      required: [success, data, meta]
+      properties:
+        success:
+          type: boolean
+          const: true
+        data:
+          $ref: '#/components/schemas/Auditorium'
+        meta:
+          type: 'null'
+
+    AuditoriumListResponse:
+      type: object
+      additionalProperties: false
+      required: [success, data, meta]
+      properties:
+        success:
+          type: boolean
+          const: true
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Auditorium'
+        meta:
+          $ref: '#/components/schemas/PaginatedMeta'
+
+    SeatResponse:
+      type: object
+      additionalProperties: false
+      required: [success, data, meta]
+      properties:
+        success:
+          type: boolean
+          const: true
+        data:
+          $ref: '#/components/schemas/Seat'
+        meta:
+          type: 'null'
+
+    SeatListResponse:
+      type: object
+      additionalProperties: false
+      required: [success, data, meta]
+      properties:
+        success:
+          type: boolean
+          const: true
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Seat'
+        meta:
+          $ref: '#/components/schemas/PaginatedMeta'
+
+    SeatLayoutResponse:
+      type: object
+      additionalProperties: false
+      required: [success, data, meta]
+      properties:
+        success:
+          type: boolean
+          const: true
+        data:
+          $ref: '#/components/schemas/SeatLayout'
+        meta:
+          type: 'null'
+
+    SeatPriceResponse:
+      type: object
+      additionalProperties: false
+      required: [success, data, meta]
+      properties:
+        success:
+          type: boolean
+          const: true
+        data:
+          $ref: '#/components/schemas/SeatPrice'
+        meta:
+          type: 'null'
+
+    SeatPriceListResponse:
+      type: object
+      additionalProperties: false
+      required: [success, data, meta]
+      properties:
+        success:
+          type: boolean
+          const: true
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/SeatPrice'
+        meta:
+          type: 'null'
+
     GenreResponse:
       type: object
       additionalProperties: false
@@ -277,12 +1365,7 @@ components:
           items:
             $ref: '#/components/schemas/Genre'
         meta:
-          type: object
-          additionalProperties: false
-          required: [pagination]
-          properties:
-            pagination:
-              $ref: '#/components/schemas/PaginationMeta'
+          $ref: '#/components/schemas/PaginatedMeta'
 
     ErrorDetail:
       type: object

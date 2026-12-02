@@ -30,14 +30,7 @@ export function createCinemaRepository(db: Knex) {
   const baseQuery = (trx: Knex | Knex.Transaction = db) =>
     trx('core.cinemas as c')
       .join('core.cinema_details as cd', 'cd.cinema_id', 'c.id')
-      .select(
-        'c.id',
-        'c.name',
-        'cd.address',
-        'cd.city',
-        'cd.phone_number',
-        'c.created_at',
-      );
+      .select('c.id', 'c.name', 'cd.address', 'cd.city', 'cd.phone_number', 'c.created_at');
 
   return {
     async list(query: ListCinemasQuery): Promise<{ items: CinemaDto[]; totalItems: number }> {
@@ -49,10 +42,7 @@ export function createCinemaRepository(db: Knex) {
 
       if (query.search) {
         filtered.where((qb) => {
-          qb.whereILike('c.name', `%${query.search}%`).orWhereILike(
-            'cd.city',
-            `%${query.search}%`,
-          );
+          qb.whereILike('c.name', `%${query.search}%`).orWhereILike('cd.city', `%${query.search}%`);
         });
       }
       if (query.city) {
