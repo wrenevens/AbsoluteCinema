@@ -850,6 +850,424 @@ paths:
                   details: null
                 meta:
                   requestId: req-abc123
+  /movies:
+    get:
+      tags:
+        - Movies
+      summary: List movies
+      description: Returns a paginated list of movies. Defaults to newest first, with ties ordered by id. Unknown query parameters are rejected.
+      security: []
+      parameters:
+        - schema:
+            type: integer
+            minimum: 1
+            default: 1
+          required: false
+          name: page
+          in: query
+        - schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+          required: false
+          name: limit
+          in: query
+        - schema:
+            type: string
+            minLength: 1
+            description: Case-insensitive title substring. %, _ and backslash are treated literally.
+            example: interstellar
+          required: false
+          description: Case-insensitive title substring. %, _ and backslash are treated literally.
+          name: search
+          in: query
+        - schema:
+            type: string
+            format: uuid
+          required: false
+          name: genreId
+          in: query
+        - schema:
+            type: string
+            enum:
+              - P
+              - K
+              - T13
+              - T16
+              - T18
+          required: false
+          name: ageRating
+          in: query
+        - schema:
+            type: string
+            enum:
+              - title
+              - releaseDate
+              - createdAt
+            default: createdAt
+          required: false
+          name: sortBy
+          in: query
+        - schema:
+            type: string
+            enum:
+              - asc
+              - desc
+            default: desc
+          required: false
+          name: sortOrder
+          in: query
+      responses:
+        '200':
+          description: Movies listed successfully.
+          content:
+            application/json:
+              example:
+                success: true
+                data: []
+                meta:
+                  pagination:
+                    page: 1
+                    limit: 20
+                    totalItems: 0
+                    totalPages: 0
+              schema:
+                $ref: '#/components/schemas/MovieListResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+    post:
+      tags:
+        - Movies
+      summary: Create a movie
+      description: Requires Admin access. Saves the movie, details and genre links atomically.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+                description:
+                  type:
+                    - string
+                    - 'null'
+                durationMinutes:
+                  type: integer
+                  exclusiveMinimum: 0
+                  maximum: 2147483647
+                releaseDate:
+                  type:
+                    - string
+                    - 'null'
+                  format: date
+                ageRating:
+                  type:
+                    - string
+                    - 'null'
+                  enum:
+                    - P
+                    - K
+                    - T13
+                    - T16
+                    - T18
+                    - null
+                director:
+                  type:
+                    - string
+                    - 'null'
+                  maxLength: 100
+                actors:
+                  type:
+                    - string
+                    - 'null'
+                language:
+                  type:
+                    - string
+                    - 'null'
+                  maxLength: 50
+                posterUrl:
+                  type:
+                    - string
+                    - 'null'
+                  maxLength: 2048
+                trailerUrl:
+                  type:
+                    - string
+                    - 'null'
+                  maxLength: 2048
+                genreIds:
+                  type: array
+                  items:
+                    type: string
+                    format: uuid
+                  minItems: 1
+              required:
+                - title
+                - durationMinutes
+                - genreIds
+              additionalProperties: false
+      responses:
+        '201':
+          description: Movie created.
+          headers:
+            Location:
+              schema:
+                type: string
+                format: uri-reference
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MovieResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          description: 'UNAUTHORIZED: Access token missing or invalid.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: 'FORBIDDEN: Admin access required.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: MOVIE_GENRE_REQUIRED for a missing required or empty genre list, GENRE_NOT_FOUND for unknown genres, or VALIDATION_ERROR for invalid movie data.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '501':
+          description: 'NOT_IMPLEMENTED: Authentication is unavailable on the foundation branch.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /movies/suggest:
+    get:
+      tags:
+        - Movies
+      summary: Suggest movies by title or similar spelling
+      description: Returns up to 10 suggestions, with exact title and prefix matches first. Queries of 1–2 characters use prefix matching only. For longer queries, approximate matches are ranked by word similarity and similarity. Ties are ordered by lowercased title and then by id. An unmatched query returns an empty array.
+      security: []
+      parameters:
+        - schema:
+            type: string
+            minLength: 1
+            maxLength: 100
+            description: Enter only the search term, for example `inste`. Swagger adds the `q=` prefix to the URL. Case-insensitive title prefix. Queries of 3 or more characters also match similar spellings. %, _ and backslash are literal in prefix matching.
+            example: inste
+          required: true
+          description: Enter only the search term, for example `inste`. Swagger adds the `q=` prefix to the URL. Case-insensitive title prefix. Queries of 3 or more characters also match similar spellings. %, _ and backslash are literal in prefix matching.
+          name: q
+          in: query
+      responses:
+        '200':
+          description: Movie suggestions returned successfully.
+          content:
+            application/json:
+              example:
+                success: true
+                data:
+                  - id: 00000000-0000-4000-8000-000000000030
+                    title: Interstellar
+                meta: null
+              schema:
+                $ref: '#/components/schemas/MovieSuggestionResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /movies/{movieId}:
+    get:
+      tags:
+        - Movies
+      summary: Get a movie by ID
+      security: []
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          required: true
+          name: movieId
+          in: path
+      responses:
+        '200':
+          description: Movie with its details and genre IDs.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MovieResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags:
+        - Movies
+      summary: Update a movie
+      description: Requires Admin access. Omitted fields keep their values. Null clears nullable fields. An empty object makes no changes. If provided, genreIds replaces all genre links atomically.
+      security:
+        - bearerAuth: []
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          required: true
+          name: movieId
+          in: path
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+                description:
+                  type:
+                    - string
+                    - 'null'
+                durationMinutes:
+                  type: integer
+                  exclusiveMinimum: 0
+                  maximum: 2147483647
+                releaseDate:
+                  type:
+                    - string
+                    - 'null'
+                  format: date
+                ageRating:
+                  type:
+                    - string
+                    - 'null'
+                  enum:
+                    - P
+                    - K
+                    - T13
+                    - T16
+                    - T18
+                    - null
+                director:
+                  type:
+                    - string
+                    - 'null'
+                  maxLength: 100
+                actors:
+                  type:
+                    - string
+                    - 'null'
+                language:
+                  type:
+                    - string
+                    - 'null'
+                  maxLength: 50
+                posterUrl:
+                  type:
+                    - string
+                    - 'null'
+                  maxLength: 2048
+                trailerUrl:
+                  type:
+                    - string
+                    - 'null'
+                  maxLength: 2048
+                genreIds:
+                  type: array
+                  items:
+                    type: string
+                    format: uuid
+                  minItems: 1
+              additionalProperties: false
+      responses:
+        '200':
+          description: Movie after applying the update.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MovieResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          description: 'UNAUTHORIZED: Access token missing or invalid.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: 'FORBIDDEN: Admin access required.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          description: MOVIE_GENRE_REQUIRED for a missing required or empty genre list, GENRE_NOT_FOUND for unknown genres, or VALIDATION_ERROR for invalid movie data.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '501':
+          description: 'NOT_IMPLEMENTED: Authentication is unavailable on the foundation branch.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    delete:
+      tags:
+        - Movies
+      summary: Delete a movie
+      description: Requires Admin access. Deletion conflicts with existing showtime references.
+      security:
+        - bearerAuth: []
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          required: true
+          name: movieId
+          in: path
+      responses:
+        '204':
+          description: Movie deleted.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          description: 'UNAUTHORIZED: Access token missing or invalid.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: 'FORBIDDEN: Admin access required.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: 'RESOURCE_IN_USE: The movie is referenced by another resource.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '501':
+          description: 'NOT_IMPLEMENTED: Authentication is unavailable on the foundation branch.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
 components:
   parameters:
@@ -1407,6 +1825,179 @@ components:
           properties:
             requestId:
               type: [string, 'null']
+    MovieListResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          enum:
+            - true
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Movie'
+        meta:
+          type: object
+          properties:
+            pagination:
+              type: object
+              properties:
+                page:
+                  type: integer
+                  minimum: 1
+                limit:
+                  type: integer
+                  minimum: 1
+                  maximum: 100
+                totalItems:
+                  type: integer
+                  minimum: 0
+                totalPages:
+                  type: integer
+                  minimum: 0
+              required:
+                - page
+                - limit
+                - totalItems
+                - totalPages
+              additionalProperties: false
+          required:
+            - pagination
+          additionalProperties: false
+      required:
+        - success
+        - data
+        - meta
+      additionalProperties: false
+    Movie:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type:
+            - string
+            - 'null'
+        durationMinutes:
+          type: integer
+          exclusiveMinimum: 0
+        releaseDate:
+          type:
+            - string
+            - 'null'
+          format: date
+        ageRating:
+          type:
+            - string
+            - 'null'
+          enum:
+            - P
+            - K
+            - T13
+            - T16
+            - T18
+            - null
+        director:
+          type:
+            - string
+            - 'null'
+          maxLength: 100
+        actors:
+          type:
+            - string
+            - 'null'
+        language:
+          type:
+            - string
+            - 'null'
+          maxLength: 50
+        posterUrl:
+          type:
+            - string
+            - 'null'
+          maxLength: 2048
+        trailerUrl:
+          type:
+            - string
+            - 'null'
+          maxLength: 2048
+        genreIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - title
+        - description
+        - durationMinutes
+        - releaseDate
+        - ageRating
+        - director
+        - actors
+        - language
+        - posterUrl
+        - trailerUrl
+        - genreIds
+        - createdAt
+      additionalProperties: false
+    MovieSuggestionResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          enum:
+            - true
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/MovieSuggestion'
+          maxItems: 10
+        meta:
+          type: 'null'
+      required:
+        - success
+        - data
+        - meta
+      additionalProperties: false
+    MovieSuggestion:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+      required:
+        - id
+        - title
+      additionalProperties: false
+    MovieResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          enum:
+            - true
+        data:
+          $ref: '#/components/schemas/Movie'
+        meta:
+          type: 'null'
+      required:
+        - success
+        - data
+        - meta
+      additionalProperties: false
 
   responses:
     BadRequest:
@@ -1433,3 +2024,8 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
