@@ -22,13 +22,6 @@
 .demo-header__avatar {
   justify-self: end;
   border-radius: 50%;
-  background: var(--muted);
-}
-
-.demo-header__avatar img:first-child {
-  aspect-ratio: 1;
-  border-radius: inherit;
-  object-fit: cover;
 }
 
 .demo-search__field {

@@ -4,6 +4,7 @@ import { movieSeatsPath, movieShowtimesPath, type Movie } from '../../data/movie
 import { createPaymentTicket, paymentResultPath } from '../../data/payment';
 import { demoSeats, formatBookingPrice, seatTypes } from '../../data/seats';
 import type { Showtime, ShowtimeNavigation } from '../../data/showtimes';
+import { recordTicketPurchase } from '../../data/ticket-history';
 import { BookingCombos, demoComboPrice } from './BookingCombos';
 import { BookingContact } from './BookingContact';
 import { BookingSummary } from './BookingSummary';
@@ -58,9 +59,11 @@ export function SeatBooking({
     event.preventDefault();
     if (seats.length === 0) return;
     if (showContact) {
+      const ticket = createPaymentTicket(movie, showtime, seats, total);
+      recordTicketPurchase(ticket, movie.age);
       void navigate(paymentResultPath, {
         replace: true,
-        state: { ticket: createPaymentTicket(movie, showtime, seats, total) },
+        state: { ticket },
       });
       return;
     }

@@ -1,4 +1,5 @@
 import { Link, useLocation } from 'react-router';
+import { AvatarMenuModal } from './AvatarMenuModal';
 import { MovieSearch } from './MovieSearch';
 import './header.css';
 
@@ -14,16 +15,7 @@ export function Header() {
 
         <MovieSearch key={key} />
 
-        <div className="demo-header__avatar relative">
-          <img src="/images/demo/avatar.png" width="39" height="39" alt="Ảnh đại diện" />
-          <img
-            className="absolute right-0 bottom-0"
-            src="/images/demo/avatar-badge.svg"
-            width="11"
-            height="11"
-            alt=""
-          />
-        </div>
+        <AvatarMenuModal />
       </div>
     </header>
   );
