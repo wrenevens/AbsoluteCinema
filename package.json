@@ -7,6 +7,7 @@
     "node": ">=22"
   },
   "workspaces": [
+    "apps/web",
     "services/core",
     "services/payment",
     "services/notification"
