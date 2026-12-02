@@ -2,17 +2,26 @@ import express from 'express';
 import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
 import { errorHandler } from '../src/http/errors.js';
+import {
+  ADMIN_AUTH,
+  authenticate,
+  bearer,
+  CINEMA_A,
+  CINEMA_B,
+  defaultAuthHeader,
+} from './helpers/auth.js';
 import { createAuditoriumsRouter } from '../src/modules/auditoriums/auditorium.router.js';
 import type { AuditoriumRepository } from '../src/modules/auditoriums/auditorium.repository.js';
 
-function makeApp(repo: AuditoriumRepository) {
+function makeApp(repo: AuditoriumRepository, auth: string | null = ADMIN_AUTH) {
   const app = express();
   app.use(express.json());
+  app.use(defaultAuthHeader(auth));
   app.use((req, res, next) => {
     res.locals.requestId = 'req-test';
     next();
   });
-  app.use('/api/v1', createAuditoriumsRouter(repo));
+  app.use('/api/v1', createAuditoriumsRouter(repo, authenticate));
   app.use(errorHandler);
   return app;
 }
@@ -252,5 +261,73 @@ describe('DELETE /api/v1/auditoriums/:auditoriumId', () => {
 
     expect(res.status).toBe(409);
     expect(res.body.error.code).toBe('RESOURCE_IN_USE');
+  });
+});
+
+describe('auditorium manager cinema scope', () => {
+  it('lets a manager create an auditorium in their own cinema', async () => {
+    const repo = makeRepo();
+    const res = await request(makeApp(repo, await bearer('manager', CINEMA_A)))
+      .post(`/api/v1/cinemas/${CINEMA_A}/auditoriums`)
+      .send({ name: 'Room 3', width: 12, height: 8 });
+
+    expect(res.status).toBe(201);
+  });
+
+  it('conceals another cinema from a manager with 404', async () => {
+    const repo = makeRepo();
+    const res = await request(makeApp(repo, await bearer('manager', CINEMA_A)))
+      .post(`/api/v1/cinemas/${CINEMA_B}/auditoriums`)
+      .send({ name: 'Room 3', width: 12, height: 8 });
+
+    expect(res.status).toBe(404);
+    expect(res.body.error.code).toBe('RESOURCE_NOT_FOUND');
+    expect(repo.create).not.toHaveBeenCalled();
+  });
+
+  it('resolves the owning cinema of an auditorium from the database', async () => {
+    const getCinemaId = vi.fn().mockResolvedValue(CINEMA_A);
+    const repo = makeRepo({ getCinemaId });
+    const res = await request(makeApp(repo, await bearer('manager', CINEMA_A)))
+      .patch(`/api/v1/auditoriums/${auditoriumId}`)
+      .send({ name: 'Room 4' });
+
+    expect(res.status).toBe(200);
+    expect(getCinemaId).toHaveBeenCalledWith(auditoriumId);
+  });
+
+  it('blocks a manager from deleting an auditorium of another cinema', async () => {
+    const repo = makeRepo({ getCinemaId: vi.fn().mockResolvedValue(CINEMA_B) });
+    const res = await request(makeApp(repo, await bearer('manager', CINEMA_A))).delete(
+      `/api/v1/auditoriums/${auditoriumId}`,
+    );
+
+    expect(res.status).toBe(404);
+    expect(repo.delete).not.toHaveBeenCalled();
+  });
+
+  it('returns 404 to a manager for an auditorium that does not exist', async () => {
+    const repo = makeRepo({ getCinemaId: vi.fn().mockResolvedValue(null) });
+    const res = await request(makeApp(repo, await bearer('manager', CINEMA_A)))
+      .patch(`/api/v1/auditoriums/${auditoriumId}`)
+      .send({ name: 'Room 4' });
+
+    expect(res.status).toBe(404);
+  });
+
+  it('rejects staff with 403', async () => {
+    const repo = makeRepo();
+    const res = await request(makeApp(repo, await bearer('staff', CINEMA_A)))
+      .post(`/api/v1/cinemas/${CINEMA_A}/auditoriums`)
+      .send({ name: 'Room 3', width: 12, height: 8 });
+
+    expect(res.status).toBe(403);
+  });
+
+  it('rejects anonymous writes with 401', async () => {
+    const res = await request(makeApp(makeRepo(), null)).delete(
+      `/api/v1/auditoriums/${auditoriumId}`,
+    );
+    expect(res.status).toBe(401);
   });
 });

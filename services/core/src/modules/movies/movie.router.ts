@@ -1,8 +1,8 @@
-import { Router } from 'express';
+import { Router, type RequestHandler } from 'express';
 import type { z } from 'zod';
 import { ApiError } from '../../http/errors.js';
 import { created, noContent, ok } from '../../http/responses.js';
-import { authenticate, authorize } from '../../middleware/auth.js';
+import { authorize } from '../../middleware/auth.js';
 import type { MovieRepository } from './movie.repository.js';
 import {
   createMovieBodySchema,
@@ -31,7 +31,7 @@ function parseMovieParams<T>(
   );
 }
 
-export function createMoviesRouter(repo: MovieRepository): Router {
+export function createMoviesRouter(repo: MovieRepository, authenticate: RequestHandler): Router {
   const router = Router();
 
   // Express must match the static path before the movie ID parameter.

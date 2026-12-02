@@ -231,7 +231,6 @@ describe('Movie Catalog OpenAPI', () => {
         401: expect.any(Object),
         403: expect.any(Object),
         422: { description: expect.stringContaining('GENRE_NOT_FOUND') },
-        501: expect.any(Object),
       },
     });
     expect(generated.components?.securitySchemes?.bearerAuth).toMatchObject({

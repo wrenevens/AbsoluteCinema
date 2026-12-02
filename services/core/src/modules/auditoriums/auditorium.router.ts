@@ -1,7 +1,14 @@
-import { Router, type NextFunction, type Request, type Response } from 'express';
+import {
+  Router,
+  type NextFunction,
+  type Request,
+  type RequestHandler,
+  type Response,
+} from 'express';
 import { z } from 'zod';
 import { ApiError } from '../../http/errors.js';
 import { created, noContent, ok } from '../../http/responses.js';
+import { authorize, scopeToCinema } from '../../middleware/auth.js';
 import type { AuditoriumRepository } from './auditorium.repository.js';
 import {
   auditoriumIdParamSchema,
@@ -25,8 +32,18 @@ function parseOrThrow<T>(schema: z.ZodType<T>, data: unknown, status: 400 | 422)
   throw new ApiError(status, 'VALIDATION_ERROR', message, zodDetails(parsed.error));
 }
 
-export function createAuditoriumsRouter(repo: AuditoriumRepository): Router {
+export function createAuditoriumsRouter(
+  repo: AuditoriumRepository,
+  authenticate: RequestHandler,
+): Router {
   const router = Router();
+  // Managers may only write auditoriums of their own cinema (core-api.md section 5).
+  const canWriteInCinema = [authenticate, authorize('venues:write'), scopeToCinema('cinemaId')];
+  const canWriteAuditorium = [
+    authenticate,
+    authorize('venues:write'),
+    scopeToCinema('auditoriumId', (id) => repo.getCinemaId(id)),
+  ];
 
   router.get(
     '/cinemas/:cinemaId/auditoriums',
@@ -71,6 +88,7 @@ export function createAuditoriumsRouter(repo: AuditoriumRepository): Router {
 
   router.post(
     '/cinemas/:cinemaId/auditoriums',
+    ...canWriteInCinema,
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const { cinemaId } = parseOrThrow(cinemaIdParamSchema, req.params, 400);
@@ -95,6 +113,7 @@ export function createAuditoriumsRouter(repo: AuditoriumRepository): Router {
 
   router.patch(
     '/auditoriums/:auditoriumId',
+    ...canWriteAuditorium,
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const { auditoriumId } = parseOrThrow(auditoriumIdParamSchema, req.params, 400);
@@ -129,6 +148,7 @@ export function createAuditoriumsRouter(repo: AuditoriumRepository): Router {
 
   router.delete(
     '/auditoriums/:auditoriumId',
+    ...canWriteAuditorium,
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const { auditoriumId } = parseOrThrow(auditoriumIdParamSchema, req.params, 400);

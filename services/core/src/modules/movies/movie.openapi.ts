@@ -24,9 +24,6 @@ const movieWriteErrors = {
   400: { $ref: '#/components/responses/BadRequest' },
   401: movieErrorResponse('UNAUTHORIZED: Access token missing or invalid.'),
   403: movieErrorResponse('FORBIDDEN: Admin access required.'),
-  501: movieErrorResponse(
-    'NOT_IMPLEMENTED: Authentication is unavailable on the foundation branch.',
-  ),
 };
 
 const invalidMovieData = movieErrorResponse(

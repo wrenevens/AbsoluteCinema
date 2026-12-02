@@ -6,19 +6,9 @@ import type { MovieRepository } from '../src/modules/movies/movie.repository.js'
 import { createMoviesRouter } from '../src/modules/movies/movie.router.js';
 import { movieResponseSchema } from '../src/modules/movies/movie.schemas.js';
 
-vi.mock('../src/middleware/auth.js', () => ({
-  authenticate: vi.fn<express.RequestHandler>((req, _res, next) => {
-    next(
-      req.get('Authorization') ? undefined : new ApiError(401, 'UNAUTHORIZED', 'Missing token.'),
-    );
-  }),
-  authorize: vi.fn((permission: string): express.RequestHandler => {
-    return (req, _res, next) => {
-      const allowed = permission === 'movies:write' && req.get('Authorization') === 'Bearer admin';
-      next(allowed ? undefined : new ApiError(403, 'FORBIDDEN', 'Permission denied.'));
-    };
-  }),
-}));
+import { ADMIN_AUTH, authenticate, bearer } from './helpers/auth.js';
+
+const customerAuth = await bearer('customer');
 
 const movieId = '00000000-0000-4000-8000-000000000030';
 const genreId = '00000000-0000-4000-8000-000000000052';
@@ -45,14 +35,17 @@ function makeApp() {
   app.use(express.json());
   app.use(
     '/api/v1',
-    createMoviesRouter({
-      list: vi.fn(),
-      suggest: vi.fn(),
-      findById: vi.fn(),
-      create,
-      update,
-      delete: remove,
-    }),
+    createMoviesRouter(
+      {
+        list: vi.fn(),
+        suggest: vi.fn(),
+        findById: vi.fn(),
+        create,
+        update,
+        delete: remove,
+      },
+      authenticate,
+    ),
   );
   app.use(errorHandler);
   return { app, create, update, remove };
@@ -63,14 +56,14 @@ describe('DELETE /api/v1/movies/:movieId', () => {
 
   it('returns no content and deletes only the specified movie', async () => {
     const { app, remove } = makeApp();
-    const result = await request(app).delete(path).set('Authorization', 'Bearer admin').expect(204);
+    const result = await request(app).delete(path).set('Authorization', ADMIN_AUTH).expect(204);
     expect(result.text).toBe('');
     expect(remove).toHaveBeenCalledExactlyOnceWith(movieId);
   });
 
   it.each([
     [null, 401],
-    ['Bearer customer', 403],
+    [customerAuth, 403],
   ])('denies %s before accessing the repository', async (auth, status) => {
     const { app, remove } = makeApp();
     const call = request(app).delete(path);
@@ -83,7 +76,7 @@ describe('DELETE /api/v1/movies/:movieId', () => {
     const { app, remove } = makeApp();
     const result = await request(app)
       .delete('/api/v1/movies/invalid-id')
-      .set('Authorization', 'Bearer admin')
+      .set('Authorization', ADMIN_AUTH)
       .expect(400);
     expect(result.body.error.code).toBe('VALIDATION_ERROR');
     expect(remove).not.toHaveBeenCalled();
@@ -92,14 +85,14 @@ describe('DELETE /api/v1/movies/:movieId', () => {
   it('returns 404 if the movie is missing', async () => {
     const { app, remove } = makeApp();
     remove.mockResolvedValue(false);
-    const result = await request(app).delete(path).set('Authorization', 'Bearer admin').expect(404);
+    const result = await request(app).delete(path).set('Authorization', ADMIN_AUTH).expect(404);
     expect(result.body.error.code).toBe('RESOURCE_NOT_FOUND');
   });
 
   it('maps a PostgreSQL foreign-key conflict to RESOURCE_IN_USE', async () => {
     const { app, remove } = makeApp();
     remove.mockRejectedValue({ code: '23503' });
-    const result = await request(app).delete(path).set('Authorization', 'Bearer admin').expect(409);
+    const result = await request(app).delete(path).set('Authorization', ADMIN_AUTH).expect(409);
     expect(result.body.error.code).toBe('RESOURCE_IN_USE');
   });
 });
@@ -113,7 +106,7 @@ describe('PATCH /api/v1/movies/:movieId', () => {
       const { app, update } = makeApp();
       const response = await request(app)
         .patch(path)
-        .set('Authorization', 'Bearer admin')
+        .set('Authorization', ADMIN_AUTH)
         .send(payload)
         .expect(200);
       expect(movieResponseSchema.parse(response.body).data).toEqual(movie);
@@ -131,7 +124,7 @@ describe('PATCH /api/v1/movies/:movieId', () => {
     const { app, update } = makeApp();
     const response = await request(app)
       .patch(path)
-      .set('Authorization', 'Bearer admin')
+      .set('Authorization', ADMIN_AUTH)
       .send(payload)
       .expect(status);
     expect(response.body.error.code).toBe(code);
@@ -140,7 +133,7 @@ describe('PATCH /api/v1/movies/:movieId', () => {
 
   it.each([
     [null, 401],
-    ['Bearer customer', 403],
+    [customerAuth, 403],
   ])('denies %s before accessing the repository', async (auth, status) => {
     const { app, update } = makeApp();
     const call = request(app).patch(path);
@@ -151,10 +144,10 @@ describe('PATCH /api/v1/movies/:movieId', () => {
 
   it('rejects a missing body and an invalid ID', async () => {
     const { app, update } = makeApp();
-    await request(app).patch(path).set('Authorization', 'Bearer admin').expect(400);
+    await request(app).patch(path).set('Authorization', ADMIN_AUTH).expect(400);
     await request(app)
       .patch('/api/v1/movies/invalid-id')
-      .set('Authorization', 'Bearer admin')
+      .set('Authorization', ADMIN_AUTH)
       .send({})
       .expect(400);
     expect(update).not.toHaveBeenCalled();
@@ -167,7 +160,7 @@ describe('PATCH /api/v1/movies/:movieId', () => {
     const call = () =>
       request(app)
         .patch(path)
-        .set('Authorization', 'Bearer admin')
+        .set('Authorization', ADMIN_AUTH)
         .send({ genreIds: [genreId] });
     expect((await call().expect(404)).body.error.code).toBe('RESOURCE_NOT_FOUND');
     expect((await call().expect(422)).body.error.code).toBe('GENRE_NOT_FOUND');
@@ -179,7 +172,7 @@ describe('POST /api/v1/movies', () => {
     const { app, create } = makeApp();
     const response = await request(app)
       .post('/api/v1/movies')
-      .set('Authorization', 'Bearer admin')
+      .set('Authorization', ADMIN_AUTH)
       .send(body)
       .expect(201)
       .expect('Location', '/api/v1/movies/' + movieId);
@@ -193,7 +186,7 @@ describe('POST /api/v1/movies', () => {
 
   it.each([
     [null, 401, 'UNAUTHORIZED'],
-    ['Bearer customer', 403, 'FORBIDDEN'],
+    [customerAuth, 403, 'FORBIDDEN'],
   ])('denies %s before accessing the repository', async (auth, status, code) => {
     const { app, create } = makeApp();
     const call = request(app).post('/api/v1/movies');
@@ -217,7 +210,7 @@ describe('POST /api/v1/movies', () => {
     const { app, create } = makeApp();
     const response = await request(app)
       .post('/api/v1/movies')
-      .set('Authorization', 'Bearer admin')
+      .set('Authorization', ADMIN_AUTH)
       .send(payload)
       .expect(status);
     expect(response.body.error.code).toBe(code);
@@ -229,7 +222,7 @@ describe('POST /api/v1/movies', () => {
     create.mockRejectedValue(new ApiError(422, 'GENRE_NOT_FOUND', 'Unknown genre.'));
     const response = await request(app)
       .post('/api/v1/movies')
-      .set('Authorization', 'Bearer admin')
+      .set('Authorization', ADMIN_AUTH)
       .send(body)
       .expect(422);
     expect(response.body.error.code).toBe('GENRE_NOT_FOUND');

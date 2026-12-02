@@ -1,7 +1,14 @@
-import { Router, type NextFunction, type Request, type Response } from 'express';
+import {
+  Router,
+  type NextFunction,
+  type Request,
+  type RequestHandler,
+  type Response,
+} from 'express';
 import { z } from 'zod';
 import { ApiError } from '../../http/errors.js';
 import { created, noContent, ok } from '../../http/responses.js';
+import { authorize } from '../../middleware/auth.js';
 import type { GenreRepository } from './genre.repository.js';
 import {
   createGenreBodySchema,
@@ -25,8 +32,9 @@ function parseOrThrow<T>(schema: z.ZodType<T>, data: unknown, status: 400 | 422)
   throw new ApiError(status, code, message, zodDetails(parsed.error));
 }
 
-export function createGenresRouter(repo: GenreRepository): Router {
+export function createGenresRouter(repo: GenreRepository, authenticate: RequestHandler): Router {
   const router = Router();
+  const canWrite = [authenticate, authorize('genres:write')];
 
   router.get('/genres', async (req: Request, res: Response, next: NextFunction) => {
     try {
@@ -59,7 +67,7 @@ export function createGenresRouter(repo: GenreRepository): Router {
     }
   });
 
-  router.post('/genres', async (req: Request, res: Response, next: NextFunction) => {
+  router.post('/genres', ...canWrite, async (req: Request, res: Response, next: NextFunction) => {
     try {
       const body = parseOrThrow(createGenreBodySchema, req.body, 422);
       const genre = await repo.create(body);
@@ -74,42 +82,50 @@ export function createGenresRouter(repo: GenreRepository): Router {
     }
   });
 
-  router.patch('/genres/:genreId', async (req: Request, res: Response, next: NextFunction) => {
-    try {
-      const { genreId } = parseOrThrow(genreIdParamSchema, req.params, 400);
-      const body = parseOrThrow(updateGenreBodySchema, req.body, 422);
-      const genre = await repo.update(genreId, body);
-      if (!genre) {
-        throw new ApiError(404, 'RESOURCE_NOT_FOUND', 'Genre not found.');
+  router.patch(
+    '/genres/:genreId',
+    ...canWrite,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { genreId } = parseOrThrow(genreIdParamSchema, req.params, 400);
+        const body = parseOrThrow(updateGenreBodySchema, req.body, 422);
+        const genre = await repo.update(genreId, body);
+        if (!genre) {
+          throw new ApiError(404, 'RESOURCE_NOT_FOUND', 'Genre not found.');
+        }
+        ok(res, genre);
+      } catch (err) {
+        const dbErr = err as { code?: string };
+        if (dbErr.code === '23505') {
+          next(new ApiError(409, 'DUPLICATE_RESOURCE', 'Genre name already exists.'));
+          return;
+        }
+        next(err);
       }
-      ok(res, genre);
-    } catch (err) {
-      const dbErr = err as { code?: string };
-      if (dbErr.code === '23505') {
-        next(new ApiError(409, 'DUPLICATE_RESOURCE', 'Genre name already exists.'));
-        return;
-      }
-      next(err);
-    }
-  });
+    },
+  );
 
-  router.delete('/genres/:genreId', async (req: Request, res: Response, next: NextFunction) => {
-    try {
-      const { genreId } = parseOrThrow(genreIdParamSchema, req.params, 400);
-      const deleted = await repo.delete(genreId);
-      if (!deleted) {
-        throw new ApiError(404, 'RESOURCE_NOT_FOUND', 'Genre not found.');
+  router.delete(
+    '/genres/:genreId',
+    ...canWrite,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { genreId } = parseOrThrow(genreIdParamSchema, req.params, 400);
+        const deleted = await repo.delete(genreId);
+        if (!deleted) {
+          throw new ApiError(404, 'RESOURCE_NOT_FOUND', 'Genre not found.');
+        }
+        noContent(res);
+      } catch (err) {
+        const dbErr = err as { code?: string };
+        if (dbErr.code === '23503') {
+          next(new ApiError(409, 'RESOURCE_IN_USE', 'Genre is linked to one or more movies.'));
+          return;
+        }
+        next(err);
       }
-      noContent(res);
-    } catch (err) {
-      const dbErr = err as { code?: string };
-      if (dbErr.code === '23503') {
-        next(new ApiError(409, 'RESOURCE_IN_USE', 'Genre is linked to one or more movies.'));
-        return;
-      }
-      next(err);
-    }
-  });
+    },
+  );
 
   return router;
 }

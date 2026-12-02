@@ -26,7 +26,7 @@ explicitly deferred so an unfinished design cannot block CRUD work.
 | Movie | READY | Yes |
 | Seat pricing | READY | Yes |
 | Combo | READY | Yes |
-| Authentication / authorization | NEED MINOR FIXES | Interfaces only (§9) |
+| Authentication / authorization | READY | Yes (§9) |
 | Showtime | ON WORKING | Deferred (§10) |
 | Booking | ON WORKING | Deferred (§10) |
 | Payment | ON WORKING | [payment-api.md](./payment-api.md) |
@@ -63,6 +63,14 @@ Shared codes from conventions §4.3 keep their meaning. Core adds:
 | `LAYOUT_CONFLICT` | 409 | Resize would leave existing seats outside the grid. |
 | `GENRE_NOT_FOUND` | 422 | One or more `genreIds` do not exist. |
 | `MOVIE_GENRE_REQUIRED` | 422 | A movie needs at least one genre. |
+| `EMAIL_NOT_VERIFIED` | 403 | Login before the email address was verified. |
+| `ACCOUNT_LOCKED` | 403 | Login to an account locked by an admin. |
+| `INVALID_TOKEN` | 422 | Email verification / password reset token is unknown, used or expired. |
+| `PAYLOAD_TOO_LARGE` | 413 | Request body exceeds the 1 MB limit. |
+
+Auth also uses the shared codes `UNAUTHORIZED`, `FORBIDDEN`, `INVALID_CREDENTIALS`,
+`TOKEN_EXPIRED`, `TOKEN_REVOKED`, `INVALID_REFRESH_TOKEN` and `RATE_LIMIT_EXCEEDED`
+with their conventions §4.3 meaning.
 
 Example conflict response:
 
@@ -391,11 +399,22 @@ path parameter); negative price → `422 VALIDATION_ERROR` (DB check
 | Read cinema/auditorium/seat layout/genre/movie/combo/price | Yes | Yes | Yes | Yes | Yes |
 | Write cinema, genre, movie, combo, seat price | No | No | No | No | Yes |
 | Write auditorium / seat layout | No | No | No | Own cinema only | Yes |
-| Auth middleware stub behavior | n/a | n/a | n/a | n/a | n/a |
+| Manage users, roles, account locks | No | No | No | No | Yes |
 
-Middleware interfaces are in `services/core/src/middleware/auth.ts`. They currently
-fail closed with `501 NOT_IMPLEMENTED`; wire them into routes now and replace the
-implementation later without changing route code.
+Middleware is in `services/core/src/middleware/auth.ts` and is wired into every write
+route: `authenticate` → `authorize(permission)` → `scopeToCinema(param, resolver)`.
+Anonymous writes get `401`, a role without the permission gets `403`, and a manager
+addressing another cinema's auditorium/seat gets `404` (concealed, conventions §8.4).
+Permissions per role are in `src/modules/auth/permissions.ts`:
+
+| Permission | Roles | Routes |
+|---|---|---|
+| `cinemas:write` | admin | cinema writes |
+| `venues:write` | admin, manager (own cinema) | auditorium and seat-layout writes |
+| `genres:write` | admin | genre writes |
+| `seat-prices:write` | admin | seat price writes |
+| `movies:write`, `combos:write` | admin | reserved for the movie/combo routers |
+| `users:manage` | admin | `/users` |
 
 ---
 
@@ -413,21 +432,72 @@ implementation later without changing route code.
 
 ---
 
-## 9. Authentication & authorization (provisional)
+## 9. Authentication & authorization
 
-Contract shape from conventions §7–8; **do not finalize** until auth is frozen:
+Implements conventions §7–8 and docs/constraint.md §3.1. Code:
+`services/core/src/modules/auth/`, `src/modules/users/`, `src/middleware/auth.ts`.
 
-```http
-POST /api/v1/auth/register
-POST /api/v1/auth/login
-POST /api/v1/auth/logout
-POST /api/v1/auth/refresh
-POST /api/v1/auth/verify-email
+### 9.1 Endpoints
+
+| Method | Path | Access | Success | Errors |
+|---|---|---|---|---|
+| POST | `/auth/register` | G | 201 | 409 `DUPLICATE_RESOURCE`, 422, 429 |
+| POST | `/auth/login` | G | 200 + cookie | 401 `INVALID_CREDENTIALS`, 403 `EMAIL_NOT_VERIFIED` / `ACCOUNT_LOCKED`, 429 |
+| POST | `/auth/refresh` | cookie + trusted Origin | 200 + cookie | 401 `INVALID_REFRESH_TOKEN` / `TOKEN_REVOKED`, 403, 429 |
+| POST | `/auth/logout` | cookie + trusted Origin | 204 | 403 |
+| POST | `/auth/verify-email` | G | 200 | 422 `INVALID_TOKEN`, 429 |
+| POST | `/auth/resend-verification` | G | 202 (always) | 422, 429 |
+| POST | `/auth/forgot-password` | G | 202 (always) | 422, 429 |
+| POST | `/auth/reset-password` | G | 204 | 422 `INVALID_TOKEN`, 429 |
+| POST | `/auth/change-password` | C, S, M, A | 204 | 401, 422 `INVALID_CREDENTIALS` |
+| GET | `/auth/me` | C, S, M, A | 200 | 401 |
+| GET | `/users` | A | 200 | 401, 403 |
+| GET | `/users/:userId` | A | 200 | 401, 403, 404 |
+| PUT | `/users/:userId/role` | A | 200 | 401, 403, 404, 422 |
+| POST | `/users/:userId/lock` | A | 200 | 401, 403, 404 |
+| POST | `/users/:userId/unlock` | A | 200 | 401, 403, 404 |
+
+Login / refresh response (the refresh token is **only** in the cookie):
+
+```json
+{ "success": true, "data": { "accessToken": "<jwt>", "tokenType": "Bearer", "expiresIn": 900 }, "meta": null }
 ```
 
-`auth.accounts`, `auth.user_roles`, `auth.refresh_tokens` and `auth.one_time_tokens`
-exist in migration `20261130120004` so RBAC data can be seeded, but token rotation,
-reuse detection and email flows are `[NEED MINOR FIXES — contract provisional]`.
+`GET /auth/me` returns `{ id, email, emailVerified, role, cinemaId, fullName, phoneNumber, dateOfBirth, createdAt }`.
+`/users` DTO: `{ id, email, emailVerified, locked, role, cinemaId, fullName, createdAt }`.
+Neither ever contains `password_hash` or token hashes. All `/auth/*` and `/users*`
+responses are sent with `Cache-Control: no-store`.
+
+### 9.2 Tokens
+
+| Item | Rule |
+|---|---|
+| Access token | JWT HS256, `JWT_ACCESS_SECRET` ≥ 32 bytes, 15 min. Claims: `sub`, `role`, `cinemaId`, `iss`, `aud`, `iat`, `exp`, `jti`. Verified with an algorithm allowlist (`alg: none` / other algs → 401). Expired → `TOKEN_EXPIRED`. |
+| Refresh token | 32 random bytes (base64url), stored as SHA-256 in `auth.refresh_tokens`. Cookie `refreshToken`: `HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth`, 7 days (`REFRESH_TOKEN_TTL_DAYS`). |
+| Rotation | Every refresh marks the presented token used and issues a new one in the same `family_id` (row locked `FOR UPDATE`). Presenting a used or revoked token revokes the whole family → `TOKEN_REVOKED`. Role and `cinemaId` are re-read from the DB on every refresh. |
+| Revocation | Logout revokes the cookie's family. Password change, password reset and admin lock revoke **all** of the user's refresh tokens. Access tokens stay valid until they expire (≤ 15 min). |
+| One-time tokens | Email verification (24 h) and password reset (30 min); 32 random bytes, SHA-256 stored in `auth.one_time_tokens`, single use, a new request invalidates older unused tokens of the same purpose. |
+
+### 9.3 Rules
+
+- Email is trimmed and lowercased. Password: 8–72 bytes, at least one letter and one digit.
+- Registration always creates a `customer`. Clients cannot choose a role (unknown fields → 422).
+  Admins assign `staff` / `manager` (with `cinemaId`) via `PUT /users/:userId/role`.
+- Login requires a verified email and an unlocked account. Unknown email and wrong
+  password return the same `INVALID_CREDENTIALS` with comparable timing.
+- `resend-verification` and `forgot-password` always answer `202` (no account enumeration).
+- CSRF: `/auth/refresh` and `/auth/logout` require `Origin` (or `Referer`) to be one
+  of `CORS_ORIGIN`; otherwise `403 FORBIDDEN`.
+- Admins cannot change their own role or lock themselves (`403`), so the last admin
+  cannot lock the system out.
+- Rate limits (per IP): failed logins 10 / 15 min, register 10 / h, refresh 30 / min,
+  verify-email 20 / 15 min, resend-verification and forgot-password 5 / 15 min,
+  reset-password and change-password 10 / 15 min; global 300 / min.
+- Emails are sent over SMTP (Mailpit in development) by `auth.mailer.ts` until the
+  Notification `/notifications/email` contract is frozen; swapping it does not change
+  callers. Delivery failures are logged without the address or token.
+- Credentials are never logged: pino redacts `Authorization`, `Cookie`, `Set-Cookie`
+  and password/token body fields.
 
 ---
 

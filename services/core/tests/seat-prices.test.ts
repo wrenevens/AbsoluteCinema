@@ -2,17 +2,19 @@ import express from 'express';
 import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
 import { errorHandler } from '../src/http/errors.js';
+import { ADMIN_AUTH, authenticate, bearer, defaultAuthHeader } from './helpers/auth.js';
 import { createSeatPricesRouter } from '../src/modules/seat-prices/seat-price.router.js';
 import type { SeatPriceRepository } from '../src/modules/seat-prices/seat-price.repository.js';
 
-function makeApp(repo: SeatPriceRepository) {
+function makeApp(repo: SeatPriceRepository, auth: string | null = ADMIN_AUTH) {
   const app = express();
   app.use(express.json());
+  app.use(defaultAuthHeader(auth));
   app.use((req, res, next) => {
     res.locals.requestId = 'req-test';
     next();
   });
-  app.use('/api/v1', createSeatPricesRouter(repo));
+  app.use('/api/v1', createSeatPricesRouter(repo, authenticate));
   app.use(errorHandler);
   return app;
 }
@@ -136,5 +138,25 @@ describe('PUT /api/v1/seat-prices/:seatType', () => {
 
     expect(res.status).toBe(400);
     expect(res.body.error.code).toBe('VALIDATION_ERROR');
+  });
+});
+
+describe('seat price write authorization', () => {
+  it('rejects anonymous writes with 401', async () => {
+    const res = await request(makeApp(makeRepo(), null))
+      .put('/api/v1/seat-prices/regular')
+      .send({ price: 80000 });
+    expect(res.status).toBe(401);
+  });
+
+  it('rejects staff and managers with 403', async () => {
+    for (const role of ['staff', 'manager'] as const) {
+      const repo = makeRepo();
+      const res = await request(makeApp(repo, await bearer(role)))
+        .put('/api/v1/seat-prices/regular')
+        .send({ price: 80000 });
+      expect(res.status).toBe(403);
+      expect(repo.upsert).not.toHaveBeenCalled();
+    }
   });
 });

@@ -30,6 +30,12 @@ export function createAuditoriumRepository(db: Knex) {
   const table = () => db<AuditoriumRow>('core.auditoriums');
 
   return {
+    /** Owning cinema of an auditorium; used for manager cinema scope. */
+    async getCinemaId(auditoriumId: string): Promise<string | null> {
+      const row = await table().select('cinema_id').where({ id: auditoriumId }).first();
+      return row?.cinema_id ?? null;
+    },
+
     async cinemaExists(cinemaId: string): Promise<boolean> {
       const row = await db('core.cinemas').select('id').where({ id: cinemaId }).first();
       return Boolean(row);

@@ -2,6 +2,7 @@ import express from 'express';
 import knex from 'knex';
 import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
+import { authenticate } from './helpers/auth.js';
 import { errorHandler } from '../src/http/errors.js';
 import {
   buildMovieListQueries,
@@ -56,7 +57,7 @@ function makeApp(
   const update = vi.fn<MovieRepository['update']>();
   app.use(
     '/api/v1',
-    createMoviesRouter({ list, suggest, findById, create, update, delete: vi.fn() }),
+    createMoviesRouter({ list, suggest, findById, create, update, delete: vi.fn() }, authenticate),
   );
   app.use(errorHandler);
   return { app, list, suggest, findById };

@@ -1,7 +1,14 @@
-import { Router, type NextFunction, type Request, type Response } from 'express';
+import {
+  Router,
+  type NextFunction,
+  type Request,
+  type RequestHandler,
+  type Response,
+} from 'express';
 import { z } from 'zod';
 import { ApiError } from '../../http/errors.js';
 import { created, noContent, ok } from '../../http/responses.js';
+import { authorize, scopeToCinema } from '../../middleware/auth.js';
 import type { SeatRepository } from './seat.repository.js';
 import {
   auditoriumIdParamSchema,
@@ -49,8 +56,19 @@ function mapSeatDbError(err: unknown): ApiError | null {
   return null;
 }
 
-export function createSeatsRouter(repo: SeatRepository): Router {
+export function createSeatsRouter(repo: SeatRepository, authenticate: RequestHandler): Router {
   const router = Router();
+  // Managers may only edit layouts of auditoriums in their own cinema.
+  const canWriteAuditoriumSeats = [
+    authenticate,
+    authorize('venues:write'),
+    scopeToCinema('auditoriumId', (id) => repo.getCinemaIdByAuditorium(id)),
+  ];
+  const canWriteSeat = [
+    authenticate,
+    authorize('venues:write'),
+    scopeToCinema('seatId', (id) => repo.getCinemaIdBySeat(id)),
+  ];
 
   router.get(
     '/auditoriums/:auditoriumId/seats',
@@ -95,6 +113,7 @@ export function createSeatsRouter(repo: SeatRepository): Router {
 
   router.put(
     '/auditoriums/:auditoriumId/seats/layout',
+    ...canWriteAuditoriumSeats,
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const { auditoriumId } = parseOrThrow(auditoriumIdParamSchema, req.params, 400);
@@ -129,6 +148,7 @@ export function createSeatsRouter(repo: SeatRepository): Router {
 
   router.post(
     '/auditoriums/:auditoriumId/seats',
+    ...canWriteAuditoriumSeats,
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const { auditoriumId } = parseOrThrow(auditoriumIdParamSchema, req.params, 400);
@@ -149,42 +169,50 @@ export function createSeatsRouter(repo: SeatRepository): Router {
     },
   );
 
-  router.patch('/seats/:seatId', async (req: Request, res: Response, next: NextFunction) => {
-    try {
-      const { seatId } = parseOrThrow(seatIdParamSchema, req.params, 400);
-      const body = parseOrThrow(updateSeatBodySchema, req.body, 422);
-      const seat = await repo.update(seatId, body);
-      if (!seat) {
-        throw new ApiError(404, 'RESOURCE_NOT_FOUND', 'Seat not found.');
+  router.patch(
+    '/seats/:seatId',
+    ...canWriteSeat,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { seatId } = parseOrThrow(seatIdParamSchema, req.params, 400);
+        const body = parseOrThrow(updateSeatBodySchema, req.body, 422);
+        const seat = await repo.update(seatId, body);
+        if (!seat) {
+          throw new ApiError(404, 'RESOURCE_NOT_FOUND', 'Seat not found.');
+        }
+        ok(res, seat);
+      } catch (err) {
+        const mapped = mapSeatDbError(err);
+        if (mapped) {
+          next(mapped);
+          return;
+        }
+        next(err);
       }
-      ok(res, seat);
-    } catch (err) {
-      const mapped = mapSeatDbError(err);
-      if (mapped) {
-        next(mapped);
-        return;
-      }
-      next(err);
-    }
-  });
+    },
+  );
 
-  router.delete('/seats/:seatId', async (req: Request, res: Response, next: NextFunction) => {
-    try {
-      const { seatId } = parseOrThrow(seatIdParamSchema, req.params, 400);
-      const deleted = await repo.delete(seatId);
-      if (!deleted) {
-        throw new ApiError(404, 'RESOURCE_NOT_FOUND', 'Seat not found.');
+  router.delete(
+    '/seats/:seatId',
+    ...canWriteSeat,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { seatId } = parseOrThrow(seatIdParamSchema, req.params, 400);
+        const deleted = await repo.delete(seatId);
+        if (!deleted) {
+          throw new ApiError(404, 'RESOURCE_NOT_FOUND', 'Seat not found.');
+        }
+        noContent(res);
+      } catch (err) {
+        const dbErr = err as { code?: string };
+        if (dbErr.code === '23503') {
+          next(new ApiError(409, 'RESOURCE_IN_USE', 'Seat is referenced by bookings or holds.'));
+          return;
+        }
+        next(err);
       }
-      noContent(res);
-    } catch (err) {
-      const dbErr = err as { code?: string };
-      if (dbErr.code === '23503') {
-        next(new ApiError(409, 'RESOURCE_IN_USE', 'Seat is referenced by bookings or holds.'));
-        return;
-      }
-      next(err);
-    }
-  });
+    },
+  );
 
   return router;
 }

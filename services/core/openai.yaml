@@ -3,13 +3,28 @@ info:
   title: AbsoluteCinema Core Service API
   version: 1.1.0
   description: |
-    CRUD API for the Core service: cinemas, auditoriums, seat layout, seat pricing
-    and the genres catalog. This specification follows the shared API conventions in
-    `docs/api/conventions.md` and the contracts in `docs/api/core-api.md`.
+    CRUD API for the Core service: cinemas, auditoriums, seat layout, seat pricing,
+    the genres catalog, authentication and account administration. This specification
+    follows the shared API conventions in `docs/api/conventions.md` and the contracts
+    in `docs/api/core-api.md`.
+
+    **Authentication.** Read endpoints are public. Every write endpoint requires a JWT
+    access token (`Authorization: Bearer <token>`, 15 minutes) obtained from
+    `POST /auth/login` or `POST /auth/refresh`. The refresh token is an HttpOnly
+    `refreshToken` cookie scoped to `/api/v1/auth`; `/auth/refresh` and `/auth/logout`
+    also require a trusted `Origin` (CSRF protection).
+
+    **Authorization.** Cinema, genre and seat-price writes and `/users` are admin only.
+    Auditorium and seat-layout writes are allowed to admins and to managers of the
+    owning cinema; a manager addressing another cinema's resource receives `404`.
 servers:
   - url: http://localhost:3000/api/v1
     description: Local development
 tags:
+  - name: Auth
+    description: Registration, login, token refresh and password management
+  - name: Users
+    description: Account administration (admin only)
   - name: Cinemas
     description: Cinema catalog CRUD operations
   - name: Auditoriums
@@ -99,6 +114,8 @@ paths:
               address: 123 Nguyen Hue
               city: Ho Chi Minh City
               phoneNumber: '028 3820 1234'
+      security:
+        - bearerAuth: []
       responses:
         '201':
           description: Cinema created.
@@ -113,6 +130,10 @@ paths:
                 $ref: '#/components/schemas/CinemaResponse'
         '422':
           $ref: '#/components/responses/UnprocessableContent'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
 
   /cinemas/{cinemaId}:
     parameters:
@@ -143,6 +164,8 @@ paths:
               $ref: '#/components/schemas/UpdateCinemaRequest'
             example:
               city: Ha Noi
+      security:
+        - bearerAuth: []
       responses:
         '200':
           description: Cinema updated.
@@ -156,9 +179,15 @@ paths:
           $ref: '#/components/responses/NotFound'
         '422':
           $ref: '#/components/responses/UnprocessableContent'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
     delete:
       tags: [Cinemas]
       summary: Delete a cinema
+      security:
+        - bearerAuth: []
       responses:
         '204':
           description: Cinema and its details deleted.
@@ -180,6 +209,10 @@ paths:
                   details: null
                 meta:
                   requestId: req-abc123
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
 
   /cinemas/{cinemaId}/auditoriums:
     parameters:
@@ -228,6 +261,8 @@ paths:
               name: Room 3
               width: 12
               height: 8
+      security:
+        - bearerAuth: []
       responses:
         '201':
           description: Auditorium created.
@@ -260,6 +295,10 @@ paths:
                   requestId: req-abc123
         '422':
           $ref: '#/components/responses/UnprocessableContent'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
 
   /auditoriums/{auditoriumId}:
     parameters:
@@ -290,6 +329,8 @@ paths:
               $ref: '#/components/schemas/UpdateAuditoriumRequest'
             example:
               width: 14
+      security:
+        - bearerAuth: []
       responses:
         '200':
           description: Auditorium updated.
@@ -330,9 +371,15 @@ paths:
                       requestId: req-abc123
         '422':
           $ref: '#/components/responses/UnprocessableContent'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
     delete:
       tags: [Auditoriums]
       summary: Delete an auditorium
+      security:
+        - bearerAuth: []
       responses:
         '204':
           description: Auditorium deleted.
@@ -354,6 +401,10 @@ paths:
                   details: null
                 meta:
                   requestId: req-abc123
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
 
   /auditoriums/{auditoriumId}/seats:
     parameters:
@@ -419,6 +470,8 @@ paths:
               rowNo: 2
               colNo: 3
               type: vip
+      security:
+        - bearerAuth: []
       responses:
         '201':
           description: Seat created.
@@ -463,6 +516,10 @@ paths:
                   details: null
                 meta:
                   requestId: req-abc123
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
 
   /auditoriums/{auditoriumId}/seats/layout:
     parameters:
@@ -500,6 +557,8 @@ paths:
                 - rowNo: 1
                   colNo: 11
                   type: couple
+      security:
+        - bearerAuth: []
       responses:
         '200':
           description: Layout replaced successfully.
@@ -554,6 +613,10 @@ paths:
                       details: null
                     meta:
                       requestId: req-abc123
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
 
   /seats/{seatId}:
     parameters:
@@ -569,6 +632,8 @@ paths:
               $ref: '#/components/schemas/UpdateSeatRequest'
             example:
               type: vip
+      security:
+        - bearerAuth: []
       responses:
         '200':
           description: Seat updated.
@@ -608,9 +673,15 @@ paths:
                   details: null
                 meta:
                   requestId: req-abc123
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
     delete:
       tags: [Seats]
       summary: Delete a seat
+      security:
+        - bearerAuth: []
       responses:
         '204':
           description: Seat deleted.
@@ -632,6 +703,10 @@ paths:
                   details: null
                 meta:
                   requestId: req-abc123
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
 
   /seat-prices:
     get:
@@ -684,6 +759,8 @@ paths:
               $ref: '#/components/schemas/UpdateSeatPriceRequest'
             example:
               price: 80000
+      security:
+        - bearerAuth: []
       responses:
         '200':
           description: Seat price updated.
@@ -695,6 +772,10 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '422':
           $ref: '#/components/responses/UnprocessableContent'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
 
   /genres:
     get:
@@ -759,6 +840,8 @@ paths:
               $ref: '#/components/schemas/CreateGenreRequest'
             example:
               name: Action
+      security:
+        - bearerAuth: []
       responses:
         '201':
           description: Genre created.
@@ -782,6 +865,10 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/UnprocessableContent'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
 
   /genres/{genreId}:
     parameters:
@@ -811,6 +898,8 @@ paths:
               $ref: '#/components/schemas/UpdateGenreRequest'
             example:
               name: Adventure
+      security:
+        - bearerAuth: []
       responses:
         '200':
           description: Genre updated.
@@ -826,9 +915,15 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/UnprocessableContent'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
     delete:
       tags: [Genres]
       summary: Delete a genre
+      security:
+        - bearerAuth: []
       responses:
         '204':
           description: Genre deleted.
@@ -850,6 +945,456 @@ paths:
                   details: null
                 meta:
                   requestId: req-abc123
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /auth/register:
+    post:
+      tags: [Auth]
+      summary: Register a customer account
+      description: |
+        Creates `core.users`, `core.user_profiles`, `auth.accounts` and a `customer`
+        role in one transaction, then emails a verification link. The account cannot
+        log in until the email is verified. Rate limited per IP.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+            example:
+              email: customer@example.com
+              password: Passw0rd!
+              fullName: Nguyen Van A
+              phoneNumber: '0901234567'
+      responses:
+        '201':
+          description: Account created; verification email sent.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegisteredUserResponse'
+        '409':
+          description: '`DUPLICATE_RESOURCE` - the email is already registered.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Log in with email and password
+      description: |
+        Returns a 15-minute access token and sets the `refreshToken` cookie
+        (`HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth`). Failed attempts are
+        rate limited per IP.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+            example:
+              email: admin@cinema.local
+              password: Admin@123456
+      responses:
+        '200':
+          description: Logged in.
+          headers:
+            Set-Cookie:
+              description: Rotating opaque refresh token.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionResponse'
+              example:
+                success: true
+                data:
+                  accessToken: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
+                  tokenType: Bearer
+                  expiresIn: 900
+                meta: null
+        '401':
+          description: '`INVALID_CREDENTIALS` - unknown email or wrong password.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: '`EMAIL_NOT_VERIFIED` or `ACCOUNT_LOCKED`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /auth/refresh:
+    post:
+      tags: [Auth]
+      summary: Rotate the refresh token and issue a new access token
+      description: |
+        Reads the `refreshToken` cookie. The presented token is single use: a new one
+        is set in the same family. Presenting an already used token is treated as
+        theft and revokes the whole family (`TOKEN_REVOKED`). Requires an `Origin`
+        (or `Referer`) from `CORS_ORIGIN`.
+      security:
+        - refreshCookie: []
+      responses:
+        '200':
+          description: New access token; the refresh cookie is rotated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionResponse'
+        '401':
+          description: '`INVALID_REFRESH_TOKEN` (missing, unknown or expired) or `TOKEN_REVOKED` (reuse, logout, password change, lock).'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: '`FORBIDDEN` - untrusted Origin.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /auth/logout:
+    post:
+      tags: [Auth]
+      summary: Log out
+      description: Revokes the refresh token family of the cookie and clears the cookie. Requires a trusted Origin.
+      security:
+        - refreshCookie: []
+      responses:
+        '204':
+          description: Logged out.
+        '403':
+          description: '`FORBIDDEN` - untrusted Origin.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /auth/verify-email:
+    post:
+      tags: [Auth]
+      summary: Verify an email address
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TokenRequest'
+      responses:
+        '200':
+          description: Email verified.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data, meta]
+                properties:
+                  success:
+                    type: boolean
+                    const: true
+                  data:
+                    type: object
+                    required: [emailVerified]
+                    properties:
+                      emailVerified:
+                        type: boolean
+                        const: true
+                  meta:
+                    type: 'null'
+        '422':
+          description: '`INVALID_TOKEN` (used, expired or unknown) or `VALIDATION_ERROR`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /auth/resend-verification:
+    post:
+      tags: [Auth]
+      summary: Resend the verification email
+      description: Always returns 202 so the response does not reveal whether the email exists.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmailRequest'
+      responses:
+        '202':
+          $ref: '#/components/responses/Accepted'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /auth/forgot-password:
+    post:
+      tags: [Auth]
+      summary: Request a password reset email
+      description: Always returns 202 so the response does not reveal whether the email exists. The link is valid for 30 minutes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmailRequest'
+      responses:
+        '202':
+          $ref: '#/components/responses/Accepted'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /auth/reset-password:
+    post:
+      tags: [Auth]
+      summary: Reset the password with an emailed token
+      description: Sets the new password and revokes every refresh token of the account.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResetPasswordRequest'
+      responses:
+        '204':
+          description: Password reset; all sessions signed out.
+        '422':
+          description: '`INVALID_TOKEN` or `VALIDATION_ERROR` (password policy).'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /auth/change-password:
+    post:
+      tags: [Auth]
+      summary: Change the password of the current user
+      description: Revokes every refresh token of the account, including the current session; the client must log in again.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangePasswordRequest'
+      responses:
+        '204':
+          description: Password changed; all sessions signed out.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          description: '`INVALID_CREDENTIALS` (wrong current password) or `VALIDATION_ERROR`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /auth/me:
+    get:
+      tags: [Auth]
+      summary: Current user profile
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Profile of the authenticated user. Sent with `Cache-Control - no-store`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProfileResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /users:
+    get:
+      tags: [Users]
+      summary: List accounts
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+        - name: search
+          in: query
+          description: Case-insensitive match on email or full name.
+          schema:
+            type: string
+            maxLength: 100
+        - name: role
+          in: query
+          schema:
+            $ref: '#/components/schemas/Role'
+        - name: cinemaId
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: sortBy
+          in: query
+          schema:
+            type: string
+            enum: [email, createdAt]
+            default: createdAt
+        - name: sortOrder
+          in: query
+          schema:
+            type: string
+            enum: [asc, desc]
+            default: desc
+      responses:
+        '200':
+          description: Accounts listed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserListResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /users/{userId}:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+    get:
+      tags: [Users]
+      summary: Get an account
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Account found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /users/{userId}/role:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+    put:
+      tags: [Users]
+      summary: Assign a role and cinema scope
+      description: |
+        `staff` and `manager` require `cinemaId`; `customer` and `admin` must not have
+        one. The new role is applied to access tokens issued from the next login or
+        refresh. Administrators cannot change their own role.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetRoleRequest'
+            example:
+              role: manager
+              cinemaId: '00000000-0000-4000-8000-000000000010'
+      responses:
+        '200':
+          description: Role updated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+
+  /users/{userId}/lock:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+    post:
+      tags: [Users]
+      summary: Lock an account
+      description: Blocks login and revokes every refresh token of the account. Administrators cannot lock themselves.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Account locked.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /users/{userId}/unlock:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+    post:
+      tags: [Users]
+      summary: Unlock an account
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Account unlocked.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /movies:
     get:
       tags:
@@ -1045,12 +1590,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-        '501':
-          description: 'NOT_IMPLEMENTED: Authentication is unavailable on the foundation branch.'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
   /movies/suggest:
     get:
       tags:
@@ -1217,12 +1756,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-        '501':
-          description: 'NOT_IMPLEMENTED: Authentication is unavailable on the foundation branch.'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
     delete:
       tags:
         - Movies
@@ -1262,14 +1795,20 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-        '501':
-          description: 'NOT_IMPLEMENTED: Authentication is unavailable on the foundation branch.'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
 
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: 15-minute access token from /auth/login or /auth/refresh.
+    refreshCookie:
+      type: apiKey
+      in: cookie
+      name: refreshToken
+      description: HttpOnly rotating refresh token, sent only to /api/v1/auth.
+
   parameters:
     CinemaId:
       name: cinemaId
@@ -1298,6 +1837,13 @@ components:
       required: true
       schema:
         $ref: '#/components/schemas/SeatType'
+    UserId:
+      name: userId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     GenreId:
       name: genreId
       in: path
@@ -1785,6 +2331,248 @@ components:
         meta:
           $ref: '#/components/schemas/PaginatedMeta'
 
+    Role:
+      type: string
+      enum: [customer, staff, manager, admin]
+
+    Email:
+      type: string
+      format: email
+      maxLength: 254
+      description: Trimmed and lowercased by the server.
+
+    Password:
+      type: string
+      minLength: 8
+      description: 8-72 bytes, at least one letter and one digit.
+
+    OneTimeToken:
+      type: string
+      pattern: '^[A-Za-z0-9_-]{43}$'
+      description: Token from the emailed link.
+
+    RegisterRequest:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email:
+          $ref: '#/components/schemas/Email'
+        password:
+          $ref: '#/components/schemas/Password'
+        fullName:
+          type: [string, 'null']
+          maxLength: 100
+        phoneNumber:
+          type: [string, 'null']
+          maxLength: 20
+
+    LoginRequest:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email:
+          $ref: '#/components/schemas/Email'
+        password:
+          type: string
+
+    EmailRequest:
+      type: object
+      additionalProperties: false
+      required: [email]
+      properties:
+        email:
+          $ref: '#/components/schemas/Email'
+
+    TokenRequest:
+      type: object
+      additionalProperties: false
+      required: [token]
+      properties:
+        token:
+          $ref: '#/components/schemas/OneTimeToken'
+
+    ResetPasswordRequest:
+      type: object
+      additionalProperties: false
+      required: [token, newPassword]
+      properties:
+        token:
+          $ref: '#/components/schemas/OneTimeToken'
+        newPassword:
+          $ref: '#/components/schemas/Password'
+
+    ChangePasswordRequest:
+      type: object
+      additionalProperties: false
+      required: [currentPassword, newPassword]
+      properties:
+        currentPassword:
+          type: string
+        newPassword:
+          $ref: '#/components/schemas/Password'
+
+    SetRoleRequest:
+      type: object
+      additionalProperties: false
+      required: [role]
+      properties:
+        role:
+          $ref: '#/components/schemas/Role'
+        cinemaId:
+          type: [string, 'null']
+          format: uuid
+
+    Session:
+      type: object
+      additionalProperties: false
+      required: [accessToken, tokenType, expiresIn]
+      properties:
+        accessToken:
+          type: string
+        tokenType:
+          type: string
+          const: Bearer
+        expiresIn:
+          type: integer
+          description: Access token lifetime in seconds.
+
+    SessionResponse:
+      type: object
+      additionalProperties: false
+      required: [success, data, meta]
+      properties:
+        success:
+          type: boolean
+          const: true
+        data:
+          $ref: '#/components/schemas/Session'
+        meta:
+          type: 'null'
+
+    RegisteredUserResponse:
+      type: object
+      additionalProperties: false
+      required: [success, data, meta]
+      properties:
+        success:
+          type: boolean
+          const: true
+        data:
+          type: object
+          additionalProperties: false
+          required: [id, email, emailVerified, createdAt]
+          properties:
+            id:
+              type: string
+              format: uuid
+            email:
+              type: string
+            emailVerified:
+              type: boolean
+              const: false
+            createdAt:
+              type: string
+              format: date-time
+        meta:
+          type: 'null'
+
+    Profile:
+      type: object
+      additionalProperties: false
+      required:
+        [id, email, emailVerified, role, cinemaId, fullName, phoneNumber, dateOfBirth, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+        emailVerified:
+          type: boolean
+        role:
+          $ref: '#/components/schemas/Role'
+        cinemaId:
+          type: [string, 'null']
+          format: uuid
+        fullName:
+          type: [string, 'null']
+        phoneNumber:
+          type: [string, 'null']
+        dateOfBirth:
+          type: [string, 'null']
+          format: date
+        createdAt:
+          type: string
+          format: date-time
+
+    ProfileResponse:
+      type: object
+      additionalProperties: false
+      required: [success, data, meta]
+      properties:
+        success:
+          type: boolean
+          const: true
+        data:
+          $ref: '#/components/schemas/Profile'
+        meta:
+          type: 'null'
+
+    User:
+      type: object
+      additionalProperties: false
+      required: [id, email, emailVerified, locked, role, cinemaId, fullName, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+        emailVerified:
+          type: boolean
+        locked:
+          type: boolean
+        role:
+          $ref: '#/components/schemas/Role'
+        cinemaId:
+          type: [string, 'null']
+          format: uuid
+        fullName:
+          type: [string, 'null']
+        createdAt:
+          type: string
+          format: date-time
+
+    UserResponse:
+      type: object
+      additionalProperties: false
+      required: [success, data, meta]
+      properties:
+        success:
+          type: boolean
+          const: true
+        data:
+          $ref: '#/components/schemas/User'
+        meta:
+          type: 'null'
+
+    UserListResponse:
+      type: object
+      additionalProperties: false
+      required: [success, data, meta]
+      properties:
+        success:
+          type: boolean
+          const: true
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/User'
+        meta:
+          $ref: '#/components/schemas/PaginatedMeta'
+
     ErrorDetail:
       type: object
       additionalProperties: false
@@ -2024,8 +2812,36 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
-  securitySchemes:
-    bearerAuth:
-      type: http
-      scheme: bearer
-      bearerFormat: JWT
+    Accepted:
+      description: Request accepted.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [success, data, meta]
+            properties:
+              success:
+                type: boolean
+                const: true
+              data:
+                type: 'null'
+              meta:
+                type: 'null'
+    Unauthorized:
+      description: '`UNAUTHORIZED` (missing or invalid access token) or `TOKEN_EXPIRED`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Forbidden:
+      description: '`FORBIDDEN` - the role lacks the required permission.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    TooManyRequests:
+      description: '`RATE_LIMIT_EXCEEDED`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
