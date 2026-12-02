@@ -1,5 +1,7 @@
 # Cinema Ticket Booking
 
+**Core CRUD development draft:** see [CORE_HANDOFF.md](CORE_HANDOFF.md) for current setup, verification status and temporary UI; [draft API contract](docs/api/core-draft.md) documents provisional changes. The original skeleton notes below are retained for architectural context.
+
 SOA-based cinema ticket booking system: one React SPA (added later) and three
 Express services — **Core**, **Payment**, **Notification** — on PostgreSQL 17 with
 Knex 3.
@@ -16,7 +18,9 @@ Requirements: Node.js **≥22**, npm, Docker with Compose.
 
 ```bash
 cp .env.example .env          # then review/change the dev passwords
-docker compose up -d          # PostgreSQL 17 + Mailpit
+docker compose up -d --wait         # PostgreSQL 17 + Mailpit
+
+#Mở tab terminal thứ 2
 npm ci
 npm run db:migrate
 npm run db:seed

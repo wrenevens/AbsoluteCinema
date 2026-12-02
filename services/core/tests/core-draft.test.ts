@@ -1,0 +1,26 @@
+import { describe, it, expect } from 'vitest';
+import { z } from 'zod';
+import { seatBody, layoutBody } from '../src/modules/seats/seat.schemas.js';
+import { body as cinema } from '../src/modules/cinemas/cinema.schemas.js';
+import { body as room } from '../src/modules/auditoriums/auditorium.schemas.js';
+import { body as movie } from '../src/modules/movies/movie.schemas.js';
+import { body as combo } from '../src/modules/combos/combo.schemas.js';
+import { money, pageSchema } from '../src/http/validation.js';
+const id = '00000000-0000-4000-8000-000000000001';
+describe('Core validation', () => {
+    it.each([0, -1, 101, 1.5])('rejects invalid room size %s', width => expect(room.safeParse({ name: 'A', width, height: 4 }).success).toBe(false));
+    it('accepts valid room', () => expect(room.safeParse({ name: 'A', width: 12, height: 8 }).success).toBe(true));
+    it('rejects unknown room fields', () => expect(room.safeParse({ name: 'A', width: 12, height: 8, cinemaId: id }).success).toBe(false));
+    it('requires cinema details', () => expect(cinema.safeParse({ name: 'A' }).success).toBe(false));
+    it('accepts nullable phone', () => expect(cinema.safeParse({ name: 'A', address: 'B', city: 'C', phoneNumber: null }).success).toBe(true));
+    it('rejects invalid seat coordinate', () => expect(seatBody.safeParse({ rowNo: 0, colNo: 1, type: 'regular' }).success).toBe(false));
+    it('rejects duplicate seat position', () => expect(layoutBody.safeParse({ seats: [{ rowNo: 1, colNo: 1, type: 'regular' }, { rowNo: 1, colNo: 1, type: 'vip' }] }).success).toBe(false));
+    it('accepts couple type', () => expect(seatBody.safeParse({ rowNo: 1, colNo: 2, type: 'couple' }).success).toBe(true));
+    it('rejects empty genre list', () => expect(movie.safeParse({ title: 'Test', durationMinutes: 120, genreIds: [] }).success).toBe(false));
+    it('accepts valid movie', () => expect(movie.safeParse({ title: 'Test', durationMinutes: 120, genreIds: [id] }).success).toBe(true));
+    it('rejects negative price', () => expect(combo.safeParse({ name: 'Test', price: -1 }).success).toBe(false));
+    it('rejects fractions', () => expect(money.safeParse(12.5).success).toBe(false));
+    it('rejects overlarge limit', () => expect(pageSchema.safeParse({ limit: '101' }).success).toBe(false));
+    it('coerces query pagination', () => expect(pageSchema.parse({ page: '2' }).page).toBe(2));
+    it('exports request schema for docs', () => expect(z.toJSONSchema(cinema, { io: 'input' })).toHaveProperty('type', 'object'));
+});

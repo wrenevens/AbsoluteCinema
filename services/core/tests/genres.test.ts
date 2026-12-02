@@ -12,7 +12,7 @@ function makeApp(repo: GenreRepository) {
     res.locals.requestId = 'req-test';
     next();
   });
-  app.use('/api/v1', createGenresRouter(repo));
+  app.use('/api/v1', createGenresRouter(repo, [(_req, _res, next) => next()]));
   app.use(errorHandler);
   return app;
 }

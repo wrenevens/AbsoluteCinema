@@ -12,6 +12,7 @@ export default tseslint.config(
       'package-lock.json',
       // Design/reference documents are not executable source.
       'docs/**',
+      'apps/core-demo/**',
     ],
   },
   js.configs.recommended,

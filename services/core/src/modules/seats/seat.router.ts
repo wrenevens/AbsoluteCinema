@@ -1,190 +1,34 @@
-import { Router, type NextFunction, type Request, type Response } from 'express';
+import { Router } from 'express';
 import { z } from 'zod';
-import { ApiError } from '../../http/errors.js';
-import { created, noContent, ok } from '../../http/responses.js';
-import type { SeatRepository } from './seat.repository.js';
-import {
-  auditoriumIdParamSchema,
-  createSeatBodySchema,
-  listSeatsQuerySchema,
-  replaceSeatLayoutBodySchema,
-  seatIdParamSchema,
-  updateSeatBodySchema,
-} from './seat.schemas.js';
-
-function zodDetails(error: z.ZodError) {
-  return error.issues.map((issue) => ({
-    field: issue.path.join('.') || 'body',
-    message: issue.message,
-  }));
-}
-
-function parseOrThrow<T>(schema: z.ZodType<T>, data: unknown, status: 400 | 422): T {
-  const parsed = schema.safeParse(data);
-  if (parsed.success) return parsed.data;
-  const message = status === 400 ? 'Invalid request parameters.' : 'Invalid seat data.';
-  throw new ApiError(status, 'VALIDATION_ERROR', message, zodDetails(parsed.error));
-}
-
-function mapSeatDbError(err: unknown): ApiError | null {
-  const dbErr = err as { code?: string; constraint?: string };
-  if (
-    dbErr.code === '23P01' ||
-    dbErr.constraint === 'ex_seats_no_overlap' ||
-    dbErr.code === '23505'
-  ) {
-    return new ApiError(
-      409,
-      'SEAT_OVERLAP',
-      'The seat overlaps an existing seat (including a couple seat cell).',
-    );
-  }
-  if (dbErr.code === '23514') {
-    return new ApiError(
-      422,
-      'SEAT_OUT_OF_BOUNDS',
-      'Seat coordinates exceed the auditorium grid boundaries.',
-    );
-  }
-  return null;
-}
-
-export function createSeatsRouter(repo: SeatRepository): Router {
-  const router = Router();
-
-  router.get(
-    '/auditoriums/:auditoriumId/seats',
-    async (req: Request, res: Response, next: NextFunction) => {
-      try {
-        const { auditoriumId } = parseOrThrow(auditoriumIdParamSchema, req.params, 400);
-        const query = parseOrThrow(listSeatsQuerySchema, req.query, 400);
-        if (!(await repo.getAuditoriumGrid(auditoriumId))) {
-          throw new ApiError(404, 'RESOURCE_NOT_FOUND', 'Auditorium not found.');
-        }
-        const { items, totalItems } = await repo.listByAuditorium(auditoriumId, query);
-        const totalPages = totalItems === 0 ? 0 : Math.ceil(totalItems / query.limit);
-        ok(res, items, {
-          pagination: {
-            page: query.page,
-            limit: query.limit,
-            totalItems,
-            totalPages,
-          },
-        });
-      } catch (err) {
-        next(err);
-      }
-    },
-  );
-
-  router.get(
-    '/auditoriums/:auditoriumId/seats/layout',
-    async (req: Request, res: Response, next: NextFunction) => {
-      try {
-        const { auditoriumId } = parseOrThrow(auditoriumIdParamSchema, req.params, 400);
-        const layout = await repo.getLayout(auditoriumId);
-        if (!layout) {
-          throw new ApiError(404, 'RESOURCE_NOT_FOUND', 'Auditorium not found.');
-        }
-        ok(res, layout);
-      } catch (err) {
-        next(err);
-      }
-    },
-  );
-
-  router.put(
-    '/auditoriums/:auditoriumId/seats/layout',
-    async (req: Request, res: Response, next: NextFunction) => {
-      try {
-        const { auditoriumId } = parseOrThrow(auditoriumIdParamSchema, req.params, 400);
-        const body = parseOrThrow(replaceSeatLayoutBodySchema, req.body, 422);
-
-        const seen = new Set<string>();
-        for (const s of body.seats) {
-          const key = `${s.rowNo}:${s.colNo}`;
-          if (seen.has(key)) {
-            throw new ApiError(422, 'VALIDATION_ERROR', 'Duplicate seat coordinates in layout.', [
-              { field: 'seats', message: `Duplicate seat at row ${s.rowNo}, col ${s.colNo}.` },
-            ]);
-          }
-          seen.add(key);
-        }
-
-        const layout = await repo.replaceLayout(auditoriumId, body);
-        if (!layout) {
-          throw new ApiError(404, 'RESOURCE_NOT_FOUND', 'Auditorium not found.');
-        }
-        ok(res, layout);
-      } catch (err) {
-        const mapped = mapSeatDbError(err);
-        if (mapped) {
-          next(mapped);
-          return;
-        }
-        next(err);
-      }
-    },
-  );
-
-  router.post(
-    '/auditoriums/:auditoriumId/seats',
-    async (req: Request, res: Response, next: NextFunction) => {
-      try {
-        const { auditoriumId } = parseOrThrow(auditoriumIdParamSchema, req.params, 400);
-        const body = parseOrThrow(createSeatBodySchema, req.body, 422);
-        if (!(await repo.getAuditoriumGrid(auditoriumId))) {
-          throw new ApiError(404, 'RESOURCE_NOT_FOUND', 'Auditorium not found.');
-        }
-        const seat = await repo.create(auditoriumId, body);
-        created(res, seat, `/api/v1/seats/${seat.id}`);
-      } catch (err) {
-        const mapped = mapSeatDbError(err);
-        if (mapped) {
-          next(mapped);
-          return;
-        }
-        next(err);
-      }
-    },
-  );
-
-  router.patch('/seats/:seatId', async (req: Request, res: Response, next: NextFunction) => {
-    try {
-      const { seatId } = parseOrThrow(seatIdParamSchema, req.params, 400);
-      const body = parseOrThrow(updateSeatBodySchema, req.body, 422);
-      const seat = await repo.update(seatId, body);
-      if (!seat) {
-        throw new ApiError(404, 'RESOURCE_NOT_FOUND', 'Seat not found.');
-      }
-      ok(res, seat);
-    } catch (err) {
-      const mapped = mapSeatDbError(err);
-      if (mapped) {
-        next(mapped);
-        return;
-      }
-      next(err);
-    }
-  });
-
-  router.delete('/seats/:seatId', async (req: Request, res: Response, next: NextFunction) => {
-    try {
-      const { seatId } = parseOrThrow(seatIdParamSchema, req.params, 400);
-      const deleted = await repo.delete(seatId);
-      if (!deleted) {
-        throw new ApiError(404, 'RESOURCE_NOT_FOUND', 'Seat not found.');
-      }
-      noContent(res);
-    } catch (err) {
-      const dbErr = err as { code?: string };
-      if (dbErr.code === '23503') {
-        next(new ApiError(409, 'RESOURCE_IN_USE', 'Seat is referenced by bookings or holds.'));
-        return;
-      }
-      next(err);
-    }
-  });
-
-  return router;
+import { db } from '../../db.js';
+import { authenticate, authorize, scopeToCinema } from '../../middleware/auth.js';
+import { parse, uuid, seatType, pageSchema, missing, columns, snake } from '../../http/validation.js';
+import { ok, created, noContent } from '../../http/responses.js';
+import { seatBody, layoutBody } from './seat.schemas.js';
+import { layout, replace, activeSeats, seatDto, lockRoom } from './seat.repository.js';
+import { operation } from '../shared/crud.router.js';
+export function createSeatsRouter() {
+    const r = Router(), path = '/auditoriums/:auditoriumId/seats', item = '/seats/:seatId', guard = [authenticate, authorize('venues:write'), scopeToCinema()];
+    const q = pageSchema.extend({ rowNo: z.coerce.number().int().min(1).optional(), colNo: z.coerce.number().int().min(1).optional(), type: seatType.optional(), sortBy: z.enum(['rowNo', 'colNo', 'createdAt']).default('rowNo') }).strict();
+    r.get(path, async (req, res) => { const id = parse(uuid, req.params.auditoriumId, 400), query = parse(q, req.query, 400); if (!await db('core.auditoriums').where({ id }).first())
+        throw missing(); const base = activeSeats().where('auditorium_id', id); for (const key of ['rowNo', 'colNo', 'type'] as const)
+        if (query[key] !== undefined)
+            base.where(snake(key), query[key]!); const count = await base.clone().count({ count: '*' }).first(); const rows = await base.orderBy(snake(query.sortBy), query.sortOrder).orderBy('id').limit(query.limit).offset((query.page - 1) * query.limit); const totalItems = Number(count?.count ?? 0); ok(res, rows.map(seatDto), { pagination: { page: query.page, limit: query.limit, totalItems, totalPages: Math.ceil(totalItems / query.limit) } }); });
+    operation(path, 'get', undefined, q);
+    r.get(path + '/layout', async (req, res) => ok(res, await layout(parse(uuid, req.params.auditoriumId, 400))));
+    operation(path + '/layout', 'get');
+    r.put(path + '/layout', ...guard, async (req, res) => ok(res, await replace(parse(uuid, req.params.auditoriumId, 400), parse(layoutBody, req.body).seats)));
+    operation(path + '/layout', 'put', layoutBody, undefined, 200, true);
+    r.post(path, ...guard, async (req, res) => { const id = parse(uuid, req.params.auditoriumId, 400), b = parse(seatBody, req.body); const row = await db.transaction(async (trx) => { await lockRoom(trx, id); const [s] = await trx('core.seats').insert({ auditorium_id: id, ...columns(b) }).returning('*'); return s; }); created(res, seatDto(row), '/api/v1/seats/' + row.id); });
+    operation(path, 'post', seatBody, undefined, 201, true);
+    r.patch(item, ...guard, async (req, res) => { const id = parse(uuid, req.params.seatId, 400), b = parse(seatBody.partial(), req.body, 400); const row = await db.transaction(async (trx) => { const s = await activeSeats(trx).where({ id }).first(); if (!s)
+        throw missing(); await lockRoom(trx, s.auditorium_id); if (!Object.keys(b).length)
+        return s; const [updated] = await activeSeats(trx).where({ id }).update(columns(b)).returning('*'); if (!updated)
+        throw missing(); return updated; }); ok(res, seatDto(row)); });
+    operation(item, 'patch', seatBody.partial(), undefined, 200, true);
+    r.delete(item, ...guard, async (req, res) => { const id = parse(uuid, req.params.seatId, 400); await db.transaction(async (trx) => { const s = await activeSeats(trx).where({ id }).first(); if (!s)
+        throw missing(); await lockRoom(trx, s.auditorium_id); if (!await activeSeats(trx).where({ id }).update({ archived_at: trx.fn.now() }))
+        throw missing(); }); noContent(res); });
+    operation(item, 'delete', undefined, undefined, 204, true);
+    return r;
 }

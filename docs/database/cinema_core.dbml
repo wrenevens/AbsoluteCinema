@@ -1,0 +1,400 @@
+Project cinema_core {
+  database_type: 'PostgreSQL'
+  Note: 'Database cinema_core_db. Role core_app owns schemas auth and core. Extensions pg_trgm and btree_gist in schema public.'
+}
+
+// =====================================================
+// CORE SERVICE - schema auth
+// =====================================================
+
+Enum auth.role {
+  customer
+  staff
+  manager
+  admin
+}
+
+Enum auth.one_time_token_purpose {
+  email_verification
+  password_reset
+}
+
+Table auth.accounts {
+  user_id uuid [pk, ref: - core.users.id]
+  email varchar(254) [not null, note: 'Login identifier, stored lowercased']
+  password_hash text [not null, note: 'bcrypt']
+  email_verified_at timestamptz [note: 'NULL = unverified; customers cannot log in until set']
+  locked_at timestamptz [note: 'NULL = active; set by admin revokes all refresh tokens']
+
+  indexes {
+    email [unique, name: 'uq_accounts_email']
+  }
+}
+
+Table auth.user_roles {
+  user_id uuid [pk, ref: - core.users.id]
+  role auth.role [not null]
+  cinema_id uuid [ref: >? core.cinemas.id, note: 'Scope for staff and manager']
+
+  indexes {
+    cinema_id
+  }
+  checks {
+    `(role IN ('staff', 'manager')) = (cinema_id IS NOT NULL)` [name: 'ck_user_roles_cinema_scope']
+  }
+}
+
+Table auth.refresh_tokens {
+  id uuid [pk, default: `gen_random_uuid()`]
+  user_id uuid [not null, ref: > auth.accounts.user_id]
+  family_id uuid [not null]
+  token_hash char(64) [not null]
+  expires_at timestamptz [not null]
+  used_at timestamptz
+  revoked_at timestamptz
+  created_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    token_hash [unique, name: 'uq_refresh_tokens_token_hash']
+    user_id
+    family_id
+  }
+}
+
+Table auth.one_time_tokens {
+  id uuid [pk, default: `gen_random_uuid()`]
+  user_id uuid [not null, ref: > auth.accounts.user_id]
+  purpose auth.one_time_token_purpose [not null]
+  token_hash char(64) [not null]
+  expires_at timestamptz [not null]
+  used_at timestamptz
+  created_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    token_hash [unique, name: 'uq_one_time_tokens_token_hash']
+    (user_id, purpose)
+  }
+}
+
+// =====================================================
+// CORE SERVICE - schema core
+// =====================================================
+
+Enum core.seat_type {
+  regular
+  vip
+  couple
+}
+
+Enum core.showtime_format {
+  "2D"
+  "3D"
+  "IMAX"
+}
+
+Enum core.showtime_status {
+  draft
+  scheduled
+  on_sale
+  started
+  completed
+  cancelled
+}
+
+Enum core.booking_status {
+  pending
+  paid
+  checked_in
+  cancelled
+  expired
+}
+
+Enum core.cancel_reason {
+  customer
+  staff
+  showtime_cancelled
+}
+
+Enum core.age_rating {
+  P
+  K
+  T13
+  T16
+  T18
+}
+
+// ---------- users & venue ----------
+
+Table core.users {
+  id uuid [pk, default: `gen_random_uuid()`]
+  created_at timestamptz [not null, default: `now()`]
+}
+
+Table core.user_profiles {
+  user_id uuid [pk, ref: - core.users.id]
+  full_name varchar(100)
+  phone_number varchar(20)
+  date_of_birth date
+}
+
+Table core.cinemas {
+  id uuid [pk, default: `gen_random_uuid()`]
+  name varchar(100) [not null]
+  created_at timestamptz [not null, default: `now()`]
+}
+
+Table core.cinema_details {
+  cinema_id uuid [pk, ref: - core.cinemas.id]
+  address varchar(255) [not null]
+  city varchar(100) [not null]
+  phone_number varchar(20)
+}
+
+Table core.auditoriums {
+  id uuid [pk, default: `gen_random_uuid()`]
+  cinema_id uuid [not null, ref: > core.cinemas.id]
+  name varchar(50) [not null]
+  width int [not null]
+  height int [not null]
+  created_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    (id, cinema_id) [unique, name: 'uq_auditoriums_id_cinema']
+    (cinema_id, name) [unique, name: 'uq_auditoriums_cinema_name']
+  }
+  checks {
+    `width BETWEEN 1 AND 100 AND height BETWEEN 1 AND 100` [name: 'ck_auditoriums_size_range']
+  }
+}
+
+Table core.seats {
+  id uuid [pk, default: `gen_random_uuid()`]
+  auditorium_id uuid [not null, ref: > core.auditoriums.id]
+  row_no int [not null]
+  col_no int [not null, note: 'Left cell for couple seat']
+  type core.seat_type [not null]
+  created_at timestamptz [not null, default: `now()`]
+  archived_at timestamptz [note: 'Soft-delete when layout changes. Exclusion/Triggers MUST filter WHERE archived_at IS NULL']
+
+  indexes {
+    auditorium_id
+  }
+  checks {
+    `row_no >= 1 AND col_no >= 1` [name: 'ck_seats_coordinates_positive']
+  }
+}
+
+// ---------- catalog & pricing ----------
+
+Table core.genres {
+  id uuid [pk, default: `gen_random_uuid()`]
+  name varchar(50) [not null, unique]
+  created_at timestamptz [not null, default: `now()`]
+}
+
+Table core.movies {
+  id uuid [pk, default: `gen_random_uuid()`]
+  title varchar(200) [not null]
+  created_at timestamptz [not null, default: `now()`]
+}
+
+Table core.movie_genres {
+  movie_id uuid [not null, ref: > core.movies.id]
+  genre_id uuid [not null, ref: > core.genres.id]
+
+  indexes {
+    (movie_id, genre_id) [pk]
+    genre_id
+  }
+}
+
+Table core.movie_details {
+  movie_id uuid [pk, ref: - core.movies.id]
+  description text
+  duration_minutes int [not null]
+  release_date date
+  age_rating core.age_rating
+  director varchar(100)
+  actors text
+  language varchar(50)
+  poster_url varchar(2048)
+  trailer_url varchar(2048)
+
+  checks {
+    `duration_minutes > 0` [name: 'ck_movie_details_duration_positive']
+  }
+}
+
+Table core.seat_prices {
+  format core.showtime_format [not null]
+  seat_type core.seat_type [not null]
+  price int [not null, note: 'VND - Audit fix: priced by both format (2D/3D/IMAX) and seat_type']
+
+  indexes {
+    (format, seat_type) [pk]
+  }
+  checks {
+    `price >= 0` [name: 'ck_seat_prices_price_nonnegative']
+  }
+}
+
+Table core.combos {
+  id uuid [pk, default: `gen_random_uuid()`]
+  name varchar(100) [not null]
+  price int [not null, note: 'VND']
+  created_at timestamptz [not null, default: `now()`]
+  archived_at timestamptz
+
+  checks {
+    `price >= 0` [name: 'ck_combos_price_nonnegative']
+  }
+}
+
+Table core.combo_details {
+  combo_id uuid [pk, ref: - core.combos.id]
+  description text
+  image_url varchar(2048)
+}
+
+// ---------- scheduling & booking ----------
+
+Table core.showtimes {
+  id uuid [pk, default: `gen_random_uuid()`]
+  cinema_id uuid [not null, ref: > core.cinemas.id]
+  auditorium_id uuid
+  movie_id uuid [not null, ref: > core.movies.id]
+  start_time timestamptz [not null]
+  end_time timestamptz [not null]
+  format core.showtime_format [not null]
+  status core.showtime_status [not null, default: 'draft']
+  created_by uuid [not null, ref: > core.users.id]
+  created_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    (id, cinema_id) [unique, name: 'uq_showtimes_id_cinema']
+    (cinema_id, start_time)
+    (movie_id, start_time)
+    (auditorium_id, start_time)
+  }
+  checks {
+    `end_time > start_time` [name: 'ck_showtimes_end_after_start']
+    `status IN ('draft', 'scheduled', 'cancelled') OR auditorium_id IS NOT NULL` [name: 'ck_showtimes_room_before_sale']
+  }
+}
+
+Ref fk_showtimes_auditorium_in_cinema: core.showtimes.(auditorium_id, cinema_id) > core.auditoriums.(id, cinema_id)
+
+Table core.seat_holds {
+  id uuid [pk, default: `gen_random_uuid()`]
+  showtime_id uuid [not null, ref: > core.showtimes.id]
+  seat_id uuid [not null, ref: > core.seats.id]
+  user_id uuid [ref: >? core.users.id]
+  session_token_hash char(64) [not null]
+  expires_at timestamptz [not null]
+  created_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    (showtime_id, seat_id) [unique, name: 'uq_seat_holds_showtime_seat']
+    session_token_hash [name: 'ix_seat_holds_session']
+    expires_at [name: 'ix_seat_holds_expires_at']
+  }
+  checks {
+    `expires_at > created_at AND expires_at <= created_at + interval '10 minutes'` [name: 'ck_seat_holds_expiry_window']
+  }
+}
+
+Table core.bookings {
+  id uuid [pk, default: `gen_random_uuid()`]
+  code char(10) [not null, note: 'Crockford Base32 lookup code']
+  qr_token char(64) [not null, note: 'Audit fix: Secret token encoded into QR for check-in validation']
+  showtime_id uuid [not null]
+  cinema_id uuid [not null]
+  user_id uuid [ref: >? core.users.id]
+  contact_name varchar(100) [not null]
+  contact_email varchar(254) [not null]
+  total_amount int [not null]
+  status core.booking_status [not null, default: 'pending']
+  hold_expires_at timestamptz [not null]
+  paid_at timestamptz
+  ticket_sent_at timestamptz
+  checked_in_at timestamptz
+  checked_in_by uuid [ref: >? core.users.id]
+  cancelled_at timestamptz
+  cancelled_by uuid [ref: >? core.users.id]
+  cancel_reason core.cancel_reason
+  created_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    code [unique, name: 'uq_bookings_code']
+    qr_token [unique, name: 'uq_bookings_qr_token']
+    (id, showtime_id) [unique, name: 'uq_bookings_id_showtime']
+    (showtime_id, status)
+    (user_id, created_at)
+    (cinema_id, paid_at) [name: 'ix_bookings_cinema_paid_at']
+  }
+  checks {
+    `code ~ '^[0-9A-HJKMNP-TV-Z]{10}$'` [name: 'ck_bookings_code_format']
+    `total_amount >= 0` [name: 'ck_bookings_total_nonnegative']
+    `hold_expires_at > created_at AND hold_expires_at <= created_at + interval '30 minutes'` [name: 'ck_bookings_hold_window']
+    `status NOT IN ('paid', 'checked_in') OR paid_at IS NOT NULL` [name: 'ck_bookings_paid_at']
+    `ticket_sent_at IS NULL OR paid_at IS NOT NULL` [name: 'ck_bookings_ticket_after_payment']
+    `(status = 'checked_in') = (checked_in_at IS NOT NULL)` [name: 'ck_bookings_checked_in_at']
+    `(status = 'cancelled') = (cancelled_at IS NOT NULL AND cancel_reason IS NOT NULL)` [name: 'ck_bookings_cancelled_fields']
+  }
+}
+
+Ref fk_bookings_showtime_in_cinema: core.bookings.(showtime_id, cinema_id) > core.showtimes.(id, cinema_id)
+
+Table core.booking_seats {
+  showtime_id uuid [not null]
+  seat_id uuid [not null, ref: > core.seats.id]
+  booking_id uuid [not null]
+  price int [not null]
+
+  indexes {
+    (showtime_id, seat_id) [pk]
+    booking_id
+  }
+  checks {
+    `price >= 0` [name: 'ck_booking_seats_price_nonnegative']
+  }
+}
+
+Ref fk_booking_seats_booking: core.booking_seats.(booking_id, showtime_id) > core.bookings.(id, showtime_id)
+
+Table core.booking_combos {
+  booking_id uuid [not null, ref: > core.bookings.id]
+  combo_id uuid [not null, ref: > core.combos.id]
+  quantity smallint [not null]
+  unit_price int [not null]
+
+  indexes {
+    (booking_id, combo_id) [pk]
+    combo_id
+  }
+  checks {
+    `quantity >= 1` [name: 'ck_booking_combos_quantity_positive']
+    `unit_price >= 0` [name: 'ck_booking_combos_unit_price_nonnegative']
+  }
+}
+
+Table core.booking_refunds {
+  booking_id uuid [pk, ref: - core.bookings.id]
+  attempt_count int [not null, default: 0]
+  next_attempt_at timestamptz [not null, default: `now()`]
+  requested_at timestamptz [not null, default: `now()`]
+  refunded_at timestamptz
+
+  checks {
+    `refunded_at IS NULL OR refunded_at >= requested_at` [name: 'ck_booking_refunds_refunded_after_request']
+  }
+}
+
+Table core.webhook_events {
+  event_id uuid [pk]
+  received_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    received_at
+  }
+}

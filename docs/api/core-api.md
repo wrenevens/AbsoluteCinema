@@ -5,7 +5,7 @@
 | Service | Core (`@cinema/core`) |
 | Base URL | `http://localhost:3000/api/v1` |
 | Specification | OpenAPI 3.1 (generated from Zod schemas) |
-| Status | **Frozen for the modules listed below** |
+| Status | **Frozen baseline + draft extension (see core-draft.md)** |
 | Prerequisite | [conventions.md](./conventions.md) — all shared rules apply |
 | Schema reference | [core.dbml](../database/core.dbml), [core_layout_constraints.sql](../database/core_layout_constraints.sql) |
 
@@ -179,6 +179,7 @@ A `couple` seat occupies `[colNo, colNo + 2)` in the same row; `colNo + 1` must 
 
 | JSON | DB column | Type | Rules |
 |---|---|---|---|
+| `format` | `core.seat_prices.format` | enum | `2D` \| `3D` \| `IMAX` |
 | `seatType` | `core.seat_prices.seat_type` | enum | `regular` \| `vip` \| `couple` |
 | `price` | `price` | integer | ≥0, VND |
 
@@ -224,8 +225,8 @@ All paths are relative to `/api/v1`.
 | PATCH | `/combos/:comboId` | A | 200 / 404 | Combo |
 | DELETE | `/combos/:comboId` | A | 204 / 409 | Combo |
 | GET | `/seat-prices` | G | 200 | Seat pricing |
-| GET | `/seat-prices/:seatType` | G | 200 / 404 | Seat pricing |
-| PUT | `/seat-prices/:seatType` | A | 200 | Seat pricing |
+| GET | `/seat-prices/:format/:seatType` | G | 200 / 404 | Seat pricing |
+| PUT | `/seat-prices/:format/:seatType` | A | 200 | Seat pricing |
 
 \* Manager access is limited to the cinema resolved from `:cinemaId` or from the
 parent auditorium/seat. Apply `authorize('venues:write')` +
@@ -276,7 +277,7 @@ duplicate in that cinema (`409 DUPLICATE_RESOURCE` for the unique index).
 `409 LAYOUT_CONFLICT` (trigger `trg_auditoriums_validate_resize`).
 
 **`DELETE /auditoriums/:auditoriumId`** — admin/manager(scoped). Hard delete.
-`409 RESOURCE_IN_USE` while seats exist — delete the layout first.
+`409 RESOURCE_IN_USE` while active seats or dependent history exist. Archive seats first.
 
 ### 6.3 Seat layout
 
@@ -367,18 +368,17 @@ references the movie (check becomes mandatory when the showtime module lands).
 `GET /combos` — public, paginated, `search` and `sortBy=name|price|createdAt`.
 `POST /combos` — admin: `{ "name": "Popcorn Combo", "price": 99000, "description": "Large popcorn + 2 drinks", "imageUrl": "..." }` → `201`.
 `PATCH /combos/:comboId` — admin: mutable `name`, `price`, `description`, `imageUrl`;
-combo and details updated in one transaction. `DELETE /combos/:comboId` — admin →
-`204`, or `409 RESOURCE_IN_USE` if referenced by a booking combo.
+combo and details updated in one transaction. `DELETE /combos/:comboId` — admin → `204` (soft archive; historical booking combo references remain).
 
 ### 6.7 Seat pricing
 
-All three seat types always exist (seeded). There is deliberately **no** `DELETE`:
+All nine format/seat-type combinations are seeded. There is deliberately **no** `DELETE`:
 a seat type without a price would break booking calculations.
 
-`GET /seat-prices` → `200` with all three prices, `meta: null`.
-`GET /seat-prices/:seatType` → `200` or `404 RESOURCE_NOT_FOUND`.
-`PUT /seat-prices/:seatType` — admin: `{ "price": 95000 }` → `200` with
-`{ "seatType": "regular", "price": 95000 }`. Unknown `seatType` → `400` (invalid
+`GET /seat-prices` → `200` with all nine prices, `meta: null`.
+`GET /seat-prices/:format/:seatType` → `200` or `404 RESOURCE_NOT_FOUND`.
+`PUT /seat-prices/:format/:seatType` — admin: `{ "price": 95000 }` → `200` with
+`{ "format": "2D", "seatType": "regular", "price": 95000 }`. Unknown `seatType` → `400` (invalid
 path parameter); negative price → `422 VALIDATION_ERROR` (DB check
 `ck_seat_prices_price_nonnegative`).
 
@@ -393,9 +393,7 @@ path parameter); negative price → `422 VALIDATION_ERROR` (DB check
 | Write auditorium / seat layout | No | No | No | Own cinema only | Yes |
 | Auth middleware stub behavior | n/a | n/a | n/a | n/a | n/a |
 
-Middleware interfaces are in `services/core/src/middleware/auth.ts`. They currently
-fail closed with `501 NOT_IMPLEMENTED`; wire them into routes now and replace the
-implementation later without changing route code.
+Middleware interfaces are in `services/core/src/middleware/auth.ts`. They now use the draft implementation described in core-draft.md; final auth contract remains provisional.
 
 ---
 
@@ -404,7 +402,7 @@ implementation later without changing route code.
 - Cinema create/update/delete: cinema + details in one transaction.
 - Movie create/update: movie + details + genre links in one transaction.
 - Combo create/update: combo + details in one transaction.
-- Layout replacement: delete all seats and re-insert in one transaction; rely on
+- Layout replacement: archive all active seats and re-insert in one transaction; rely on
   `ex_seats_no_overlap` as the final arbiter under concurrent edits.
 - Never trust client-supplied `cinemaId` scope — resolve it from the authenticated
   user and the parent resource.
@@ -433,8 +431,7 @@ reuse detection and email flows are `[NEED MINOR FIXES — contract provisional]
 
 ## 10. Deferred contracts
 
-These endpoints are **not** part of the frozen contract. Do not implement them
-against this document:
+These endpoints are **not** part of the frozen contract. A provisional Core-only implementation is described separately in core-draft.md:
 
 | Area | Marker | Reason |
 |---|---|---|

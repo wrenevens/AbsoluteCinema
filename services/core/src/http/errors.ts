@@ -18,6 +18,8 @@ export class ApiError extends Error {
 interface DatabaseError {
   code?: string;
   status?: number;
+  constraint?: string;
+  message?: string;
   type?: string;
 }
 
@@ -43,7 +45,14 @@ export function errorHandler(
     message = err.message;
   } else {
     const error = (err ?? {}) as DatabaseError;
-    if (error.code === '23505') {
+    if (error.code === '23P01') {
+      status=409; code='SEAT_OVERLAP'; message='Seat overlaps another seat.';
+    } else if(error.code==='23514'){
+      const resize=error.message?.includes('Resize would leave seats');
+      const bounds=error.message?.includes('Seat exceeds auditorium');
+      status=resize?409:422;code=resize?'LAYOUT_CONFLICT':bounds?'SEAT_OUT_OF_BOUNDS':'VALIDATION_ERROR';message='Database constraint rejected the request.';
+    } else if(error.status===413){status=413;code='PAYLOAD_TOO_LARGE';message='Request body too large.';
+    } else if (error.code === '23505') {
       status = 409;
       code = 'DUPLICATE_RESOURCE';
       message = 'Resource already exists.';

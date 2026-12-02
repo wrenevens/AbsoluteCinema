@@ -1,0 +1,3 @@
+import { body, query } from './movie.schemas.js';
+import type { Definition } from '../shared/crud.router.js';
+export const definition: Definition = { ...{ table: 'movies', fields: ['id', 'title', 'created_at', 'description', 'duration_minutes', 'release_date', 'age_rating', 'director', 'actors', 'language', 'poster_url', 'trailer_url'], base: ['title'], details: 'movie_details', detailKey: 'movie_id', detailFields: ['description', 'duration_minutes', 'release_date', 'age_rating', 'director', 'actors', 'language', 'poster_url', 'trailer_url'], search: ['title'], filters: ['genreId', 'ageRating'], sort: ['createdAt', 'title', 'releaseDate'], path: '/movies', idParam: 'movieId', permission: 'movies:write', movie: true }, schema: body, query };

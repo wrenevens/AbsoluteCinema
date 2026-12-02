@@ -1,0 +1,4 @@
+import { z } from 'zod';
+import { str } from '../../http/validation.js';
+export const body = z.object({ title: str(200), durationMinutes: z.number().int().positive().max(2147483647), description: z.string().nullable().optional(), releaseDate: z.iso.date().nullable().optional(), ageRating: z.enum(['P', 'K', 'T13', 'T16', 'T18']).nullable().optional(), director: z.string().max(100).nullable().optional(), actors: z.string().nullable().optional(), language: z.string().max(50).nullable().optional(), posterUrl: z.string().max(2048).nullable().optional(), trailerUrl: z.string().max(2048).nullable().optional(), genreIds: z.array(z.uuid()).min(1).refine(a => new Set(a).size === a.length) }).strict();
+export const query = z.object({ search: str(100).optional(), genreId: z.uuid().optional(), ageRating: z.enum(['P', 'K', 'T13', 'T16', 'T18']).optional() });

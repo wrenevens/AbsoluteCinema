@@ -1,131 +1,50 @@
-name: absolutecinema
+name: cinema-ticket-booking
 
-x-backend-build: &backend-build
-  context: .
-  dockerfile: Dockerfile.service
-
-x-backend-env: &backend-env
-  NODE_ENV: development
-  LOG_LEVEL: ${LOG_LEVEL:-info}
-  CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:5173}
+# Local development infrastructure only.
+# Each developer runs their own stack; nothing here is a shared database.
+# Application services are started with `npm run dev` on the host.
 
 services:
   postgres:
     image: postgres:17-alpine
-    container_name: absolutecinema-db
+    container_name: cinema-postgres
     restart: unless-stopped
     environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:-postgres}
-      POSTGRES_DB: postgres
+      POSTGRES_DB: ${POSTGRES_DB:-postgres}
+      POSTGRES_USER: ${POSTGRES_ADMIN_USER:-cinema_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?POSTGRES_ADMIN_PASSWORD must be set in .env}
+
+      # Consumed by infrastructure/postgres/init.sh on a fresh data volume.
       CORE_DB_NAME: ${CORE_DB_NAME:-cinema_core_db}
       CORE_DB_USER: ${CORE_DB_USER:-core_app}
-      CORE_DB_PASSWORD: ${CORE_DB_PASSWORD:-core_dev_password}
+      CORE_DB_PASSWORD: ${CORE_DB_PASSWORD:?CORE_DB_PASSWORD must be set in .env}
       PAYMENT_DB_NAME: ${PAYMENT_DB_NAME:-cinema_payment_db}
       PAYMENT_DB_USER: ${PAYMENT_DB_USER:-payment_app}
-      PAYMENT_DB_PASSWORD: ${PAYMENT_DB_PASSWORD:-payment_dev_password}
+      PAYMENT_DB_PASSWORD: ${PAYMENT_DB_PASSWORD:?PAYMENT_DB_PASSWORD must be set in .env}
     ports:
       - '${POSTGRES_PORT:-5432}:5432'
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      - postgres_data:/var/lib/postgresql/data
+      # Sorted names: init.sh runs first and passes .env values into init.sql.
       - ./infrastructure/postgres/init.sh:/docker-entrypoint-initdb.d/01-init.sh:ro
-      - ./infrastructure/postgres/init.sql:/opt/postgres-init.sql:ro
+      - ./infrastructure/postgres/init.sql:/docker-entrypoint-initdb.d/02-init.sql:ro
     healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -U postgres -d postgres']
+      test: ['CMD-SHELL', 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
       interval: 5s
       timeout: 5s
-      retries: 20
+      retries: 12
+      start_period: 5s
 
-  core-migrate:
-    build:
-      <<: *backend-build
-      args:
-        SERVICE_NAME: core
-    command: ['npm', 'run', 'db:migrate', '--workspace=services/core']
-    environment:
-      <<: *backend-env
-      CORE_DB_HOST: postgres
-      CORE_DB_PORT: 5432
-      CORE_DB_NAME: ${CORE_DB_NAME:-cinema_core_db}
-      CORE_DB_USER: ${CORE_DB_USER:-core_app}
-      CORE_DB_PASSWORD: ${CORE_DB_PASSWORD:-core_dev_password}
-    depends_on:
-      postgres:
-        condition: service_healthy
-    restart: 'no'
-
-  payment-migrate:
-    build:
-      <<: *backend-build
-      args:
-        SERVICE_NAME: payment
-    command: ['npm', 'run', 'db:migrate', '--workspace=services/payment']
-    environment:
-      <<: *backend-env
-      PAYMENT_DB_HOST: postgres
-      PAYMENT_DB_PORT: 5432
-      PAYMENT_DB_NAME: ${PAYMENT_DB_NAME:-cinema_payment_db}
-      PAYMENT_DB_USER: ${PAYMENT_DB_USER:-payment_app}
-      PAYMENT_DB_PASSWORD: ${PAYMENT_DB_PASSWORD:-payment_dev_password}
-    depends_on:
-      postgres:
-        condition: service_healthy
-    restart: 'no'
-
-  core:
-    build:
-      <<: *backend-build
-      args:
-        SERVICE_NAME: core
-    container_name: absolutecinema-core
+  mailpit:
+    image: axllent/mailpit:v1.27.0
+    container_name: cinema-mailpit
     restart: unless-stopped
     environment:
-      <<: *backend-env
-      CORE_PORT: 3000
-      CORE_DB_HOST: postgres
-      CORE_DB_PORT: 5432
-      CORE_DB_NAME: ${CORE_DB_NAME:-cinema_core_db}
-      CORE_DB_USER: ${CORE_DB_USER:-core_app}
-      CORE_DB_PASSWORD: ${CORE_DB_PASSWORD:-core_dev_password}
+      MP_SMTP_AUTH_ACCEPT_ANY: 1
+      MP_SMTP_AUTH_ALLOW_INSECURE: 1
     ports:
-      - '${CORE_PORT:-3000}:3000'
-    depends_on:
-      core-migrate:
-        condition: service_completed_successfully
-
-  payment:
-    build:
-      <<: *backend-build
-      args:
-        SERVICE_NAME: payment
-    container_name: absolutecinema-payment
-    restart: unless-stopped
-    environment:
-      <<: *backend-env
-      PAYMENT_PORT: 3001
-      PAYMENT_DB_HOST: postgres
-      PAYMENT_DB_PORT: 5432
-      PAYMENT_DB_NAME: ${PAYMENT_DB_NAME:-cinema_payment_db}
-      PAYMENT_DB_USER: ${PAYMENT_DB_USER:-payment_app}
-      PAYMENT_DB_PASSWORD: ${PAYMENT_DB_PASSWORD:-payment_dev_password}
-    ports:
-      - '${PAYMENT_PORT:-3001}:3001'
-    depends_on:
-      payment-migrate:
-        condition: service_completed_successfully
-
-  notification:
-    build:
-      <<: *backend-build
-      args:
-        SERVICE_NAME: notification
-    container_name: absolutecinema-notification
-    restart: unless-stopped
-    environment:
-      <<: *backend-env
-      NOTIFICATION_PORT: 3002
-    ports:
-      - '${NOTIFICATION_PORT:-3002}:3002'
+      - '${MAILPIT_SMTP_PORT:-1025}:1025'
+      - '${MAILPIT_UI_PORT:-8025}:8025'
 
 volumes:
-  pgdata:
+  postgres_data:

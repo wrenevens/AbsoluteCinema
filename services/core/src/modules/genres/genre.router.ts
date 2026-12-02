@@ -1,5 +1,6 @@
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import { z } from 'zod';
+import type { RequestHandler } from 'express';
 import { ApiError } from '../../http/errors.js';
 import { created, noContent, ok } from '../../http/responses.js';
 import type { GenreRepository } from './genre.repository.js';
@@ -25,7 +26,7 @@ function parseOrThrow<T>(schema: z.ZodType<T>, data: unknown, status: 400 | 422)
   throw new ApiError(status, code, message, zodDetails(parsed.error));
 }
 
-export function createGenresRouter(repo: GenreRepository): Router {
+export function createGenresRouter(repo: GenreRepository, writeGuard: RequestHandler[]): Router {
   const router = Router();
 
   router.get('/genres', async (req: Request, res: Response, next: NextFunction) => {
@@ -59,7 +60,7 @@ export function createGenresRouter(repo: GenreRepository): Router {
     }
   });
 
-  router.post('/genres', async (req: Request, res: Response, next: NextFunction) => {
+  router.post('/genres', ...writeGuard, async (req: Request, res: Response, next: NextFunction) => {
     try {
       const body = parseOrThrow(createGenreBodySchema, req.body, 422);
       const genre = await repo.create(body);
@@ -74,7 +75,7 @@ export function createGenresRouter(repo: GenreRepository): Router {
     }
   });
 
-  router.patch('/genres/:genreId', async (req: Request, res: Response, next: NextFunction) => {
+  router.patch('/genres/:genreId', ...writeGuard, async (req: Request, res: Response, next: NextFunction) => {
     try {
       const { genreId } = parseOrThrow(genreIdParamSchema, req.params, 400);
       const body = parseOrThrow(updateGenreBodySchema, req.body, 422);
@@ -93,7 +94,7 @@ export function createGenresRouter(repo: GenreRepository): Router {
     }
   });
 
-  router.delete('/genres/:genreId', async (req: Request, res: Response, next: NextFunction) => {
+  router.delete('/genres/:genreId', ...writeGuard, async (req: Request, res: Response, next: NextFunction) => {
     try {
       const { genreId } = parseOrThrow(genreIdParamSchema, req.params, 400);
       const deleted = await repo.delete(genreId);

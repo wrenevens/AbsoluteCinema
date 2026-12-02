@@ -1,0 +1,51 @@
+Project cinema_notification {
+  database_type: 'PostgreSQL'
+  Note: 'Database cinema_notification_db. Role notification_app owns schema notification. Handles async email delivery (verification, password reset, e-ticket QR, cancellation).'
+}
+
+// =====================================================
+// NOTIFICATION SERVICE - schema notification
+// =====================================================
+
+Enum notification.template_type {
+  email_verification
+  password_reset
+  booking_ticket_qr
+  booking_cancelled
+}
+
+Enum notification.delivery_status {
+  queued
+  sent
+  failed
+}
+
+Table notification.email_jobs {
+  id uuid [pk, default: `gen_random_uuid()`]
+  idempotency_key varchar(128) [not null, note: 'e.g., ticket:{booking_id}, verify:{token_id}, cancel:{booking_id}']
+  template notification.template_type [not null]
+  recipient_email varchar(254) [not null]
+  subject varchar(255) [not null]
+  payload jsonb [not null, note: 'Template variables: movie title, showtime, seats, combos, booking code, qr_token, or reset link']
+  status notification.delivery_status [not null, default: 'queued']
+  attempt_count int [not null, default: 0]
+  next_attempt_at timestamptz [not null, default: `now()`]
+  last_error text
+  sent_at timestamptz
+  created_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    idempotency_key [unique, name: 'uq_email_jobs_idempotency_key']
+    (status, next_attempt_at) [name: 'ix_email_jobs_worker_poll']
+    recipient_email
+  }
+  checks {
+    `attempt_count >= 0` [name: 'ck_email_jobs_attempt_nonnegative']
+    `(status = 'sent') = (sent_at IS NOT NULL)` [name: 'ck_email_jobs_sent_at']
+  }
+  Note: '''
+  Core calls POST /api/notifications/emails with an idempotency_key.
+  Notification inserts with ON CONFLICT (idempotency_key) DO NOTHING and returns 202 Accepted immediately.
+  A background worker polls queued jobs (next_attempt_at <= now()), renders HTML + QR PNG attachment, sends via SMTP/Nodemailer, and updates status to sent (or increments attempt_count with backoff, marking failed after max retries e.g. 5 attempts).
+  '''
+}
