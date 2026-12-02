@@ -1,0 +1,66 @@
+@import 'tailwindcss';
+
+.demo {
+  --background: #fff;
+  --foreground: #0a0a0a;
+  --muted: #f5f5f5;
+  --muted-foreground: #737373;
+  --border: #e5e5e5;
+  --primary: #171717;
+  --primary-foreground: #fafafa;
+  --brand: #2563eb;
+  --poster-radius: 10px;
+  --control-radius: 14px;
+  --gutter: clamp(12px, 2vw, 32px);
+  --header-height: 66px;
+  width: 100%;
+  min-height: 100svh;
+  padding-block-start: var(--header-height);
+  color: var(--foreground);
+  background: var(--background);
+  font-family: 'Inter Variable', Inter, sans-serif;
+  line-height: 1.25;
+}
+
+.demo :focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 3px;
+}
+
+.demo button:not(:disabled) {
+  cursor: pointer;
+}
+
+.demo-section-title {
+  font-size: clamp(21px, 2.2vw, 28px);
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.demo-primary {
+  color: var(--primary-foreground);
+  background: var(--primary);
+  border-radius: var(--control-radius);
+  font-weight: 600;
+}
+
+.demo-primary:hover:not(:disabled) {
+  background: #333;
+}
+
+.app-status {
+  padding: 24px var(--gutter);
+}
+
+.app-status__link {
+  display: inline-block;
+  margin-block-start: 12px;
+  color: var(--brand);
+  text-decoration: underline;
+}
+
+@media (width < 768px) {
+  .demo {
+    --header-height: 64px;
+  }
+}

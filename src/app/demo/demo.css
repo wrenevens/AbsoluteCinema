@@ -1,0 +1,223 @@
+.demo-home {
+  --main-top-gap: 16px;
+  --fold-gap: clamp(32px, 6.5svh, 72px);
+  padding: var(--main-top-gap) var(--gutter) 32px;
+}
+
+.demo-home :is(section, button) {
+  scroll-margin-block-start: calc(var(--header-height) + 8px);
+}
+
+.featured {
+  --featured-poster: clamp(339px, 46.2svh, 411px);
+}
+
+.featured .demo-section-title {
+  font-size: clamp(23px, 2.4vw, 30px);
+}
+
+.featured__viewport {
+  margin-block-start: 12px;
+  touch-action: pan-y;
+}
+
+.featured__movies {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) calc(var(--featured-poster) * 0.75) repeat(
+      2,
+      minmax(0, 1fr)
+    );
+  align-items: start;
+  justify-items: center;
+  gap: clamp(8px, 2vw, 32px);
+}
+
+.movie-card {
+  --poster-ratio: 3 / 4;
+  --title-size: 15px;
+  --metadata-size: 12px;
+}
+
+.movie-card__poster {
+  aspect-ratio: var(--poster-ratio);
+  overflow: hidden;
+  border-radius: var(--poster-radius);
+  background: var(--muted);
+}
+
+.movie-card__badge {
+  border-radius: 999px;
+  color: var(--foreground);
+  background: var(--muted);
+  font-weight: 600;
+  inset: 5px auto auto 5px;
+  min-width: 24px;
+  padding: 2px 4px;
+  font-size: 9px;
+}
+
+.movie-card__details {
+  margin-block-start: 4px;
+  overflow-wrap: anywhere;
+}
+
+.movie-card__title {
+  font-size: var(--title-size);
+  font-weight: 600;
+}
+
+.movie-card__genre,
+.movie-card__rating {
+  color: var(--muted-foreground);
+  font-size: var(--metadata-size);
+}
+
+.featured__movie {
+  --width-ratio: 0.75;
+  --offset-ratio: 0;
+  --title-size: 16px;
+  --metadata-size: 13px;
+  width: min(100%, calc(var(--featured-poster) * var(--width-ratio)));
+  margin-block-start: calc(var(--featured-poster) * var(--offset-ratio));
+}
+
+.featured__movie:is(.featured__movie--1, .featured__movie--5) {
+  --width-ratio: 0.44;
+  --offset-ratio: 0.2;
+  --poster-ratio: 2 / 3;
+  --title-size: 14px;
+}
+
+.featured__movie:is(.featured__movie--2, .featured__movie--4) {
+  --width-ratio: 0.56;
+  --offset-ratio: 0.1;
+  --poster-ratio: 7 / 10;
+}
+
+.featured__movie--3 {
+  --title-size: 20px;
+  --metadata-size: 14px;
+}
+
+.featured__actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-block-start: 10px;
+}
+
+.featured__buy {
+  display: grid;
+  width: min(100%, 242px);
+  height: 48px;
+  place-items: center;
+  font-size: 17px;
+}
+
+.featured__arrow {
+  display: grid;
+  flex: none;
+  width: 42px;
+  height: 42px;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: var(--control-radius);
+}
+
+.featured__arrow:hover {
+  background: var(--muted);
+}
+
+.now-showing {
+  margin-block-start: 24px;
+}
+
+.now-showing__movies {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, clamp(180px, 17vw, 220px));
+  gap: clamp(12px, 2vw, 24px);
+  margin-block-start: 16px;
+}
+
+.now-showing__movies .movie-card {
+  --poster-ratio: 2 / 3;
+  --title-size: clamp(16px, 1.45vw, 18px);
+  --metadata-size: 14px;
+}
+
+.now-showing__movies .movie-card__details {
+  margin-block-start: 8px;
+}
+
+.now-showing__empty {
+  padding: 20px 0;
+  color: var(--muted-foreground);
+}
+
+@media (width >= 768px) {
+  .demo-home {
+    --main-top-gap: clamp(16px, calc(20svh - 124px), 96px);
+  }
+
+  .featured {
+    display: grid;
+    grid-template-rows: auto minmax(min-content, 1fr) auto;
+    min-block-size: calc(100svh - var(--header-height) - var(--main-top-gap) - var(--fold-gap));
+  }
+
+  .featured__viewport {
+    display: grid;
+    grid-template-rows: minmax(12px, 2fr) auto minmax(6px, 1fr);
+    margin: 0;
+  }
+
+  .featured__movies {
+    grid-row: 2;
+  }
+
+  .featured__actions {
+    margin-block-start: 0;
+  }
+
+  .now-showing {
+    margin-block-start: var(--fold-gap);
+  }
+}
+
+@media (width >= 768px) and (height < 600px) {
+  .featured {
+    --featured-poster: clamp(140px, calc(100svh - 266px), 339px);
+  }
+}
+
+@media (width < 768px) {
+  .featured__movies {
+    grid-template-columns: minmax(0, 1fr) min(60vw, calc(var(--featured-poster) * 0.75)) minmax(
+        0,
+        1fr
+      );
+  }
+
+  .featured__movie--1,
+  .featured__movie--5 {
+    display: none;
+  }
+}
+
+@media (width < 600px) {
+  .now-showing__movies {
+    grid-template-columns: repeat(2, minmax(0, 220px));
+  }
+}
+
+@media (width < 480px) {
+  .featured__movie:is(.featured__movie--2, .featured__movie--4) {
+    align-self: center;
+    margin-block-start: 0;
+  }
+
+  .featured__movie:not(.featured__movie--3) .movie-card__details {
+    display: none;
+  }
+}

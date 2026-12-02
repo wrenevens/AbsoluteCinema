@@ -39,6 +39,10 @@ export default tseslint.config(
       ],
     },
   },
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    languageOptions: { globals: globals.browser },
+  },
   // Let Prettier own all formatting rules.
   prettier,
 );

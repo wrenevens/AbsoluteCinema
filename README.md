@@ -14,6 +14,10 @@ implemented by service owners against those contracts.
 
 Requirements: Node.js **≥22**, npm, Docker with Compose.
 
+To run the standalone Figma demo, install dependencies with `npm ci`, then run
+`npm run dev:demo` and open <http://localhost:5173/demo>. The demo runs without
+Docker or the API services. Use `npm run build:demo` to build the demo into `dist/`.
+
 ```bash
 cp .env.example .env          # then review/change the dev passwords
 docker compose up -d          # PostgreSQL 17 + Mailpit
