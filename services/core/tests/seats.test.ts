@@ -2,17 +2,26 @@ import express from 'express';
 import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
 import { errorHandler } from '../src/http/errors.js';
+import {
+  ADMIN_AUTH,
+  authenticate,
+  bearer,
+  CINEMA_A,
+  CINEMA_B,
+  defaultAuthHeader,
+} from './helpers/auth.js';
 import { createSeatsRouter } from '../src/modules/seats/seat.router.js';
 import type { SeatRepository } from '../src/modules/seats/seat.repository.js';
 
-function makeApp(repo: SeatRepository) {
+function makeApp(repo: SeatRepository, auth: string | null = ADMIN_AUTH) {
   const app = express();
   app.use(express.json());
+  app.use(defaultAuthHeader(auth));
   app.use((req, res, next) => {
     res.locals.requestId = 'req-test';
     next();
   });
-  app.use('/api/v1', createSeatsRouter(repo));
+  app.use('/api/v1', createSeatsRouter(repo, authenticate));
   app.use(errorHandler);
   return app;
 }
@@ -338,5 +347,68 @@ describe('DELETE /api/v1/seats/:seatId', () => {
 
     expect(res.status).toBe(409);
     expect(res.body.error.code).toBe('RESOURCE_IN_USE');
+  });
+});
+
+describe('seat layout manager cinema scope', () => {
+  it('lets a manager replace a layout in their own cinema', async () => {
+    const getCinemaIdByAuditorium = vi.fn().mockResolvedValue(CINEMA_A);
+    const repo = makeRepo({ getCinemaIdByAuditorium });
+    const res = await request(makeApp(repo, await bearer('manager', CINEMA_A)))
+      .put(`/api/v1/auditoriums/${auditoriumId}/seats/layout`)
+      .send({ seats: [{ rowNo: 1, colNo: 1, type: 'regular' }] });
+
+    expect(res.status).toBe(200);
+    expect(getCinemaIdByAuditorium).toHaveBeenCalledWith(auditoriumId);
+  });
+
+  it('conceals seats of another cinema from a manager with 404', async () => {
+    const repo = makeRepo({ getCinemaIdBySeat: vi.fn().mockResolvedValue(CINEMA_B) });
+    const res = await request(makeApp(repo, await bearer('manager', CINEMA_A)))
+      .patch(`/api/v1/seats/${seatId}`)
+      .send({ type: 'vip' });
+
+    expect(res.status).toBe(404);
+    expect(repo.update).not.toHaveBeenCalled();
+  });
+
+  it('blocks a manager from adding seats to another cinema', async () => {
+    const repo = makeRepo({ getCinemaIdByAuditorium: vi.fn().mockResolvedValue(CINEMA_B) });
+    const res = await request(makeApp(repo, await bearer('manager', CINEMA_A)))
+      .post(`/api/v1/auditoriums/${auditoriumId}/seats`)
+      .send({ rowNo: 1, colNo: 1, type: 'regular' });
+
+    expect(res.status).toBe(404);
+    expect(repo.create).not.toHaveBeenCalled();
+  });
+
+  it('rejects a malformed seat id before resolving scope', async () => {
+    const getCinemaIdBySeat = vi.fn();
+    const repo = makeRepo({ getCinemaIdBySeat });
+    const res = await request(makeApp(repo, await bearer('manager', CINEMA_A))).delete(
+      '/api/v1/seats/not-a-uuid',
+    );
+
+    expect(res.status).toBe(400);
+    expect(getCinemaIdBySeat).not.toHaveBeenCalled();
+  });
+
+  it('does not look up scope for admins', async () => {
+    const getCinemaIdBySeat = vi.fn();
+    const repo = makeRepo({ getCinemaIdBySeat });
+    const res = await request(makeApp(repo)).delete(`/api/v1/seats/${seatId}`);
+
+    expect(res.status).toBe(204);
+    expect(getCinemaIdBySeat).not.toHaveBeenCalled();
+  });
+
+  it('rejects customers with 403 and anonymous users with 401', async () => {
+    const customer = await request(makeApp(makeRepo(), await bearer('customer'))).delete(
+      `/api/v1/seats/${seatId}`,
+    );
+    const anonymous = await request(makeApp(makeRepo(), null)).delete(`/api/v1/seats/${seatId}`);
+
+    expect(customer.status).toBe(403);
+    expect(anonymous.status).toBe(401);
   });
 });

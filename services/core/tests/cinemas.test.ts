@@ -2,17 +2,19 @@ import express from 'express';
 import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
 import { errorHandler } from '../src/http/errors.js';
+import { ADMIN_AUTH, authenticate, bearer, defaultAuthHeader } from './helpers/auth.js';
 import { createCinemasRouter } from '../src/modules/cinemas/cinema.router.js';
 import type { CinemaRepository } from '../src/modules/cinemas/cinema.repository.js';
 
-function makeApp(repo: CinemaRepository) {
+function makeApp(repo: CinemaRepository, auth: string | null = ADMIN_AUTH) {
   const app = express();
   app.use(express.json());
+  app.use(defaultAuthHeader(auth));
   app.use((req, res, next) => {
     res.locals.requestId = 'req-test';
     next();
   });
-  app.use('/api/v1', createCinemasRouter(repo));
+  app.use('/api/v1', createCinemasRouter(repo, authenticate));
   app.use(errorHandler);
   return app;
 }
@@ -249,5 +251,44 @@ describe('DELETE /api/v1/cinemas/:cinemaId', () => {
 
     expect(res.status).toBe(400);
     expect(res.body.error.code).toBe('VALIDATION_ERROR');
+  });
+});
+
+describe('cinema write authorization', () => {
+  it('rejects anonymous writes with 401 UNAUTHORIZED', async () => {
+    const repo = makeRepo();
+    const res = await request(makeApp(repo, null))
+      .post('/api/v1/cinemas')
+      .send({ name: 'X', address: 'Y', city: 'Z' });
+
+    expect(res.status).toBe(401);
+    expect(res.body.error.code).toBe('UNAUTHORIZED');
+    expect(repo.create).not.toHaveBeenCalled();
+  });
+
+  it('rejects a tampered token with 401', async () => {
+    const [header, payload] = ADMIN_AUTH.slice('Bearer '.length).split('.');
+    const forged = `Bearer ${header}.${payload}.invalidsignature`;
+    const res = await request(makeApp(makeRepo(), forged)).delete(
+      `/api/v1/cinemas/${sampleCinema.id}`,
+    );
+
+    expect(res.status).toBe(401);
+  });
+
+  it('rejects managers with 403 FORBIDDEN (admin only)', async () => {
+    const repo = makeRepo();
+    const res = await request(makeApp(repo, await bearer('manager')))
+      .patch(`/api/v1/cinemas/${sampleCinema.id}`)
+      .send({ name: 'Renamed' });
+
+    expect(res.status).toBe(403);
+    expect(res.body.error.code).toBe('FORBIDDEN');
+    expect(repo.update).not.toHaveBeenCalled();
+  });
+
+  it('keeps reads public', async () => {
+    const res = await request(makeApp(makeRepo(), null)).get('/api/v1/cinemas');
+    expect(res.status).toBe(200);
   });
 });

@@ -1,7 +1,14 @@
-import { Router, type NextFunction, type Request, type Response } from 'express';
+import {
+  Router,
+  type NextFunction,
+  type Request,
+  type RequestHandler,
+  type Response,
+} from 'express';
 import { z } from 'zod';
 import { ApiError } from '../../http/errors.js';
 import { created, noContent, ok } from '../../http/responses.js';
+import { authorize } from '../../middleware/auth.js';
 import type { CinemaRepository } from './cinema.repository.js';
 import {
   cinemaIdParamSchema,
@@ -24,8 +31,9 @@ function parseOrThrow<T>(schema: z.ZodType<T>, data: unknown, status: 400 | 422)
   throw new ApiError(status, 'VALIDATION_ERROR', message, zodDetails(parsed.error));
 }
 
-export function createCinemasRouter(repo: CinemaRepository): Router {
+export function createCinemasRouter(repo: CinemaRepository, authenticate: RequestHandler): Router {
   const router = Router();
+  const canWrite = [authenticate, authorize('cinemas:write')];
 
   router.get('/cinemas', async (req: Request, res: Response, next: NextFunction) => {
     try {
@@ -58,7 +66,7 @@ export function createCinemasRouter(repo: CinemaRepository): Router {
     }
   });
 
-  router.post('/cinemas', async (req: Request, res: Response, next: NextFunction) => {
+  router.post('/cinemas', ...canWrite, async (req: Request, res: Response, next: NextFunction) => {
     try {
       const body = parseOrThrow(createCinemaBodySchema, req.body, 422);
       const cinema = await repo.create(body);
@@ -68,37 +76,47 @@ export function createCinemasRouter(repo: CinemaRepository): Router {
     }
   });
 
-  router.patch('/cinemas/:cinemaId', async (req: Request, res: Response, next: NextFunction) => {
-    try {
-      const { cinemaId } = parseOrThrow(cinemaIdParamSchema, req.params, 400);
-      const body = parseOrThrow(updateCinemaBodySchema, req.body, 422);
-      const cinema = await repo.update(cinemaId, body);
-      if (!cinema) {
-        throw new ApiError(404, 'RESOURCE_NOT_FOUND', 'Cinema not found.');
+  router.patch(
+    '/cinemas/:cinemaId',
+    ...canWrite,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { cinemaId } = parseOrThrow(cinemaIdParamSchema, req.params, 400);
+        const body = parseOrThrow(updateCinemaBodySchema, req.body, 422);
+        const cinema = await repo.update(cinemaId, body);
+        if (!cinema) {
+          throw new ApiError(404, 'RESOURCE_NOT_FOUND', 'Cinema not found.');
+        }
+        ok(res, cinema);
+      } catch (err) {
+        next(err);
       }
-      ok(res, cinema);
-    } catch (err) {
-      next(err);
-    }
-  });
+    },
+  );
 
-  router.delete('/cinemas/:cinemaId', async (req: Request, res: Response, next: NextFunction) => {
-    try {
-      const { cinemaId } = parseOrThrow(cinemaIdParamSchema, req.params, 400);
-      const deleted = await repo.delete(cinemaId);
-      if (!deleted) {
-        throw new ApiError(404, 'RESOURCE_NOT_FOUND', 'Cinema not found.');
+  router.delete(
+    '/cinemas/:cinemaId',
+    ...canWrite,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { cinemaId } = parseOrThrow(cinemaIdParamSchema, req.params, 400);
+        const deleted = await repo.delete(cinemaId);
+        if (!deleted) {
+          throw new ApiError(404, 'RESOURCE_NOT_FOUND', 'Cinema not found.');
+        }
+        noContent(res);
+      } catch (err) {
+        const dbErr = err as { code?: string };
+        if (dbErr.code === '23503') {
+          next(
+            new ApiError(409, 'RESOURCE_IN_USE', 'Cinema has auditoriums and cannot be deleted.'),
+          );
+          return;
+        }
+        next(err);
       }
-      noContent(res);
-    } catch (err) {
-      const dbErr = err as { code?: string };
-      if (dbErr.code === '23503') {
-        next(new ApiError(409, 'RESOURCE_IN_USE', 'Cinema has auditoriums and cannot be deleted.'));
-        return;
-      }
-      next(err);
-    }
-  });
+    },
+  );
 
   return router;
 }

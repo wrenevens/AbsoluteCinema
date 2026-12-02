@@ -12,6 +12,9 @@ dotenv.config({ path: path.join(repoRoot, '.env') });
 
 const IDS = {
   adminUser: '00000000-0000-4000-8000-000000000001',
+  managerUser: '00000000-0000-4000-8000-000000000002',
+  staffUser: '00000000-0000-4000-8000-000000000003',
+  customerUser: '00000000-0000-4000-8000-000000000004',
   cinemaA: '00000000-0000-4000-8000-000000000010',
   cinemaB: '00000000-0000-4000-8000-000000000011',
   auditoriumA1: '00000000-0000-4000-8000-000000000020',
@@ -58,6 +61,9 @@ export async function seed(knex) {
   if (!adminEmail || !adminPassword) {
     throw new Error('SEED_ADMIN_EMAIL and SEED_ADMIN_PASSWORD must be set in .env');
   }
+  // Manager, staff and customer demo accounts share one dev-only password.
+  const demoPassword = process.env.SEED_DEMO_PASSWORD || adminPassword;
+  const demoHash = bcrypt.hashSync(demoPassword, 10);
 
   await knex.transaction(async (trx) => {
     // Children before parents.
@@ -122,6 +128,28 @@ export async function seed(knex) {
       ...buildSeats(IDS.auditoriumA2, 10, 6),
       ...buildSeats(IDS.auditoriumB1, 10, 6),
     ]);
+
+    // Demo accounts for the other roles. Staff and manager are scoped to Cinema Central.
+    const demoAccounts = [
+      [IDS.managerUser, 'manager@cinema.local', 'Demo Manager', 'manager', IDS.cinemaA],
+      [IDS.staffUser, 'staff@cinema.local', 'Demo Staff', 'staff', IDS.cinemaA],
+      [IDS.customerUser, 'customer@cinema.local', 'Demo Customer', 'customer', null],
+    ];
+    await trx('core.users').insert(demoAccounts.map(([id]) => ({ id })));
+    await trx('core.user_profiles').insert(
+      demoAccounts.map(([id, , fullName]) => ({ user_id: id, full_name: fullName })),
+    );
+    await trx('auth.accounts').insert(
+      demoAccounts.map(([id, email]) => ({
+        user_id: id,
+        email,
+        password_hash: demoHash,
+        email_verified_at: trx.raw('now()'),
+      })),
+    );
+    await trx('auth.user_roles').insert(
+      demoAccounts.map(([id, , , role, cinemaId]) => ({ user_id: id, role, cinema_id: cinemaId })),
+    );
 
     // Catalog.
     await trx('core.genres').insert(GENRES.map(([id, name]) => ({ id, name })));

@@ -164,15 +164,33 @@ the design is signed off. Do not build booking endpoints against an assumed sche
 ### Demo data
 
 `npm run db:seed` loads 2 cinemas, 3 auditoriums, 213 seats (including one couple
-seat per room), 6 genres, 3 movies, 3 seat prices, 2 combos and one admin account.
-It is safe to re-run: rows are deleted in foreign-key-safe order first.
+seat per room), 6 genres, 3 movies, 3 seat prices, 2 combos and one verified
+account per role. It is safe to re-run: rows are deleted in foreign-key-safe order
+first.
 
-| Role  | Email                                        | Password                          |
-| ----- | -------------------------------------------- | --------------------------------- |
-| Admin | `admin@cinema.local` (or `SEED_ADMIN_EMAIL`) | `SEED_ADMIN_PASSWORD` from `.env` |
+| Role     | Email                                        | Password                          | Scope          |
+| -------- | -------------------------------------------- | --------------------------------- | -------------- |
+| Admin    | `admin@cinema.local` (or `SEED_ADMIN_EMAIL`) | `SEED_ADMIN_PASSWORD` from `.env` | Whole system   |
+| Manager  | `manager@cinema.local`                       | `SEED_DEMO_PASSWORD` from `.env`  | Cinema Central |
+| Staff    | `staff@cinema.local`                         | `SEED_DEMO_PASSWORD` from `.env`  | Cinema Central |
+| Customer | `customer@cinema.local`                      | `SEED_DEMO_PASSWORD` from `.env`  | Own data       |
 
-Other roles have no seeded accounts yet. The password hash is bcrypt; change the
-dev password in `.env` if you share your screen or deploy this stack.
+`SEED_DEMO_PASSWORD` falls back to `SEED_ADMIN_PASSWORD`. Password hashes are bcrypt;
+change the dev passwords in `.env` if you share your screen or deploy this stack.
+
+### Authentication quick check
+
+```bash
+curl -s -c /tmp/cookies -X POST http://localhost:3000/api/v1/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"admin@cinema.local","password":"Admin@123456"}'
+```
+
+Use `data.accessToken` as `Authorization: Bearer <token>` on write endpoints. The
+refresh token is an HttpOnly cookie; `/auth/refresh` and `/auth/logout` also need
+`-H 'Origin: http://localhost:5173'` (a `CORS_ORIGIN` value). New registrations must
+open the verification link from Mailpit (`http://localhost:8025`) before logging in.
+Full rules: [core-api.md §9](./docs/api/core-api.md#9-authentication--authorization).
 
 ---
 
@@ -187,8 +205,10 @@ dev password in `.env` if you share your screen or deploy this stack.
    `services/core/src/app.ts` under `/api/v1`, and use the existing helpers:
    - `ok` / `created` / `noContent` from `src/http/responses.ts`
    - `ApiError` / `errorHandler` from `src/http/errors.ts`
-   - `authenticate`, `authorize`, `scopeToCinema`, `verifyResourceOwnership` from
-     `src/middleware/auth.ts` (fail-closed stubs; implement when auth is frozen)
+   - `authorize`, `scopeToCinema`, `verifyResourceOwnership` from
+     `src/middleware/auth.ts`, after the `authenticate` handler the router receives
+     from `app.ts` (see `cinema.router.ts` for the pattern; permissions live in
+     `src/modules/auth/permissions.ts`)
    - `db` from `src/db.ts` (Knex, parameterized queries, allowlisted sort columns)
 4. Add Supertest integration tests in `services/core/tests/` with at least one
    success and one error case per endpoint.
@@ -221,7 +241,7 @@ their Docker images exist.
 | Docker Compose + DB bootstrap          | Done                                           |
 | Core foundation migrations + seeds     | Done                                           |
 | Core CRUD contracts                    | Done                                           |
-| Shared middleware interfaces           | Done (fail-closed stubs)                       |
+| Authentication / authorization (Core)  | Done (JWT, rotating refresh, RBAC, scope)      |
 | TypeScript source + strict typecheck   | Done                                           |
 | ESLint + Prettier + GitHub Actions CI  | Done                                           |
 | Showtime / Booking / Payment DBML      | `[ONWORKING WITH THE .dbml, NEED UPDATE SOON]` |
@@ -243,3 +263,6 @@ their Docker images exist.
 | `npm run typecheck` fails in `app.ts`                   | Check the Express 5 handler types; handlers must not return `Response` from async callbacks.        |
 | `npm run format:check` fails                            | Run `npm run format`, then commit the changes.                                                      |
 | `npm run lint` fails on `_req` / `_res`                 | Only deliberately unused parameters may use the `_` prefix; remove others.                          |
+| `Invalid core-service configuration: JWT_ACCESS_SECRET` | Your `.env` predates auth: copy the auth block from `.env.example` (secret must be ≥ 32 bytes).     |
+| `403 FORBIDDEN` from `/auth/refresh` or `/auth/logout`  | Send an `Origin` header that is listed in `CORS_ORIGIN` (CSRF protection).                          |
+| `401 TOKEN_REVOKED` after refreshing in two tabs        | Each refresh token is single use; reuse revokes the login. Refresh from one place and log in again. |

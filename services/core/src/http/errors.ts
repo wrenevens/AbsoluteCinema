@@ -51,6 +51,10 @@ export function errorHandler(
       status = 422;
       code = 'VALIDATION_ERROR';
       message = 'Referenced resource does not exist.';
+    } else if (error.status === 413 || error.type === 'entity.too.large') {
+      status = 413;
+      code = 'PAYLOAD_TOO_LARGE';
+      message = 'Request body is too large.';
     } else if (error.status === 400 || error.type === 'entity.parse.failed') {
       status = 400;
       code = 'VALIDATION_ERROR';

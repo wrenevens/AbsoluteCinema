@@ -2,17 +2,19 @@ import express from 'express';
 import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
 import { errorHandler } from '../src/http/errors.js';
+import { ADMIN_AUTH, authenticate, bearer, defaultAuthHeader } from './helpers/auth.js';
 import { createGenresRouter } from '../src/modules/genres/genre.router.js';
 import type { GenreRepository } from '../src/modules/genres/genre.repository.js';
 
-function makeApp(repo: GenreRepository) {
+function makeApp(repo: GenreRepository, auth: string | null = ADMIN_AUTH) {
   const app = express();
   app.use(express.json());
+  app.use(defaultAuthHeader(auth));
   app.use((req, res, next) => {
     res.locals.requestId = 'req-test';
     next();
   });
-  app.use('/api/v1', createGenresRouter(repo));
+  app.use('/api/v1', createGenresRouter(repo, authenticate));
   app.use(errorHandler);
   return app;
 }
@@ -212,5 +214,25 @@ describe('DELETE /api/v1/genres/:genreId', () => {
 
     expect(res.status).toBe(409);
     expect(res.body.error.code).toBe('RESOURCE_IN_USE');
+  });
+});
+
+describe('genre write authorization', () => {
+  it('rejects anonymous writes with 401', async () => {
+    const repo = makeRepo();
+    const res = await request(makeApp(repo, null)).post('/api/v1/genres').send({ name: 'Action' });
+
+    expect(res.status).toBe(401);
+    expect(repo.create).not.toHaveBeenCalled();
+  });
+
+  it('rejects customers with 403', async () => {
+    const repo = makeRepo();
+    const res = await request(makeApp(repo, await bearer('customer'))).delete(
+      `/api/v1/genres/${sampleGenre.id}`,
+    );
+
+    expect(res.status).toBe(403);
+    expect(repo.delete).not.toHaveBeenCalled();
   });
 });
