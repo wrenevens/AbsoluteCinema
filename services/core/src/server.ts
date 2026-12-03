@@ -9,10 +9,15 @@ let cleanupRunning: Promise<void> | undefined;
 let stopping = false;
 function cleanup(): void {
   if (stopping || cleanupRunning) return;
-  cleanupRunning = authRepo.cleanupExpiredRegistrations()
+  cleanupRunning = authRepo
+    .cleanupExpiredRegistrations()
     .then(() => undefined)
-    .catch(() => { console.warn('Pending registration cleanup failed; will retry.'); })
-    .finally(() => { cleanupRunning = undefined; });
+    .catch(() => {
+      console.warn('Pending registration cleanup failed; will retry.');
+    })
+    .finally(() => {
+      cleanupRunning = undefined;
+    });
 }
 const cleanupTimer = setInterval(cleanup, 60_000);
 cleanupTimer.unref();

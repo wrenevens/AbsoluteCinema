@@ -115,7 +115,11 @@ export function createAuthRepository(db: Knex) {
 
   // Always lock the account before touching its one-time tokens. This serializes
   // cleanup, verification, resend and re-registration for the same account.
-  async function releaseExpired(trx: Knex.Transaction, email?: string, limit = 100): Promise<number> {
+  async function releaseExpired(
+    trx: Knex.Transaction,
+    email?: string,
+    limit = 100,
+  ): Promise<number> {
     const query = trx('auth.accounts')
       .whereNull('email_verified_at')
       .where('verification_expires_at', '<=', trx.raw('clock_timestamp()'))
@@ -130,7 +134,12 @@ export function createAuthRepository(db: Knex) {
     if (!expired.length) return 0;
     // Existing ON DELETE CASCADE removes profile, account, role and auth tokens.
     // Any unexpected business-data FK blocks deletion rather than losing history.
-    return trx('core.users').whereIn('id', expired.map((row) => row.user_id)).del();
+    return trx('core.users')
+      .whereIn(
+        'id',
+        expired.map((row) => row.user_id),
+      )
+      .del();
   }
 
   return {
@@ -172,13 +181,19 @@ export function createAuthRepository(db: Knex) {
           user_id: user.id,
           email: input.email,
           password_hash: input.passwordHash,
-          verification_expires_at: trx.raw("(SELECT created_at + interval '15 minutes' FROM core.users WHERE id = ?)", [user.id]),
+          verification_expires_at: trx.raw(
+            "(SELECT created_at + interval '15 minutes' FROM core.users WHERE id = ?)",
+            [user.id],
+          ),
         });
         await trx('auth.one_time_tokens').insert({
           user_id: user.id,
           purpose: 'email_verification',
           token_hash: input.verificationTokenHash,
-          expires_at: trx.raw("(SELECT created_at + interval '15 minutes' FROM core.users WHERE id = ?)", [user.id]),
+          expires_at: trx.raw(
+            "(SELECT created_at + interval '15 minutes' FROM core.users WHERE id = ?)",
+            [user.id],
+          ),
         });
         await trx('auth.user_roles').insert({
           user_id: user.id,
@@ -332,7 +347,9 @@ export function createAuthRepository(db: Knex) {
           token_hash: input.tokenHash,
           expires_at:
             input.purpose === 'email_verification'
-              ? trx.raw('(SELECT verification_expires_at FROM auth.accounts WHERE user_id = ?)', [input.userId])
+              ? trx.raw('(SELECT verification_expires_at FROM auth.accounts WHERE user_id = ?)', [
+                  input.userId,
+                ])
               : input.expiresAt,
         });
         return true;
@@ -361,7 +378,10 @@ export function createAuthRepository(db: Knex) {
         if (!userId) return false;
         await trx('auth.accounts')
           .where({ user_id: userId })
-          .update({ email_verified_at: trx.raw('clock_timestamp()'), verification_expires_at: null });
+          .update({
+            email_verified_at: trx.raw('clock_timestamp()'),
+            verification_expires_at: null,
+          });
         return true;
       });
     },

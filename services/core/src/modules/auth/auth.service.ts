@@ -124,7 +124,10 @@ export function createAuthService(deps: AuthServiceDeps) {
         throw err;
       }
       sendInBackground('email_verification', () =>
-        deps.mailer.sendEmailVerification(input.email, emailLink('/verify-email', verificationToken)),
+        deps.mailer.sendEmailVerification(
+          input.email,
+          emailLink('/verify-email', verificationToken),
+        ),
       );
       return {
         id: created.id,

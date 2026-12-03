@@ -222,7 +222,6 @@ npx tsx services/core/tests/auth.pending.postgres.integration.ts
 
 The script rolls back its fixtures and requires a migrated local development DB.
 
-
 ---
 
 ## 6. Implementing a CRUD module
