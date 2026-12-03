@@ -230,7 +230,7 @@ export function AdminLayout() {
   const { title, group } = getRouteMeta(location.pathname);
 
   return (
-    <div className="min-h-screen bg-neutral-50 font-sans text-neutral-900">
+    <div className="admin-theme min-h-screen bg-neutral-50 font-sans text-neutral-900">
       <Sidebar
         collapsed={collapsed}
         mobileOpen={mobileOpen}

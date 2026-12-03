@@ -1,4 +1,2 @@
-/** Join conditional class names without pulling in an extra dependency. */
-export function cn(...values) {
-  return values.filter(Boolean).join(' ');
-}
+/** Backwards-compatible admin import; shared utilities live in `src/lib`. */
+export * from '@/lib/utils';

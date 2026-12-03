@@ -3,7 +3,7 @@ import { Navbar } from '../components/Navbar';
 
 export function CustomerLayout() {
   return (
-    <div className="app-shell">
+    <div className="app-shell customer-theme">
       <Navbar />
       <main>
         <Outlet />

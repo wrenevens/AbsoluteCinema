@@ -1,4 +1,12 @@
 import { Card } from '@/admin/components/ui/card';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/admin/components/ui/table';
 import { cn } from '@/admin/lib/utils';
 
 export function DataTable({
@@ -19,11 +27,11 @@ export function DataTable({
 
   return (
     <Card className={cn('overflow-x-auto', className)}>
-      <table className="w-full min-w-[720px] text-left text-sm">
-        <thead className="border-b border-neutral-200 bg-neutral-50 text-xs font-medium text-neutral-500">
-          <tr>
+      <Table className="min-w-[720px] text-left">
+        <TableHeader className="border-b border-neutral-200 bg-neutral-50 text-xs font-medium text-neutral-500">
+          <TableRow>
             {columns.map((column) => (
-              <th
+              <TableHead
                 key={column.key}
                 scope="col"
                 className={cn(
@@ -34,13 +42,13 @@ export function DataTable({
                 )}
               >
                 {column.header}
-              </th>
+              </TableHead>
             ))}
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-neutral-200">
+          </TableRow>
+        </TableHeader>
+        <TableBody className="divide-y divide-neutral-200">
           {rows.map((row) => (
-            <tr
+            <TableRow
               key={rowKey(row)}
               tabIndex={onRowClick ? 0 : undefined}
               onClick={onRowClick ? () => onRowClick(row) : undefined}
@@ -60,7 +68,7 @@ export function DataTable({
               )}
             >
               {columns.map((column) => (
-                <td
+                <TableCell
                   key={column.key}
                   className={cn(
                     'px-4 py-3 align-middle',
@@ -70,12 +78,12 @@ export function DataTable({
                   )}
                 >
                   {column.cell ? column.cell(row) : row[column.key]}
-                </td>
+                </TableCell>
               ))}
-            </tr>
+            </TableRow>
           ))}
-        </tbody>
-      </table>
+        </TableBody>
+      </Table>
     </Card>
   );
 }

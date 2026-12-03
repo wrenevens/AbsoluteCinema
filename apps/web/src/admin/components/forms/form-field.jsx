@@ -1,4 +1,5 @@
 import { Children, cloneElement, isValidElement } from 'react';
+import { Label } from '@/admin/components/ui/label';
 import { cn } from '@/admin/lib/utils';
 
 export function FormField({ label, htmlFor, required = false, hint, error, children, className }) {
@@ -17,10 +18,10 @@ export function FormField({ label, htmlFor, required = false, hint, error, child
   return (
     <div className={cn('space-y-2', className)}>
       {label ? (
-        <label htmlFor={htmlFor} className="block text-sm font-medium text-neutral-700">
+        <Label htmlFor={htmlFor} className="block text-sm font-medium text-neutral-700">
           {label}
           {required ? <span className="ml-1 text-error">*</span> : null}
-        </label>
+        </Label>
       ) : null}
       {Children.count(field) > 1 ? <>{field}</> : field}
       {hint && !error ? (
