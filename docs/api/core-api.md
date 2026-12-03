@@ -5,7 +5,7 @@
 | Service | Core (`@cinema/core`) |
 | Base URL | `http://localhost:3000/api/v1` |
 | Specification | OpenAPI 3.1 (generated from Zod schemas) |
-| Status | **Frozen baseline + draft extension (see core-draft.md)** |
+| Status | **Frozen baseline; showtime/booking/payment deferred** |
 | Prerequisite | [conventions.md](./conventions.md) — all shared rules apply |
 | Schema reference | [core.dbml](../database/core.dbml), [core_layout_constraints.sql](../database/core_layout_constraints.sql) |
 
@@ -503,7 +503,7 @@ responses are sent with `Cache-Control: no-store`.
 
 ## 10. Deferred contracts
 
-These endpoints are **not** part of the frozen contract. A provisional Core-only implementation is described separately in core-draft.md:
+These endpoints are **not** part of the frozen contract and are not implemented in this merge:
 
 | Area | Marker | Reason |
 |---|---|---|
