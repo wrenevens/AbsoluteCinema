@@ -7,7 +7,7 @@ import type { AccountRecord, AuthRepository, ProfileRecord } from './auth.reposi
 import type { AuthUser } from './auth.types.js';
 import type { TokenService } from './token.service.js';
 
-export const EMAIL_VERIFICATION_TTL_MS = 24 * 60 * 60 * 1000;
+export const EMAIL_VERIFICATION_TTL_MS = 15 * 60 * 1000;
 export const PASSWORD_RESET_TTL_MS = 30 * 60 * 1000;
 
 export type AuthServiceDeps = {
@@ -63,12 +63,13 @@ export function createAuthService(deps: AuthServiceDeps) {
 
   async function issueEmailVerification(userId: string, email: string): Promise<void> {
     const token = generateOpaqueToken();
-    await deps.repo.replaceOneTimeToken({
+    const stored = await deps.repo.replaceOneTimeToken({
       userId,
       purpose: 'email_verification',
       tokenHash: hashToken(token),
       expiresAt: new Date(Date.now() + EMAIL_VERIFICATION_TTL_MS),
     });
+    if (!stored) return;
     sendInBackground('email_verification', () =>
       deps.mailer.sendEmailVerification(email, emailLink('/verify-email', token)),
     );
@@ -101,6 +102,7 @@ export function createAuthService(deps: AuthServiceDeps) {
       phoneNumber?: string | null;
     }): Promise<RegisteredUser> {
       const passwordHash = await bcrypt.hash(input.password, rounds);
+      const verificationToken = generateOpaqueToken();
       let created: { id: string; createdAt: string };
       try {
         created = await deps.repo.createCustomer({
@@ -108,6 +110,7 @@ export function createAuthService(deps: AuthServiceDeps) {
           passwordHash,
           fullName: input.fullName ?? null,
           phoneNumber: input.phoneNumber ?? null,
+          verificationTokenHash: hashToken(verificationToken),
         });
       } catch (err) {
         if ((err as { code?: string }).code === '23505') {
@@ -120,7 +123,9 @@ export function createAuthService(deps: AuthServiceDeps) {
         }
         throw err;
       }
-      await issueEmailVerification(created.id, input.email);
+      sendInBackground('email_verification', () =>
+        deps.mailer.sendEmailVerification(input.email, emailLink('/verify-email', verificationToken)),
+      );
       return {
         id: created.id,
         email: input.email,
@@ -208,14 +213,15 @@ export function createAuthService(deps: AuthServiceDeps) {
     /** Always succeeds so the response does not reveal whether the email exists. */
     async forgotPassword(email: string): Promise<void> {
       const account = await deps.repo.findAccountByEmail(email);
-      if (!account || account.locked) return;
+      if (!account || account.locked || !account.emailVerified) return;
       const token = generateOpaqueToken();
-      await deps.repo.replaceOneTimeToken({
+      const stored = await deps.repo.replaceOneTimeToken({
         userId: account.userId,
         purpose: 'password_reset',
         tokenHash: hashToken(token),
         expiresAt: new Date(Date.now() + PASSWORD_RESET_TTL_MS),
       });
+      if (!stored) return;
       sendInBackground('password_reset', () =>
         deps.mailer.sendPasswordReset(account.email, emailLink('/reset-password', token)),
       );

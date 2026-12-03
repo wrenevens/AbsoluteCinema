@@ -107,13 +107,37 @@ export function createAuthRepository(db: Knex) {
     const [row] = await trx('auth.one_time_tokens')
       .where({ token_hash: tokenHash, purpose })
       .whereNull('used_at')
-      .where('expires_at', '>', trx.fn.now())
+      .where('expires_at', '>', trx.raw('clock_timestamp()'))
       .update({ used_at: trx.fn.now() })
       .returning<{ user_id: string }[]>(['user_id']);
     return row?.user_id ?? null;
   }
 
+  // Always lock the account before touching its one-time tokens. This serializes
+  // cleanup, verification, resend and re-registration for the same account.
+  async function releaseExpired(trx: Knex.Transaction, email?: string, limit = 100): Promise<number> {
+    const query = trx('auth.accounts')
+      .whereNull('email_verified_at')
+      .where('verification_expires_at', '<=', trx.raw('clock_timestamp()'))
+      .select<{ user_id: string }[]>('user_id')
+      .orderBy('verification_expires_at')
+      .orderBy('user_id')
+      .limit(limit)
+      .forUpdate();
+    if (email !== undefined) query.where({ email });
+    else query.skipLocked();
+    const expired = await query;
+    if (!expired.length) return 0;
+    // Existing ON DELETE CASCADE removes profile, account, role and auth tokens.
+    // Any unexpected business-data FK blocks deletion rather than losing history.
+    return trx('core.users').whereIn('id', expired.map((row) => row.user_id)).del();
+  }
+
   return {
+    async cleanupExpiredRegistrations(limit = 100): Promise<number> {
+      return db.transaction((trx) => releaseExpired(trx, undefined, limit));
+    },
+
     async findAccountByEmail(email: string): Promise<AccountRecord | null> {
       const row = await accountQuery(db).where('a.email', email).first();
       return row ? toAccount(row) : null;
@@ -130,10 +154,14 @@ export function createAuthRepository(db: Knex) {
       passwordHash: string;
       fullName: string | null;
       phoneNumber: string | null;
+      verificationTokenHash: string;
     }): Promise<{ id: string; createdAt: string }> {
       return db.transaction(async (trx) => {
+        // Release even if the periodic cleanup has not run yet. UNIQUE(email)
+        // still arbitrates concurrent registration attempts.
+        await releaseExpired(trx, input.email, 1);
         const [user] = await trx('core.users')
-          .insert({})
+          .insert({ created_at: trx.raw('clock_timestamp()') })
           .returning<{ id: string; created_at: Date }[]>(['id', 'created_at']);
         await trx('core.user_profiles').insert({
           user_id: user.id,
@@ -144,6 +172,13 @@ export function createAuthRepository(db: Knex) {
           user_id: user.id,
           email: input.email,
           password_hash: input.passwordHash,
+          verification_expires_at: trx.raw("(SELECT created_at + interval '15 minutes' FROM core.users WHERE id = ?)", [user.id]),
+        });
+        await trx('auth.one_time_tokens').insert({
+          user_id: user.id,
+          purpose: 'email_verification',
+          token_hash: input.verificationTokenHash,
+          expires_at: trx.raw("(SELECT created_at + interval '15 minutes' FROM core.users WHERE id = ?)", [user.id]),
         });
         await trx('auth.user_roles').insert({
           user_id: user.id,
@@ -264,14 +299,29 @@ export function createAuthRepository(db: Knex) {
       if (row) await revokeFamily(db, row.family_id);
     },
 
-    /** Store a new one-time token and invalidate older unused ones of the same purpose. */
+    /** Replace a token without extending a pending registration's original deadline. */
     async replaceOneTimeToken(input: {
       userId: string;
       purpose: OneTimeTokenPurpose;
       tokenHash: string;
       expiresAt: Date;
-    }): Promise<void> {
-      await db.transaction(async (trx) => {
+    }): Promise<boolean> {
+      return db.transaction(async (trx) => {
+        const account = await trx('auth.accounts')
+          .where({ user_id: input.userId })
+          .forUpdate()
+          .first('email_verified_at', 'verification_expires_at', 'locked_at');
+        if (!account || account.locked_at) return false;
+        if (input.purpose === 'email_verification') {
+          if (account.email_verified_at || !account.verification_expires_at) return false;
+          const active = await trx('auth.accounts')
+            .where({ user_id: input.userId })
+            .where('verification_expires_at', '>', trx.raw('clock_timestamp()'))
+            .first('user_id');
+          if (!active) return false;
+        } else if (!account.email_verified_at) {
+          return false;
+        }
         await trx('auth.one_time_tokens')
           .where({ user_id: input.userId, purpose: input.purpose })
           .whereNull('used_at')
@@ -280,19 +330,38 @@ export function createAuthRepository(db: Knex) {
           user_id: input.userId,
           purpose: input.purpose,
           token_hash: input.tokenHash,
-          expires_at: input.expiresAt,
+          expires_at:
+            input.purpose === 'email_verification'
+              ? trx.raw('(SELECT verification_expires_at FROM auth.accounts WHERE user_id = ?)', [input.userId])
+              : input.expiresAt,
         });
+        return true;
       });
     },
 
     async verifyEmail(tokenHash: string): Promise<boolean> {
       return db.transaction(async (trx) => {
+        const token = await trx('auth.one_time_tokens')
+          .where({ token_hash: tokenHash, purpose: 'email_verification' })
+          .first('user_id');
+        if (!token) return false;
+        const account = await trx('auth.accounts')
+          .where({ user_id: token.user_id })
+          .forUpdate()
+          .first('user_id');
+        if (!account) return false;
+        const active = await trx('auth.accounts')
+          .where({ user_id: token.user_id })
+          .whereNull('email_verified_at')
+          .whereNull('locked_at')
+          .where('verification_expires_at', '>', trx.raw('clock_timestamp()'))
+          .first('user_id');
+        if (!active) return false;
         const userId = await claimOneTimeToken(trx, tokenHash, 'email_verification');
         if (!userId) return false;
         await trx('auth.accounts')
           .where({ user_id: userId })
-          .whereNull('email_verified_at')
-          .update({ email_verified_at: trx.fn.now() });
+          .update({ email_verified_at: trx.raw('clock_timestamp()'), verification_expires_at: null });
         return true;
       });
     },
@@ -300,6 +369,15 @@ export function createAuthRepository(db: Knex) {
     /** Consume a reset token, set the new hash and revoke every session of the user. */
     async resetPassword(tokenHash: string, passwordHash: string): Promise<boolean> {
       return db.transaction(async (trx) => {
+        const token = await trx('auth.one_time_tokens')
+          .where({ token_hash: tokenHash, purpose: 'password_reset' })
+          .first('user_id');
+        if (!token) return false;
+        const account = await trx('auth.accounts')
+          .where({ user_id: token.user_id })
+          .forUpdate()
+          .first('email_verified_at', 'locked_at');
+        if (!account?.email_verified_at || account.locked_at) return false;
         const userId = await claimOneTimeToken(trx, tokenHash, 'password_reset');
         if (!userId) return false;
         await trx('auth.accounts')

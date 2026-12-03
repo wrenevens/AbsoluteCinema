@@ -476,7 +476,7 @@ responses are sent with `Cache-Control: no-store`.
 | Refresh token | 32 random bytes (base64url), stored as SHA-256 in `auth.refresh_tokens`. Cookie `refreshToken`: `HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth`, 7 days (`REFRESH_TOKEN_TTL_DAYS`). |
 | Rotation | Every refresh marks the presented token used and issues a new one in the same `family_id` (row locked `FOR UPDATE`). Presenting a used or revoked token revokes the whole family → `TOKEN_REVOKED`. Role and `cinemaId` are re-read from the DB on every refresh. |
 | Revocation | Logout revokes the cookie's family. Password change, password reset and admin lock revoke **all** of the user's refresh tokens. Access tokens stay valid until they expire (≤ 15 min). |
-| One-time tokens | Email verification (24 h) and password reset (30 min); 32 random bytes, SHA-256 stored in `auth.one_time_tokens`, single use, a new request invalidates older unused tokens of the same purpose. |
+| One-time tokens | Email verification (15 min from registration) and password reset (30 min); 32 random bytes, SHA-256 stored in `auth.one_time_tokens`, single use, a new request invalidates older unused tokens of the same purpose. |
 
 ### 9.3 Rules
 
@@ -485,7 +485,8 @@ responses are sent with `Cache-Control: no-store`.
   Admins assign `staff` / `manager` (with `cinemaId`) via `PUT /users/:userId/role`.
 - Login requires a verified email and an unlocked account. Unknown email and wrong
   password return the same `INVALID_CREDENTIALS` with comparable timing.
-- `resend-verification` and `forgot-password` always answer `202` (no account enumeration).
+- Pending registration reserves the email for 15 minutes from account creation. After expiry, registration can reclaim the email immediately; Core also removes expired pending users every 60 seconds while running. Resending does not extend the original deadline. Verification at or after expiry returns `422 INVALID_TOKEN`.
+- `resend-verification` and `forgot-password` always answer `202` (no account enumeration). Password reset is sent only to verified accounts.
 - CSRF: `/auth/refresh` and `/auth/logout` require `Origin` (or `Referer`) to be one
   of `CORS_ORIGIN`; otherwise `403 FORBIDDEN`.
 - Admins cannot change their own role or lock themselves (`403`), so the last admin
