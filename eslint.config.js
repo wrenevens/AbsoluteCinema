@@ -17,19 +17,29 @@ export default tseslint.config(
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
-    files: ['**/*.js'],
+    files: ['**/*.{js,jsx}'],
     languageOptions: {
       ecmaVersion: 2023,
       sourceType: 'module',
       globals: globals.node,
+      parserOptions: {
+        ecmaFeatures: { jsx: true },
+      },
+    },
+    rules: {
+      // JSX components and props are consumed by the bundler, not lint.
+      'no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
     },
   },
   {
-    files: ['**/*.ts'],
+    files: ['**/*.{ts,tsx}'],
     languageOptions: {
       ecmaVersion: 2023,
       sourceType: 'module',
       globals: globals.node,
+      parserOptions: {
+        ecmaFeatures: { jsx: true },
+      },
     },
     rules: {
       // Deliberate unused parameters in middleware interfaces are prefixed "_".
@@ -37,6 +47,13 @@ export default tseslint.config(
         'error',
         { argsIgnorePattern: '^_', varsIgnorePattern: '^_' },
       ],
+    },
+  },
+  {
+    // The web app runs in the browser, not Node.
+    files: ['apps/web/**/*.{js,jsx,ts,tsx}'],
+    languageOptions: {
+      globals: globals.browser,
     },
   },
   // Let Prettier own all formatting rules.

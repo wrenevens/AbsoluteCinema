@@ -1,6 +1,6 @@
 import { createBrowserRouter } from 'react-router-dom';
+import { adminRoutes } from '@/admin/router';
 import { CustomerLayout } from '../layouts/CustomerLayout';
-import { AdminLayout } from '../layouts/AdminLayout';
 import { HomePage } from '../pages/HomePage';
 import { PlaceholderPage } from '../pages/PlaceholderPage';
 import { BookingPage } from '../pages/BookingPage';
@@ -49,31 +49,9 @@ export const router = createBrowserRouter([
       },
     ],
   },
+  ...adminRoutes,
   {
-    path: '/admin',
-    element: <AdminLayout />,
-    children: [
-      {
-        index: true,
-        element: placeholder('Tổng quan', 'Khu vực dashboard dành cho quản trị và quản lý rạp.'),
-      },
-      {
-        path: 'movies',
-        element: placeholder('Quản lý phim', 'CRUD phim, thể loại và thông tin chi tiết.'),
-      },
-      {
-        path: 'cinemas',
-        element: placeholder('Quản lý cụm rạp', 'Cụm rạp, phòng chiếu và sơ đồ ghế.'),
-      },
-      {
-        path: 'showtimes',
-        element: placeholder('Quản lý suất chiếu', 'Lập lịch và mở bán suất chiếu.'),
-      },
-      {
-        path: 'bookings',
-        element: placeholder('Quản lý đặt vé', 'Theo dõi booking và trạng thái thanh toán.'),
-      },
-      { path: 'reports', element: placeholder('Báo cáo', 'Doanh thu, vé bán và tỉ lệ lấp đầy.') },
-    ],
+    path: '*',
+    element: placeholder('Không tìm thấy trang', 'Đường dẫn bạn yêu cầu không tồn tại.'),
   },
 ]);
