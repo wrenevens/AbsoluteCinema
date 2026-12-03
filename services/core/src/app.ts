@@ -16,7 +16,7 @@ import { ApiError, errorHandler } from './http/errors.js';
 import { createRateLimiter } from './http/rate-limit.js';
 import { ok } from './http/responses.js';
 import { createAuthenticate } from './middleware/auth.js';
-import { createSmtpAuthMailer } from './modules/auth/auth.mailer.js';
+import { createMockAuthMailer, createSmtpAuthMailer } from './modules/auth/auth.mailer.js';
 import { createAuthRepository } from './modules/auth/auth.repository.js';
 import { createAuthRouter } from './modules/auth/auth.router.js';
 import { createAuthService } from './modules/auth/auth.service.js';
@@ -70,10 +70,13 @@ export function createApp(): express.Express {
     accessTtlSeconds: config.auth.accessTtlSeconds,
   });
   const authenticate = createAuthenticate((token) => tokens.verifyAccessToken(token));
+  const mailer =
+    config.mailDriver === 'mock' ? createMockAuthMailer(logger) : createSmtpAuthMailer(config.smtp);
+
   const authService = createAuthService({
     repo: createAuthRepository(db),
     tokens,
-    mailer: createSmtpAuthMailer(config.smtp),
+    mailer,
     appBaseUrl: config.auth.appBaseUrl,
     refreshTtlSeconds: config.auth.refreshTtlSeconds,
     onMailError: (err, kind) => {

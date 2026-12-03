@@ -3,10 +3,11 @@ import nodemailer from 'nodemailer';
 /**
  * Delivery of authentication emails.
  *
- * Notification's `/notifications/email` contract is still a draft
- * (docs/api/notification-api.md), so Core sends these two transactional
- * emails over SMTP (Mailpit in development). Swap this implementation for a
- * Notification client once that contract is frozen; callers do not change.
+ * Auth code depends on this interface, not a transport. Current implementations:
+ * - SMTP (Mailpit in development, real SMTP in production)
+ * - Mock (prints verification/reset links to server logs for local dev)
+ *
+ * Swap in a Notification client once that contract is frozen; callers do not change.
  */
 export type AuthMailer = {
   sendEmailVerification(to: string, link: string): Promise<void>;
@@ -19,6 +20,10 @@ export type SmtpMailerOptions = {
   from: string;
 };
 
+export type MockMailerLogger = {
+  info: (obj: Record<string, unknown>, msg: string) => void;
+};
+
 function escapeHtml(value: string): string {
   return value
     .replace(/&/g, '&amp;')
@@ -26,6 +31,29 @@ function escapeHtml(value: string): string {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
+}
+
+function tokenFromLink(link: string): string | null {
+  try {
+    return new URL(link).searchParams.get('token');
+  } catch {
+    return null;
+  }
+}
+
+export function createMockAuthMailer(logger: MockMailerLogger = console): AuthMailer {
+  async function log(kind: 'email_verification' | 'password_reset', to: string, link: string) {
+    const token = tokenFromLink(link);
+    logger.info(
+      { kind, to, token, link },
+      `[mock-mail] ${kind} token=${token ?? '(missing)'} to=${to}`,
+    );
+  }
+
+  return {
+    sendEmailVerification: (to, link) => log('email_verification', to, link),
+    sendPasswordReset: (to, link) => log('password_reset', to, link),
+  };
 }
 
 export function createSmtpAuthMailer(options: SmtpMailerOptions): AuthMailer {

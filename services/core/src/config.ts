@@ -34,6 +34,8 @@ const schema = z.object({
   COOKIE_SECURE: booleanString.default(true),
   /** Base URL of the SPA, used for email verification and password reset links. */
   APP_BASE_URL: z.url().optional(),
+  /** Email delivery: SMTP (Mailpit/real) or mock (log links to server console). */
+  MAIL_DRIVER: z.enum(['smtp', 'mock']).default('smtp'),
   SMTP_HOST: z.string().min(1).default('localhost'),
   SMTP_PORT: z.coerce.number().int().positive().default(1025),
   MAIL_FROM: z.string().min(1).default('no-reply@cinema.local'),
@@ -65,6 +67,7 @@ export const config = {
     secureCookie: env.COOKIE_SECURE,
     appBaseUrl: env.APP_BASE_URL ?? corsOrigins[0],
   },
+  mailDriver: env.MAIL_DRIVER,
   smtp: {
     host: env.SMTP_HOST,
     port: env.SMTP_PORT,
