@@ -1,7 +1,11 @@
 import { z } from 'zod';
 
-export const seatTypeParamSchema = z.object({
-  seatType: z.enum(['regular', 'vip', 'couple']),
+export const seatPriceFormatSchema = z.enum(['2D', '3D', 'IMAX']);
+export const seatPriceTypeSchema = z.enum(['regular', 'vip', 'couple']);
+
+export const seatPriceParamSchema = z.object({
+  format: seatPriceFormatSchema,
+  seatType: seatPriceTypeSchema,
 });
 
 export const updateSeatPriceBodySchema = z
@@ -11,7 +15,8 @@ export const updateSeatPriceBodySchema = z
   .strict();
 
 export type SeatPriceDto = {
-  seatType: 'regular' | 'vip' | 'couple';
+  format: z.infer<typeof seatPriceFormatSchema>;
+  seatType: z.infer<typeof seatPriceTypeSchema>;
   price: number;
 };
 

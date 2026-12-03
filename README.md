@@ -16,7 +16,9 @@ Requirements: Node.js **≥22**, npm, Docker with Compose.
 
 ```bash
 cp .env.example .env          # then review/change the dev passwords
-docker compose up -d          # PostgreSQL 17 + Mailpit
+docker compose up -d --wait         # PostgreSQL 17 + Mailpit
+
+#Mở tab terminal thứ 2
 npm ci
 npm run db:migrate
 npm run db:seed

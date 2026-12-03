@@ -252,13 +252,17 @@ Table core.movie_details {
 // ---------- pricing ----------
 
 Table core.seat_prices {
-  seat_type core.seat_type [pk]
+  format core.showtime_format [not null]
+  seat_type core.seat_type [not null]
   price int [not null, note: 'VND']
 
+  indexes {
+    (format, seat_type) [pk]
+  }
   checks {
     `price >= 0` [name: 'ck_seat_prices_price_nonnegative']
   }
-  Note: 'bảng giá'
+  Note: 'bảng giá theo định dạng suất chiếu và loại ghế. A seat type may have different prices for 2D, 3D and IMAX.'
 }
 
 Table core.combos {
@@ -357,6 +361,7 @@ Ref: core.seat_holds.showtime_id > core.showtimes.id [delete: cascade]
 Table core.bookings {
   id uuid [pk, default: `gen_random_uuid()`]
   code char(10) [not null, note: 'mã đặt chỗ: 10 chars Crockford Base32 from a CSPRNG (50 bits); retry on uq_bookings_code conflict']
+  qr_token char(64) [not null, note: 'Secret token encoded in QR for check-in validation; never expose outside ticket/check-in flows']
   showtime_id uuid [not null]
   cinema_id uuid [not null, note: 'Copied from the showtime and kept equal by fk_bookings_showtime_in_cinema; used by scopeToCinema and per-cinema reports']
   user_id uuid [ref: >? core.users.id, note: 'Owner account; NULL = guest checkout. Kept for lazy email update: ownership and history follow this immutable id, so an account email change does NOT rewrite bookings, and contact_email stays the address the ticket was actually sent to.']
@@ -376,6 +381,7 @@ Table core.bookings {
 
   indexes {
     code [unique, name: 'uq_bookings_code']
+    qr_token [unique, name: 'uq_bookings_qr_token']
     (id, showtime_id) [unique, name: 'uq_bookings_id_showtime', note: 'Target of fk_booking_seats_booking']
     (showtime_id, status)
     (user_id, created_at)

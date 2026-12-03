@@ -712,7 +712,7 @@ paths:
     get:
       tags: [Seat Prices]
       summary: List seat prices
-      description: All three seat types always exist (seeded).
+      description: Returns all configured seat prices by showtime format and seat type.
       responses:
         '200':
           description: Seat prices listed successfully.
@@ -723,20 +723,24 @@ paths:
               example:
                 success: true
                 data:
-                  - seatType: couple
+                  - format: 2D
+                    seatType: couple
                     price: 120000
-                  - seatType: regular
+                  - format: 2D
+                    seatType: regular
                     price: 70000
-                  - seatType: vip
+                  - format: 2D
+                    seatType: vip
                     price: 95000
                 meta: null
 
-  /seat-prices/{seatType}:
+  /seat-prices/{format}/{seatType}:
     parameters:
+      - $ref: '#/components/parameters/ShowtimeFormatParam'
       - $ref: '#/components/parameters/SeatTypeParam'
     get:
       tags: [Seat Prices]
-      summary: Get the price for a seat type
+      summary: Get the price for a format and seat type
       responses:
         '200':
           description: Seat price found.
@@ -750,7 +754,7 @@ paths:
           $ref: '#/components/responses/NotFound'
     put:
       tags: [Seat Prices]
-      summary: Set the price for a seat type
+      summary: Set the price for a format and seat type
       requestBody:
         required: true
         content:
@@ -2098,8 +2102,10 @@ components:
     SeatPrice:
       type: object
       additionalProperties: false
-      required: [seatType, price]
+      required: [format, seatType, price]
       properties:
+        format:
+          $ref: '#/components/schemas/ShowtimeFormat'
         seatType:
           $ref: '#/components/schemas/SeatType'
         price:

@@ -35,7 +35,7 @@ Table payment.payments {
     booking_id
   }
   checks {
-    `amount > 0` [name: 'ck_payments_amount_positive']
+    `amount >= 0` [name: 'ck_payments_amount_nonnegative']
     `expires_at > created_at` [name: 'ck_payments_expiry_after_creation']
     `(status IN ('succeeded', 'refunded')) = (succeeded_at IS NOT NULL)` [name: 'ck_payments_succeeded_at']
     `(status = 'failed') = (failed_at IS NOT NULL)` [name: 'ck_payments_failed_at']

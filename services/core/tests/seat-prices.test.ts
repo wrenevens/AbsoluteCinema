@@ -20,22 +20,22 @@ function makeApp(repo: SeatPriceRepository, auth: string | null = ADMIN_AUTH) {
 }
 
 const samplePrices = [
-  { seatType: 'couple' as const, price: 120000 },
-  { seatType: 'regular' as const, price: 70000 },
-  { seatType: 'vip' as const, price: 95000 },
+  { format: '2D' as const, seatType: 'couple' as const, price: 120000 },
+  { format: '2D' as const, seatType: 'regular' as const, price: 70000 },
+  { format: '2D' as const, seatType: 'vip' as const, price: 95000 },
 ];
 
 function makeRepo(overrides: Partial<SeatPriceRepository> = {}): SeatPriceRepository {
   return {
     list: vi.fn().mockResolvedValue(samplePrices),
-    findByType: vi.fn().mockResolvedValue(samplePrices[1]),
+    findByFormatAndType: vi.fn().mockResolvedValue(samplePrices[1]),
     upsert: vi.fn().mockResolvedValue(samplePrices[1]),
     ...overrides,
   };
 }
 
 describe('GET /api/v1/seat-prices', () => {
-  it('returns all three seat prices', async () => {
+  it('returns all seat prices', async () => {
     const repo = makeRepo();
     const app = makeApp(repo);
 
@@ -47,20 +47,20 @@ describe('GET /api/v1/seat-prices', () => {
   });
 });
 
-describe('GET /api/v1/seat-prices/:seatType', () => {
+describe('GET /api/v1/seat-prices/:format/:seatType', () => {
   it('returns a single seat price', async () => {
     const app = makeApp(makeRepo());
 
-    const res = await request(app).get('/api/v1/seat-prices/regular');
+    const res = await request(app).get('/api/v1/seat-prices/2D/regular');
 
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ success: true, data: samplePrices[1], meta: null });
   });
 
-  it('returns 404 when the seat type has no price', async () => {
-    const app = makeApp(makeRepo({ findByType: vi.fn().mockResolvedValue(null) }));
+  it('returns 404 when the seat price does not exist', async () => {
+    const app = makeApp(makeRepo({ findByFormatAndType: vi.fn().mockResolvedValue(null) }));
 
-    const res = await request(app).get('/api/v1/seat-prices/vip');
+    const res = await request(app).get('/api/v1/seat-prices/IMAX/vip');
 
     expect(res.status).toBe(404);
     expect(res.body.error.code).toBe('RESOURCE_NOT_FOUND');
@@ -69,43 +69,52 @@ describe('GET /api/v1/seat-prices/:seatType', () => {
   it('returns 400 for an unknown seat type', async () => {
     const app = makeApp(makeRepo());
 
-    const res = await request(app).get('/api/v1/seat-prices/gold');
+    const res = await request(app).get('/api/v1/seat-prices/2D/gold');
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('VALIDATION_ERROR');
+  });
+
+  it('returns 400 for an unknown format', async () => {
+    const app = makeApp(makeRepo());
+
+    const res = await request(app).get('/api/v1/seat-prices/4DX/regular');
 
     expect(res.status).toBe(400);
     expect(res.body.error.code).toBe('VALIDATION_ERROR');
   });
 });
 
-describe('PUT /api/v1/seat-prices/:seatType', () => {
+describe('PUT /api/v1/seat-prices/:format/:seatType', () => {
   it('updates a seat price', async () => {
     const repo = makeRepo({
-      upsert: vi.fn().mockResolvedValue({ seatType: 'regular', price: 80000 }),
+      upsert: vi.fn().mockResolvedValue({ format: '2D', seatType: 'regular', price: 80000 }),
     });
     const app = makeApp(repo);
 
-    const res = await request(app).put('/api/v1/seat-prices/regular').send({ price: 80000 });
+    const res = await request(app).put('/api/v1/seat-prices/2D/regular').send({ price: 80000 });
 
     expect(res.status).toBe(200);
-    expect(res.body.data).toEqual({ seatType: 'regular', price: 80000 });
-    expect(repo.upsert).toHaveBeenCalledWith('regular', 80000);
+    expect(res.body.data).toEqual({ format: '2D', seatType: 'regular', price: 80000 });
+    expect(repo.upsert).toHaveBeenCalledWith('2D', 'regular', 80000);
   });
 
   it('allows a zero price', async () => {
     const repo = makeRepo({
-      upsert: vi.fn().mockResolvedValue({ seatType: 'regular', price: 0 }),
+      upsert: vi.fn().mockResolvedValue({ format: '2D', seatType: 'regular', price: 0 }),
     });
     const app = makeApp(repo);
 
-    const res = await request(app).put('/api/v1/seat-prices/regular').send({ price: 0 });
+    const res = await request(app).put('/api/v1/seat-prices/2D/regular').send({ price: 0 });
 
     expect(res.status).toBe(200);
-    expect(repo.upsert).toHaveBeenCalledWith('regular', 0);
+    expect(repo.upsert).toHaveBeenCalledWith('2D', 'regular', 0);
   });
 
   it('rejects a negative price', async () => {
     const app = makeApp(makeRepo());
 
-    const res = await request(app).put('/api/v1/seat-prices/regular').send({ price: -1 });
+    const res = await request(app).put('/api/v1/seat-prices/2D/regular').send({ price: -1 });
 
     expect(res.status).toBe(422);
     expect(res.body.error.code).toBe('VALIDATION_ERROR');
@@ -114,7 +123,7 @@ describe('PUT /api/v1/seat-prices/:seatType', () => {
   it('rejects a non-integer price', async () => {
     const app = makeApp(makeRepo());
 
-    const res = await request(app).put('/api/v1/seat-prices/regular').send({ price: 1.5 });
+    const res = await request(app).put('/api/v1/seat-prices/2D/regular').send({ price: 1.5 });
 
     expect(res.status).toBe(422);
     expect(res.body.error.code).toBe('VALIDATION_ERROR');
@@ -124,17 +133,17 @@ describe('PUT /api/v1/seat-prices/:seatType', () => {
     const app = makeApp(makeRepo());
 
     const res = await request(app)
-      .put('/api/v1/seat-prices/regular')
+      .put('/api/v1/seat-prices/2D/regular')
       .send({ price: 70000, currency: 'VND' });
 
     expect(res.status).toBe(422);
     expect(res.body.error.code).toBe('VALIDATION_ERROR');
   });
 
-  it('returns 400 for an unknown seat type', async () => {
+  it('returns 400 for an unknown format', async () => {
     const app = makeApp(makeRepo());
 
-    const res = await request(app).put('/api/v1/seat-prices/gold').send({ price: 70000 });
+    const res = await request(app).put('/api/v1/seat-prices/4DX/regular').send({ price: 70000 });
 
     expect(res.status).toBe(400);
     expect(res.body.error.code).toBe('VALIDATION_ERROR');
@@ -144,7 +153,7 @@ describe('PUT /api/v1/seat-prices/:seatType', () => {
 describe('seat price write authorization', () => {
   it('rejects anonymous writes with 401', async () => {
     const res = await request(makeApp(makeRepo(), null))
-      .put('/api/v1/seat-prices/regular')
+      .put('/api/v1/seat-prices/2D/regular')
       .send({ price: 80000 });
     expect(res.status).toBe(401);
   });
@@ -153,7 +162,7 @@ describe('seat price write authorization', () => {
     for (const role of ['staff', 'manager'] as const) {
       const repo = makeRepo();
       const res = await request(makeApp(repo, await bearer(role)))
-        .put('/api/v1/seat-prices/regular')
+        .put('/api/v1/seat-prices/2D/regular')
         .send({ price: 80000 });
       expect(res.status).toBe(403);
       expect(repo.upsert).not.toHaveBeenCalled();

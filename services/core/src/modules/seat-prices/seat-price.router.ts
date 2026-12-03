@@ -10,7 +10,7 @@ import { ApiError } from '../../http/errors.js';
 import { ok } from '../../http/responses.js';
 import { authorize } from '../../middleware/auth.js';
 import type { SeatPriceRepository } from './seat-price.repository.js';
-import { seatTypeParamSchema, updateSeatPriceBodySchema } from './seat-price.schemas.js';
+import { seatPriceParamSchema, updateSeatPriceBodySchema } from './seat-price.schemas.js';
 
 function zodDetails(error: z.ZodError) {
   return error.issues.map((issue) => ({
@@ -42,27 +42,30 @@ export function createSeatPricesRouter(
     }
   });
 
-  router.get('/seat-prices/:seatType', async (req: Request, res: Response, next: NextFunction) => {
-    try {
-      const { seatType } = parseOrThrow(seatTypeParamSchema, req.params, 400);
-      const item = await repo.findByType(seatType);
-      if (!item) {
-        throw new ApiError(404, 'RESOURCE_NOT_FOUND', 'Seat price not found.');
+  router.get(
+    '/seat-prices/:format/:seatType',
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { format, seatType } = parseOrThrow(seatPriceParamSchema, req.params, 400);
+        const item = await repo.findByFormatAndType(format, seatType);
+        if (!item) {
+          throw new ApiError(404, 'RESOURCE_NOT_FOUND', 'Seat price not found.');
+        }
+        ok(res, item);
+      } catch (err) {
+        next(err);
       }
-      ok(res, item);
-    } catch (err) {
-      next(err);
-    }
-  });
+    },
+  );
 
   router.put(
-    '/seat-prices/:seatType',
+    '/seat-prices/:format/:seatType',
     ...canWrite,
     async (req: Request, res: Response, next: NextFunction) => {
       try {
-        const { seatType } = parseOrThrow(seatTypeParamSchema, req.params, 400);
+        const { format, seatType } = parseOrThrow(seatPriceParamSchema, req.params, 400);
         const { price } = parseOrThrow(updateSeatPriceBodySchema, req.body, 422);
-        const updated = await repo.upsert(seatType, price);
+        const updated = await repo.upsert(format, seatType, price);
         ok(res, updated);
       } catch (err) {
         next(err);

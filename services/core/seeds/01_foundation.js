@@ -66,7 +66,17 @@ export async function seed(knex) {
   const demoHash = bcrypt.hashSync(demoPassword, 10);
 
   await knex.transaction(async (trx) => {
-    // Children before parents.
+    // Children before parents. Development seed resets data.
+    for (const table of [
+      'booking_refunds',
+      'booking_combos',
+      'booking_seats',
+      'bookings',
+      'seat_holds',
+      'showtimes',
+      'webhook_events',
+    ])
+      await trx('core.' + table).del();
     await trx('auth.user_roles').del();
     await trx('auth.refresh_tokens').del();
     await trx('auth.one_time_tokens').del();
@@ -201,9 +211,11 @@ export async function seed(knex) {
 
     // Pricing and concessions.
     await trx('core.seat_prices').insert([
-      { seat_type: 'regular', price: 85000 },
-      { seat_type: 'vip', price: 120000 },
-      { seat_type: 'couple', price: 200000 },
+      ...['2D', '3D', 'IMAX'].flatMap((format) => [
+        { format, seat_type: 'regular', price: 85000 },
+        { format, seat_type: 'vip', price: 120000 },
+        { format, seat_type: 'couple', price: 200000 },
+      ]),
     ]);
     await trx('core.combos').insert([
       { id: IDS.combo1, name: 'Popcorn Combo', price: 99000 },
