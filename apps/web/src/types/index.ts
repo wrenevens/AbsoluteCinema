@@ -1,9 +1,20 @@
+export const ageRatings = ['P', 'K', 'T13', 'T16', 'T18'] as const;
+export type AgeRating = (typeof ageRatings)[number];
+
 export interface Movie {
   id: string;
   title: string;
-  synopsis?: string;
-  posterUrl?: string;
-  durationMinutes?: number;
+  description: string | null;
+  durationMinutes: number;
+  releaseDate: string | null;
+  ageRating: AgeRating | null;
+  director: string | null;
+  actors: string | null;
+  language: string | null;
+  posterUrl: string | null;
+  trailerUrl: string | null;
+  genreIds: string[];
+  createdAt: string;
 }
 export interface Seat {
   id: string;

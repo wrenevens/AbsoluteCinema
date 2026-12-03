@@ -1,67 +1,34 @@
-import { Link } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+import { CatalogStatus } from '../components/CatalogStatus';
+import { FeaturedMovies } from '../components/FeaturedMovies';
+import { MovieCatalog } from '../components/MovieCatalog';
+import { movieGenres, movieList } from '../features/movies/queries';
 
 export function HomePage() {
+  const featured = useQuery(movieList({ page: 1, limit: 5 }));
+  const genres = useQuery(movieGenres);
+  const genreNames = new Map(genres.data?.map(({ id, name }) => [id, name]));
+
   return (
-    <>
-      <section className="hero">
-        <div className="hero-copy">
-          <p className="eyebrow">RẠP CHIẾU PHIM CỦA BẠN</p>
-          <h1>
-            Khoảnh khắc lớn.
-            <br />
-            <em>Trải nghiệm lớn hơn.</em>
+    <div className="catalog-page catalog-page--home">
+      {featured.data?.data.length ? (
+        <FeaturedMovies movies={featured.data.data} genreNames={genreNames} />
+      ) : (
+        <section aria-labelledby="featured-title">
+          <h1 className="cinema-title" id="featured-title">
+            Phim nổi bật
           </h1>
-          <p className="hero-description">
-            Khám phá những bộ phim đáng xem nhất và đặt chỗ yêu thích của bạn ngay hôm nay.
-          </p>
-          <div className="hero-actions">
-            <Link className="button button-primary button-large" to="/movies">
-              Khám phá phim <span>→</span>
-            </Link>
-            <Link className="text-link" to="/showtimes">
-              Xem lịch chiếu
-            </Link>
-          </div>
-        </div>
-        <div className="hero-orbit" aria-hidden="true">
-          <span className="orbit-ring ring-one" />
-          <span className="orbit-ring ring-two" />
-          <span className="film-reel">✦</span>
-        </div>
-      </section>
-      <section className="section">
-        <div className="section-heading">
-          <div>
-            <p className="eyebrow">ĐANG ĐƯỢC QUAN TÂM</p>
-            <h2>Chọn phim, chọn cảm xúc</h2>
-          </div>
-          <Link className="text-link" to="/movies">
-            Xem tất cả →
-          </Link>
-        </div>
-        <div className="movie-grid">
-          {['THE LAST HORIZON', 'MIDNIGHT RUN', 'BEYOND THE SEA'].map((movie, index) => (
-            <article className={`movie-card poster-${index + 1}`} key={movie}>
-              <div className="poster-placeholder">
-                <span>0{index + 1}</span>
-              </div>
-              <div className="movie-info">
-                <h3>{movie}</h3>
-                <p>Đang chiếu · 2D · IMAX</p>
-              </div>
-            </article>
-          ))}
-        </div>
-      </section>
-      <section className="booking-banner">
-        <div>
-          <p className="eyebrow">SẴN SÀNG CHO SUẤT CHIẾU TIẾP THEO?</p>
-          <h2>Đặt vé trong vài bước đơn giản.</h2>
-        </div>
-        <Link className="button button-light" to="/showtimes">
-          Tìm suất chiếu
-        </Link>
-      </section>
-    </>
+          {featured.isPending && <CatalogStatus message="Đang tải phim nổi bật…" />}
+          {featured.isError && (
+            <CatalogStatus
+              message="Không tải được phim nổi bật."
+              retry={() => void featured.refetch()}
+            />
+          )}
+          {featured.isSuccess && <CatalogStatus message="Chưa có phim nổi bật." />}
+        </section>
+      )}
+      <MovieCatalog />
+    </div>
   );
 }

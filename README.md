@@ -28,6 +28,11 @@ npm run dev
 npm run dev:web
 ```
 
+The SPA uses the local Core API by default. To use a different Core instance, copy
+`apps/web/.env.example` to `apps/web/.env.local`, set `VITE_CORE_API_URL` to the
+Core URL ending in `/api/v1`, and restart Vite. Include the SPA origin in Core's
+`CORS_ORIGIN` setting for browser requests and session cookies.
+
 Verify:
 
 | URL                              | Expected                        |

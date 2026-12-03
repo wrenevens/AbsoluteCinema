@@ -1,26 +1,19 @@
-import { Link, NavLink } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
+import { AvatarMenu } from './AvatarMenu';
+import { MovieSearch } from './MovieSearch';
 
 export function Navbar() {
+  const { pathname, search } = useLocation();
+  const term = new URLSearchParams(search).get('search') ?? '';
+
   return (
-    <header className="site-header">
-      <Link className="brand" to="/" aria-label="Absolute Cinema - Trang chủ">
-        <span className="brand-mark">AC</span>
-        <span>
-          ABSOLUTE<span className="brand-accent">CINEMA</span>
-        </span>
-      </Link>
-      <nav className="main-nav" aria-label="Điều hướng chính">
-        <NavLink to="/movies">Phim</NavLink>
-        <NavLink to="/showtimes">Lịch chiếu</NavLink>
-        <NavLink to="/lookup">Tra cứu vé</NavLink>
-      </nav>
-      <div className="header-actions">
-        <Link className="button button-ghost" to="/login">
-          Đăng nhập
+    <header className="cinema-header">
+      <div className="cinema-header__inner">
+        <Link className="cinema-header__brand" to="/" aria-label="Absolute Cinema · Trang chủ">
+          <img src="/absolute-cinema.png" width="52" height="52" alt="" />
         </Link>
-        <Link className="button button-primary" to="/movies">
-          Đặt vé
-        </Link>
+        <MovieSearch key={`${pathname}:${term}`} initialSearch={term} />
+        <AvatarMenu />
       </div>
     </header>
   );
