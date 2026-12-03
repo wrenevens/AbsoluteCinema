@@ -33,6 +33,7 @@ const account: AccountRecord = {
 
 function makeRepo(overrides: Partial<AuthRepository> = {}): AuthRepository {
   return {
+    cleanupExpiredRegistrations: vi.fn().mockResolvedValue(0),
     findAccountByEmail: vi.fn().mockResolvedValue(account),
     findAccountById: vi.fn().mockResolvedValue(account),
     createCustomer: vi
@@ -52,7 +53,7 @@ function makeRepo(overrides: Partial<AuthRepository> = {}): AuthRepository {
     insertRefreshToken: vi.fn().mockResolvedValue(undefined),
     rotateRefreshToken: vi.fn().mockResolvedValue({ status: 'rotated', account }),
     revokeFamilyByTokenHash: vi.fn().mockResolvedValue(undefined),
-    replaceOneTimeToken: vi.fn().mockResolvedValue(undefined),
+    replaceOneTimeToken: vi.fn().mockResolvedValue(true),
     verifyEmail: vi.fn().mockResolvedValue(true),
     resetPassword: vi.fn().mockResolvedValue(true),
     changePassword: vi.fn().mockResolvedValue(undefined),
@@ -125,11 +126,10 @@ describe('POST /api/v1/auth/register', () => {
     expect(await bcrypt.compare(PASSWORD, input.passwordHash)).toBe(true);
 
     // Only the hash is stored; the raw token goes into the email link.
-    const stored = vi.mocked(repo.replaceOneTimeToken).mock.calls[0][0];
-    expect(stored.purpose).toBe('email_verification');
+    expect(repo.replaceOneTimeToken).not.toHaveBeenCalled();
     const link = new URL(vi.mocked(mailer.sendEmailVerification).mock.calls[0][1]);
     expect(link.origin + link.pathname).toBe(`${ORIGIN}/verify-email`);
-    expect(hashToken(link.searchParams.get('token')!)).toBe(stored.tokenHash);
+    expect(hashToken(link.searchParams.get('token')!)).toBe(input.verificationTokenHash);
   });
 
   it('rejects weak passwords with 422', async () => {
@@ -423,6 +423,31 @@ describe('email verification and password reset', () => {
     const [hash, newHash] = vi.mocked(repo.resetPassword).mock.calls[0];
     expect(hash).toBe(hashToken(VALID_TOKEN));
     expect(await bcrypt.compare('NewPassw0rd', newHash)).toBe(true);
+  });
+
+  it('does not send verification when the repository rejects an expired registration', async () => {
+    const repo = makeRepo({
+      findAccountByEmail: vi.fn().mockResolvedValue({ ...account, emailVerified: false }),
+      replaceOneTimeToken: vi.fn().mockResolvedValue(false),
+    });
+    const mailer = makeMailer();
+    const res = await request(makeApp(repo, mailer))
+      .post('/api/v1/auth/resend-verification')
+      .send({ email: account.email });
+    expect(res.status).toBe(202);
+    expect(mailer.sendEmailVerification).not.toHaveBeenCalled();
+  });
+
+  it('does not send a password reset for an unverified registration', async () => {
+    const repo = makeRepo({
+      findAccountByEmail: vi.fn().mockResolvedValue({ ...account, emailVerified: false }),
+    });
+    const mailer = makeMailer();
+    const res = await request(makeApp(repo, mailer))
+      .post('/api/v1/auth/forgot-password')
+      .send({ email: account.email });
+    expect(res.status).toBe(202);
+    expect(mailer.sendPasswordReset).not.toHaveBeenCalled();
   });
 
   it('skips resend-verification for already verified accounts', async () => {

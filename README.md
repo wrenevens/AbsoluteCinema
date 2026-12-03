@@ -209,6 +209,19 @@ refresh token is an HttpOnly cookie; `/auth/refresh` and `/auth/logout` also nee
 open the verification link from Mailpit (`http://localhost:8025`) before logging in.
 Full rules: [core-api.md §9](./docs/api/core-api.md#9-authentication--authorization).
 
+Pending registrations expire 15 minutes after account creation. Resending a link
+does not extend that deadline. Expired pending accounts are removed at Core startup
+and every 60 seconds (up to 100 per pass); a new registration also reclaims an
+expired email immediately. Verified accounts are never removed by this cleanup.
+Run the new Core migration before restarting Core; do not re-seed an existing DB.
+For a local PostgreSQL smoke test, run:
+
+```sh
+npx tsx services/core/tests/auth.pending.postgres.integration.ts
+```
+
+The script rolls back its fixtures and requires a migrated local development DB.
+
 ---
 
 ## 6. Implementing a CRUD module
