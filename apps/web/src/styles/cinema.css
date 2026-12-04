@@ -206,15 +206,19 @@
 }
 
 .featured-movies__viewport {
+  --featured-gap: clamp(8px, 2vw, 32px);
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr)) calc(var(--featured-height) * 0.75) repeat(
       2,
       minmax(0, 1fr)
     );
-  gap: clamp(8px, 2vw, 32px);
+  gap: var(--featured-gap);
   justify-items: center;
   align-content: center;
   margin-block: 12px;
+  position: relative;
+  overflow: hidden;
+  padding-block: 4px;
   touch-action: pan-y;
 }
 
@@ -228,7 +232,7 @@
   display: block;
   border-radius: var(--poster-radius);
 }
-.catalog-card a:hover h3 {
+.catalog-card a:focus-visible h3 {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -249,6 +253,34 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .catalog-card a:hover h3 {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .catalog-card__poster {
+      transition:
+        translate 180ms ease-out,
+        box-shadow 180ms ease-out;
+    }
+
+    .catalog-card__poster img {
+      transition: scale 240ms ease-out;
+    }
+
+    .catalog-card a:hover .catalog-card__poster {
+      translate: 0 -4px;
+      box-shadow: 0 8px 18px rgb(0 0 0 / 14%);
+    }
+
+    .catalog-card a:hover .catalog-card__poster img {
+      scale: 1.04;
+    }
+  }
 }
 
 .movie-poster-fallback {
@@ -302,6 +334,8 @@
   --poster-ratio: 3 / 4;
   --width-ratio: 0.75;
   --offset-ratio: 0;
+  position: relative;
+  transform-origin: top left;
   width: min(100%, calc(var(--featured-height) * var(--width-ratio)));
   margin-top: calc(var(--featured-height) * var(--offset-ratio));
 }
@@ -351,6 +385,30 @@
   font-size: 27px;
   line-height: 1;
 }
+
+.featured-movies__card .catalog-card__caption {
+  min-block-size: calc(2.7 * var(--card-title-size, 17px) + 2lh);
+  font-size: 13px;
+}
+
+.featured-movies__card h3 {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.featured-movies__card .catalog-card__caption p {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.carousel-arrow[aria-disabled='true'],
+.featured-movies__detail[aria-disabled='true'] {
+  cursor: default;
+}
+
 .catalog-list {
   margin-top: clamp(24px, 6svh, 70px);
 }
@@ -491,9 +549,16 @@
   line-height: 1.5;
   white-space: pre-line;
 }
-.movie-detail__trailer {
+.movie-detail__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.movie-detail__actions .cinema-control {
+  flex: 1 1 140px;
   min-height: 48px;
-  width: min(100%, 300px);
+  max-width: 300px;
 }
 
 .account-page {
@@ -551,13 +616,26 @@
     min-height: 0;
   }
   .featured-movies__viewport {
-    grid-template-columns: minmax(0, 1fr) min(60vw, calc(var(--featured-height) * 0.75)) minmax(
-        0,
-        1fr
-      );
+    --featured-center-width: min(60vw, calc(var(--featured-height) * 0.75));
+    grid-template-columns: minmax(0, 1fr) var(--featured-center-width) minmax(0, 1fr);
   }
   .featured-movies__card:is(.featured-movies__card--1, .featured-movies__card--5) {
-    display: none;
+    position: absolute;
+    inset-block-start: 4px;
+    width: min(
+      calc(var(--featured-height) * var(--width-ratio)),
+      calc((100% - var(--featured-center-width) - 2 * var(--featured-gap)) / 2)
+    );
+    visibility: hidden;
+  }
+  .featured-movies__card--1 {
+    inset-inline-end: 100%;
+  }
+  .featured-movies__card--5 {
+    inset-inline-start: 100%;
+  }
+  .featured-movies__viewport[data-sliding] .featured-movies__card {
+    visibility: visible;
   }
   .featured-movies__card--2 {
     grid-column: 1;
@@ -587,6 +665,11 @@
   }
   .featured-movies__card:not(.featured-movies__card--3) .movie-poster-fallback span {
     display: none;
+  }
+  .featured-movies__viewport[data-sliding]
+    .featured-movies__card:not(.featured-movies__card--3)
+    .catalog-card__badge {
+    visibility: hidden;
   }
   .catalog-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));

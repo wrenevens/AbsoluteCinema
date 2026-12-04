@@ -4,12 +4,22 @@ import { AdminLayout } from '../layouts/AdminLayout';
 import { HomePage } from '../pages/HomePage';
 import { PlaceholderPage } from '../pages/PlaceholderPage';
 import { BookingPage } from '../pages/BookingPage';
+import { MovieBookingPage } from '../pages/MovieBookingPage';
 import { MovieDetailPage } from '../pages/MovieDetailPage';
 import { AccountPage } from '../pages/AccountPage';
 import { LoginPage } from '../pages/LoginPage';
+import { PaymentResultPage } from '../pages/PaymentResultPage';
+import { AuthPage } from '../components/AuthPage';
+import { CatalogStatus } from '../components/CatalogStatus';
+import { paymentResultPath } from '../features/booking/paymentResult';
 
 const placeholder = (title: string, description: string) => (
   <PlaceholderPage title={title} description={description} />
+);
+const authLoading = (
+  <AuthPage title="Tài khoản">
+    <CatalogStatus message="Đang tải trang…" />
+  </AuthPage>
 );
 
 function CatalogRedirect() {
@@ -27,16 +37,28 @@ export const router = createBrowserRouter([
       { path: 'movies', element: <CatalogRedirect /> },
       { path: 'movies/:movieId', element: <MovieDetailPage /> },
       { path: 'movie/:movieId', element: <MovieDetailPage /> },
-      { path: 'showtimes', element: <BookingPage title="Lịch chiếu" /> },
-      { path: 'movie/:movieId/showtimes', element: <BookingPage title="Lịch chiếu" /> },
-      { path: 'movie/:movieId/seats', element: <BookingPage title="Chọn ghế" /> },
-      { path: 'booking/:showtimeId', element: <BookingPage title="Chọn ghế" /> },
-      { path: 'booking/result', element: <BookingPage title="Kết quả đặt vé" /> },
+      { path: 'showtimes', element: <MovieBookingPage step="showtimes" /> },
+      { path: 'movie/:movieId/showtimes', element: <MovieBookingPage step="showtimes" /> },
+      { path: 'movie/:movieId/seats', element: <MovieBookingPage step="seats" /> },
+      { path: 'booking/:showtimeId', element: <MovieBookingPage step="seats" /> },
+      { path: paymentResultPath, element: <PaymentResultPage /> },
       { path: 'lookup', element: <BookingPage title="Tra cứu vé" /> },
       { path: 'login', element: <LoginPage /> },
       {
         path: 'register',
-        element: placeholder('Đăng ký', 'Biểu mẫu đăng ký và xác thực email sẽ được bổ sung.'),
+        hydrateFallbackElement: authLoading,
+        lazy: async () => {
+          const { RegisterPage } = await import('../pages/RegisterPage');
+          return { Component: RegisterPage };
+        },
+      },
+      {
+        path: 'verify-email',
+        hydrateFallbackElement: authLoading,
+        lazy: async () => {
+          const { VerifyEmailPage } = await import('../pages/VerifyEmailPage');
+          return { Component: VerifyEmailPage };
+        },
       },
       { path: 'account', element: <AccountPage /> },
     ],

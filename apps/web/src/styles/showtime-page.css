@@ -1,0 +1,199 @@
+.showtime-page {
+  --showtime-row-gap: clamp(8px, 1.4vw, 18px);
+  --showtime-column-gap: clamp(8px, 2.2vw, 32px);
+  max-inline-size: 1440px;
+  margin-inline: auto;
+  padding: clamp(16px, 2.6vw, 32px) var(--gutter) 28px;
+}
+
+.showtime-heading {
+  margin-block-end: clamp(16px, 2vw, 28px);
+}
+
+.showtime-heading__titles {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 16px;
+  margin-block-start: 4px;
+}
+
+.showtime-heading h1 {
+  font-size: clamp(24px, 2.5vw, 34px);
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.showtime-heading__titles p {
+  color: var(--muted-ink);
+  font-size: clamp(14px, 1.35vw, 18px);
+  overflow-wrap: anywhere;
+}
+
+.showtime-heading__titles strong {
+  color: var(--foreground);
+  font-weight: 600;
+}
+
+.showtime-heading .booking-preview-label {
+  display: inline-block;
+  margin-block-start: 8px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--muted-ink);
+  font-size: 13px;
+}
+
+.booking-missing-showtime {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+}
+
+.showtime-selection__filters {
+  display: grid;
+  gap: clamp(12px, 2.2vw, 28px);
+}
+
+.showtime-options {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--showtime-row-gap) var(--showtime-column-gap);
+}
+
+.showtime-option {
+  display: grid;
+  place-content: center;
+  min-width: 0;
+  padding: 6px 3px;
+  border: 2px solid var(--border);
+  border-radius: var(--control-radius);
+  color: var(--foreground);
+  background: var(--paper);
+  font-size: clamp(14px, 1.45vw, 19px);
+  font-weight: 500;
+  line-height: 1.4;
+  text-align: center;
+  scroll-margin-block: calc(var(--header-height) + 8px) 80px;
+}
+
+.showtime-option:hover {
+  background: var(--surface);
+}
+
+.showtime-option[aria-pressed='true'] {
+  border-color: #171717;
+  color: #fff;
+  background: #171717;
+}
+
+.showtime-option--date {
+  min-block-size: clamp(60px, 7vw, 94px);
+}
+
+.showtime-option--time {
+  min-block-size: 40px;
+}
+
+.showtime-option--slot {
+  min-block-size: clamp(64px, 7vw, 94px);
+  gap: 2px;
+}
+
+.showtime-option__seats {
+  color: var(--muted-ink);
+  font-size: 0.85em;
+}
+
+.showtime-option[aria-pressed='true'] .showtime-option__seats {
+  color: inherit;
+}
+
+.showtime-cinemas {
+  display: grid;
+  gap: clamp(24px, 3.8vw, 54px);
+  margin-block-start: clamp(22px, 3.9vw, 50px);
+}
+
+.showtime-cinemas h2 {
+  font-size: clamp(24px, 3.45vw, 38px);
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.cinema-showtimes__heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin-block-end: clamp(12px, 2.8vw, 36px);
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.cinema-showtimes__heading h3 {
+  font-size: clamp(19px, 2.75vw, 30px);
+}
+
+.cinema-showtimes__heading p {
+  font-size: clamp(14px, 1.8vw, 22px);
+}
+
+.cinema-showtimes__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--showtime-row-gap) var(--showtime-column-gap);
+}
+
+.showtime-ready {
+  position: sticky;
+  z-index: 1;
+  inset-block-end: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-block-start: 20px;
+  padding: 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--control-radius);
+  background: var(--paper);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 10%);
+}
+
+.showtime-ready__details {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+
+.showtime-ready span {
+  color: var(--muted-ink);
+  font-size: 14px;
+}
+
+.showtime-ready__next {
+  padding: 11px 16px;
+}
+
+@media (width >= 600px) {
+  .showtime-options {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+
+  .cinema-showtimes__grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (width >= 1024px) {
+  .cinema-showtimes__grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    max-inline-size: 95%;
+  }
+}

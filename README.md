@@ -210,9 +210,31 @@ curl -s -c /tmp/cookies -X POST http://localhost:3000/api/v1/auth/login \
 
 Use `data.accessToken` as `Authorization: Bearer <token>` on write endpoints. The
 refresh token is an HttpOnly cookie; `/auth/refresh` and `/auth/logout` also need
-`-H 'Origin: http://localhost:5173'` (a `CORS_ORIGIN` value). New registrations must
-open the verification link from Mailpit (`http://localhost:8025`) before logging in.
+`-H 'Origin: http://localhost:5173'` (a `CORS_ORIGIN` value). In the SPA, create a
+customer account at `/register`, open the verification link, then continue at
+`/login`. Use `/verify-email` to request another link. With `MAIL_DRIVER=mock`,
+the Core terminal prints the local verification link. With Mailpit SMTP, open
+the message in the inbox at `http://localhost:8025`.
 Full rules: [core-api.md §9](./docs/api/core-api.md#9-authentication--authorization).
+
+### Payment confirmation UI
+
+Preview the screen at `http://localhost:5173/booking/result?preview=1`. After Core
+confirms that a booking is paid, adapt its ticket data to `PaymentReceipt` and
+navigate to the result page:
+
+```ts
+import { paymentResultPath, type PaymentResultState } from '../features/booking/paymentResult';
+
+navigate(paymentResultPath, {
+  replace: true,
+  state: { status: 'paid', receipt } satisfies PaymentResultState,
+});
+```
+
+Use the total in integer VND and a showtime timestamp with a timezone. A route
+loader that already has a confirmed receipt can render `<PaymentSuccess receipt={receipt} />`
+directly. A direct visit without a receipt shows the empty state.
 
 ---
 

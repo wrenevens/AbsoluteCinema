@@ -8,15 +8,17 @@ export function MovieCard({
   genreNames,
   className = '',
   lazy = true,
+  inactive = false,
 }: {
   movie: Movie;
   genreNames: ReadonlyMap<string, string>;
   className?: string;
   lazy?: boolean;
+  inactive?: boolean;
 }) {
   const genres = movie.genreIds.flatMap((id) => genreNames.get(id) ?? []).join(', ');
   return (
-    <article className={`catalog-card ${className}`}>
+    <article className={`catalog-card ${className}`} data-movie-id={movie.id} inert={inactive}>
       <Link to={moviePath(movie.id)} aria-label={movie.title}>
         <span className="catalog-card__poster">
           <MoviePoster url={movie.posterUrl} alt="" lazy={lazy} />

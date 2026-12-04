@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 import { CatalogStatus } from '../components/CatalogStatus';
 import { MoviePoster } from '../components/MoviePoster';
+import { movieShowtimesPath } from '../features/booking/preview';
 import { movieDetail, movieGenres, uuidPattern } from '../features/movies/queries';
 import { ApiError, mediaUrl } from '../services/apiClient';
 
@@ -96,14 +97,19 @@ export function MovieDetailPage() {
             <h2 id="movie-description-title">Chi tiết</h2>
             <p>{data.description || 'Chưa có nội dung giới thiệu.'}</p>
           </section>
-          {trailer && (
-            <a
-              className="cinema-control cinema-control--primary movie-detail__trailer"
-              href={trailer}
+          <div className="movie-detail__actions">
+            <Link
+              className="cinema-control cinema-control--primary"
+              to={movieShowtimesPath(data.id)}
             >
-              Xem trailer
-            </a>
-          )}
+              Mua vé
+            </Link>
+            {trailer && (
+              <a className="cinema-control" href={trailer}>
+                Xem trailer
+              </a>
+            )}
+          </div>
         </div>
       </article>
     </div>

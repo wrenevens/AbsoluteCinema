@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { AuthPage } from '../components/AuthPage';
 import { profileQuery, signIn } from '../features/auth/session';
 import { ApiError } from '../services/apiClient';
 
@@ -18,39 +19,48 @@ function loginError(error: unknown) {
 export function LoginPage() {
   const client = useQueryClient();
   const navigate = useNavigate();
+  const { state } = useLocation();
+  const initialEmail = typeof state?.email === 'string' ? state.email : '';
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
+  const [unverifiedEmail, setUnverifiedEmail] = useState('');
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending) return;
     const form = new FormData(event.currentTarget);
+    const email = String(form.get('email')).trim().toLowerCase();
     setError('');
+    setUnverifiedEmail('');
     setPending(true);
 
     try {
-      const profile = await signIn(String(form.get('email')), String(form.get('password')));
+      const profile = await signIn(email, String(form.get('password')));
       client.setQueryData(profileQuery.queryKey, profile);
       void navigate('/account', { replace: true });
     } catch (err) {
       setError(loginError(err));
+      if (err instanceof ApiError && err.code === 'EMAIL_NOT_VERIFIED') {
+        setUnverifiedEmail(email);
+      }
     } finally {
       setPending(false);
     }
   }
 
   return (
-    <section className="catalog-page account-page" aria-labelledby="login-title">
-      <Link className="cinema-back" to="/">
-        ‹ Trang chủ
-      </Link>
-      <h1 className="cinema-title" id="login-title">
-        Đăng nhập
-      </h1>
+    <AuthPage title="Đăng nhập">
       <form className="account-page__form" onSubmit={(event) => void submit(event)}>
         <label>
           Email
-          <input name="email" type="email" autoComplete="username" maxLength={254} required />
+          <input
+            name="email"
+            type="email"
+            autoComplete="username"
+            defaultValue={initialEmail}
+            maxLength={254}
+            required
+          />
         </label>
         <label>
           Mật khẩu
@@ -63,10 +73,21 @@ export function LoginPage() {
           />
         </label>
         {error && <p role="alert">{error}</p>}
+        {unverifiedEmail && (
+          <Link className="auth-page__link" to="/verify-email" state={{ email: unverifiedEmail }}>
+            Gửi lại email xác thực
+          </Link>
+        )}
         <button className="cinema-control cinema-control--primary" type="submit" disabled={pending}>
           {pending ? 'Đang đăng nhập…' : 'Đăng nhập'}
         </button>
       </form>
-    </section>
+      <p>
+        Chưa có tài khoản?{' '}
+        <Link className="auth-page__link" to="/register">
+          Đăng ký
+        </Link>
+      </p>
+    </AuthPage>
   );
 }
