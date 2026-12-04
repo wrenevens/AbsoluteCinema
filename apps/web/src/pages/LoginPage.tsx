@@ -50,6 +50,11 @@ export function LoginPage() {
 
   return (
     <AuthPage title="Đăng nhập">
+      {state?.passwordUpdated === true && (
+        <p className="auth-page__notice" role="status">
+          Mật khẩu đã được cập nhật. Hãy đăng nhập bằng mật khẩu mới.
+        </p>
+      )}
       <form className="account-page__form" onSubmit={(event) => void submit(event)}>
         <label>
           Email
@@ -82,6 +87,9 @@ export function LoginPage() {
           {pending ? 'Đang đăng nhập…' : 'Đăng nhập'}
         </button>
       </form>
+      <Link className="auth-page__link" to="/forgot-password" state={{ email: initialEmail }}>
+        Quên mật khẩu?
+      </Link>
       <p>
         Chưa có tài khoản?{' '}
         <Link className="auth-page__link" to="/register">

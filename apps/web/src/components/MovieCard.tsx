@@ -9,12 +9,14 @@ export function MovieCard({
   className = '',
   lazy = true,
   inactive = false,
+  showtimesHref,
 }: {
   movie: Movie;
   genreNames: ReadonlyMap<string, string>;
   className?: string;
   lazy?: boolean;
   inactive?: boolean;
+  showtimesHref?: string;
 }) {
   const genres = movie.genreIds.flatMap((id) => genreNames.get(id) ?? []).join(', ');
   return (
@@ -30,6 +32,15 @@ export function MovieCard({
           <p>{movie.durationMinutes} phút</p>
         </div>
       </Link>
+      {showtimesHref && (
+        <Link
+          className="catalog-card__showtimes"
+          to={showtimesHref}
+          aria-label={`Xem lịch mẫu của ${movie.title}`}
+        >
+          Xem lịch mẫu
+        </Link>
+      )}
     </article>
   );
 }

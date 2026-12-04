@@ -2,14 +2,18 @@ import { useQuery } from '@tanstack/react-query';
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { profileQuery, useSignOut } from '../features/auth/session';
+import { AccountActions } from './AccountActions';
 import { AccountDetails } from './AccountDetails';
+import { BookingUnavailable } from './BookingUnavailable';
 import { CatalogStatus } from './CatalogStatus';
+import { TicketLookupForm } from './TicketLookupForm';
 import '../styles/avatar-menu.css';
 
-type View = 'menu' | 'account' | 'history';
+type View = 'menu' | 'lookup' | 'account' | 'history';
 
 const titles: Record<View, string> = {
   menu: 'Menu tài khoản',
+  lookup: 'Tra cứu vé',
   account: 'Quản lý hồ sơ',
   history: 'Lịch sử mua vé',
 };
@@ -105,29 +109,40 @@ export function AvatarMenu() {
           <div className="avatar-panel__scroll" ref={scrollerRef}>
             {view === 'menu' && (
               <div className="avatar-panel__menu">
-                <button type="button" ref={firstItemRef} onClick={() => setView('account')}>
-                  Quản lý tài khoản
-                </button>
-                <button type="button" onClick={() => setView('history')}>
-                  {titles.history}
+                <button type="button" ref={firstItemRef} onClick={() => setView('lookup')}>
+                  {titles.lookup}
                 </button>
                 {profile.data && (
-                  <button
-                    type="button"
-                    disabled={logout.isPending}
-                    onClick={() => logout.mutate(undefined, { onSuccess: close })}
-                  >
-                    {logout.isPending ? 'Đang đăng xuất…' : 'Đăng xuất'}
-                  </button>
+                  <>
+                    <button type="button" onClick={() => setView('account')}>
+                      Quản lý tài khoản
+                    </button>
+                    <button type="button" onClick={() => setView('history')}>
+                      {titles.history}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={logout.isPending}
+                      onClick={() => logout.mutate(undefined, { onSuccess: close })}
+                    >
+                      {logout.isPending ? 'Đang đăng xuất…' : 'Đăng xuất'}
+                    </button>
+                  </>
                 )}
                 {!profile.data && !profile.isPending && (
-                  <Link to="/login" onClick={close}>
-                    Đăng nhập
-                  </Link>
+                  <>
+                    <Link to="/login" onClick={close}>
+                      Đăng nhập
+                    </Link>
+                    <Link to="/register" onClick={close}>
+                      Đăng ký
+                    </Link>
+                  </>
                 )}
                 {logout.isError && <p role="alert">Không thể đăng xuất. Vui lòng thử lại.</p>}
               </div>
             )}
+            {view === 'lookup' && <TicketLookupForm />}
             {view === 'account' && (
               <>
                 {profile.isPending && <CatalogStatus message="Đang tải hồ sơ…" />}
@@ -137,7 +152,12 @@ export function AvatarMenu() {
                     retry={() => void profile.refetch()}
                   />
                 )}
-                {profile.data && <AccountDetails profile={profile.data} />}
+                {profile.data && (
+                  <>
+                    <AccountDetails profile={profile.data} />
+                    <AccountActions onNavigate={close} />
+                  </>
+                )}
                 {profile.data === null && (
                   <Link
                     className="cinema-control cinema-control--primary"
@@ -149,7 +169,13 @@ export function AvatarMenu() {
                 )}
               </>
             )}
-            {view === 'history' && <p>Tính năng lịch sử mua vé chưa mở.</p>}
+            {view === 'history' && (
+              <BookingUnavailable message="Lịch sử mua vé chưa khả dụng.">
+                <button className="cinema-control" type="button" onClick={() => setView('lookup')}>
+                  {titles.lookup}
+                </button>
+              </BookingUnavailable>
+            )}
           </div>
         </div>
       </dialog>

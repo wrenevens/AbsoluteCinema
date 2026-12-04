@@ -1,6 +1,7 @@
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
+import { BookingUnavailable } from '../components/BookingUnavailable';
 import { PaymentSuccess } from '../components/PaymentSuccess';
-import { readPaymentReceipt, type PaymentReceipt } from '../features/booking/paymentResult';
+import type { PaymentReceipt } from '../features/booking/paymentResult';
 
 const sampleReceipt: PaymentReceipt = {
   bookingCode: 'AC-DEMO-2026',
@@ -13,11 +14,8 @@ const sampleReceipt: PaymentReceipt = {
 };
 
 export function PaymentResultPage() {
-  const { search, state } = useLocation();
-  const receipt = readPaymentReceipt(state);
-
-  if (receipt) return <PaymentSuccess receipt={receipt} />;
-  if (new URLSearchParams(search).get('preview') === '1') {
+  const [params] = useSearchParams();
+  if (params.get('preview') === '1') {
     const posterUrl = new URL(
       `${import.meta.env.BASE_URL}images/demo/train-to-busan.png`,
       window.location.origin,
@@ -30,10 +28,11 @@ export function PaymentResultPage() {
       <h1 className="cinema-title" id="payment-result-title">
         Chưa có kết quả thanh toán
       </h1>
-      <p>Kết quả sẽ hiển thị sau khi đơn đặt vé được xác nhận thanh toán.</p>
-      <Link className="cinema-control" to="/">
-        Về trang chủ
-      </Link>
+      <BookingUnavailable message="Chưa thể xác minh trạng thái thanh toán hoặc tải vé điện tử từ Core.">
+        <Link className="cinema-control" to="/">
+          Về trang chủ
+        </Link>
+      </BookingUnavailable>
     </section>
   );
 }

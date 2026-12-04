@@ -2,7 +2,10 @@ import { useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
 import { CatalogStatus } from './CatalogStatus';
 import { MovieCard } from './MovieCard';
-import { MovieFilters } from './MovieFilters';
+import { MovieFilters, type MovieFilterValues } from './MovieFilters';
+import { movieShowtimesPath } from '../features/booking/preview';
+import { hasMatchingPreview, readShowtimeFilters } from '../features/booking/showtimeFilters';
+import { bookingVenues } from '../features/booking/venues';
 import { movieGenres, movieList, uuidPattern } from '../features/movies/queries';
 import { ageRatings } from '../types';
 
@@ -27,15 +30,29 @@ export function MovieCatalog() {
   );
   const genres = useQuery(movieGenres);
   const genreNames = new Map(genres.data?.map(({ id, name }) => [id, name]));
+  const showtimeFilters = readShowtimeFilters(params);
+  const scheduleSearch = new URLSearchParams(
+    Object.entries(showtimeFilters).filter(([, value]) => value),
+  );
+  const filterSchedule = scheduleSearch.size > 0;
+  const filterResults = filterSchedule && Boolean(movies.data?.data.length);
+  const venues = useQuery({
+    ...bookingVenues,
+    enabled: filterResults,
+  });
+  const matchSchedule = venues.isSuccess && hasMatchingPreview(venues.data, showtimeFilters);
+  const showMovies = !filterSchedule || matchSchedule;
   const pagination = movies.data?.meta.pagination;
   const title = search ? `Kết quả tìm kiếm cho “${search}”` : 'Danh mục phim';
 
-  function changeFilter(field: 'genreId' | 'ageRating', value: string) {
+  function applyFilters(filters: MovieFilterValues) {
     const next = new URLSearchParams(params);
-    if (value) next.set(field, value);
-    else next.delete(field);
+    Object.entries(filters).forEach(([field, value]) => {
+      if (value) next.set(field, value);
+      else next.delete(field);
+    });
     next.delete('page');
-    setParams(next);
+    setParams(next, { preventScrollReset: true });
   }
 
   function pageHref(number: number) {
@@ -53,11 +70,13 @@ export function MovieCatalog() {
         </h2>
         <MovieFilters
           genres={genreNames}
-          genreId={genreId}
-          ageRating={ageRating ?? ''}
-          onChange={changeFilter}
+          values={{ ...showtimeFilters, genreId, ageRating: ageRating ?? '' }}
+          onApply={applyFilters}
         />
       </div>
+      {filterSchedule && (
+        <p className="catalog-filters__preview-note">Kết quả lọc suất chiếu dùng lịch chiếu mẫu.</p>
+      )}
       {genres.isError && (
         <CatalogStatus message="Không tải được thể loại." retry={() => void genres.refetch()} />
       )}
@@ -68,23 +87,42 @@ export function MovieCatalog() {
           retry={() => void movies.refetch()}
         />
       )}
-      {movies.data &&
-        (movies.data.data.length ? (
-          <div className="catalog-grid">
-            {movies.data.data.map((movie) => (
-              <MovieCard key={movie.id} movie={movie} genreNames={genreNames} />
-            ))}
-          </div>
-        ) : (
-          <CatalogStatus
-            message={
-              search || genreId || ageRating
-                ? 'Không tìm thấy phim phù hợp.'
-                : 'Chưa có phim trong danh mục.'
-            }
-          />
-        ))}
-      {pagination && (pagination.totalPages > 1 || pagination.page > 1) && (
+      {movies.data?.data.length === 0 && (
+        <CatalogStatus
+          message={
+            search || genreId || ageRating
+              ? 'Không tìm thấy phim phù hợp.'
+              : 'Chưa có phim trong danh mục.'
+          }
+        />
+      )}
+      {filterResults && venues.isPending && <CatalogStatus message="Đang tải lịch chiếu mẫu…" />}
+      {filterResults && venues.isError && (
+        <CatalogStatus
+          message="Không tải được rạp và phòng để xem lịch chiếu mẫu."
+          retry={() => void venues.refetch()}
+        />
+      )}
+      {filterResults && venues.isSuccess && !matchSchedule && (
+        <CatalogStatus message="Không có suất chiếu mẫu phù hợp với bộ lọc." />
+      )}
+      {showMovies && Boolean(movies.data?.data.length) && (
+        <div className="catalog-grid">
+          {movies.data?.data.map((movie) => (
+            <MovieCard
+              key={movie.id}
+              movie={movie}
+              genreNames={genreNames}
+              showtimesHref={
+                filterSchedule
+                  ? `${movieShowtimesPath(movie.id, { preview: true })}&${scheduleSearch}`
+                  : undefined
+              }
+            />
+          ))}
+        </div>
+      )}
+      {showMovies && pagination && (pagination.totalPages > 1 || pagination.page > 1) && (
         <nav className="catalog-pagination" aria-label="Phân trang danh mục phim">
           {pagination.page > 1 && (
             <Link

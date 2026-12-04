@@ -52,12 +52,14 @@ export function PaymentSuccess({
       data-with-poster={Boolean(posterUrl) || undefined}
     >
       <header className="payment-result__status">
-        <span className="payment-result__check" aria-hidden="true" />
+        {!preview && <span className="payment-result__check" aria-hidden="true" />}
         <div>
           <h1 className="cinema-title" id={titleId}>
-            Thanh toán thành công
+            {preview ? 'Vé mẫu' : 'Thanh toán thành công'}
           </h1>
-          {preview && <p>Vé mẫu · Chế độ xem trước</p>}
+          {preview && (
+            <p>Bản xem trước thông tin vé. Mã QR được cấp khi Core xác nhận thanh toán.</p>
+          )}
         </div>
       </header>
 
@@ -93,7 +95,7 @@ export function PaymentSuccess({
             </div>
           </dl>
           <dl className="payment-receipt__total">
-            <dt>Đã thanh toán</dt>
+            <dt>{preview ? 'Số tiền minh họa' : 'Đã thanh toán'}</dt>
             <dd>{formatBookingPrice(receipt.totalAmount)}</dd>
           </dl>
         </article>

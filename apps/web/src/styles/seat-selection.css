@@ -105,6 +105,40 @@
   content: '';
 }
 
+.seat-map__seat[aria-pressed='true'] {
+  border-color: var(--foreground);
+  background: var(--foreground);
+  color: var(--paper);
+}
+
+.seat-price-list .booking-summary__details {
+  margin-block-start: 8px;
+}
+
+.seat-price-list .booking-summary__details > div {
+  display: contents;
+}
+
+.booking-contact {
+  scroll-margin-block-start: calc(var(--header-height) + 8px);
+}
+
+.booking-contact form,
+.booking-contact label {
+  display: grid;
+  gap: 6px;
+}
+
+.booking-contact form {
+  gap: 12px;
+  margin-block: 10px 12px;
+}
+
+.booking-contact label {
+  font-size: 14px;
+  font-weight: 600;
+}
+
 .seat-map .seat-legend {
   display: flex;
   flex-wrap: wrap;

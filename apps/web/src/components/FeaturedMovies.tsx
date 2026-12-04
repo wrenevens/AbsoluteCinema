@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { moviePath } from '../features/movies/queries';
 import type { Movie } from '../types';
+import { FeaturedMoviesBackdrop } from './FeaturedMoviesBackdrop';
 import { MovieCard } from './MovieCard';
 
 type Direction = -1 | 1;
@@ -47,6 +48,7 @@ export function FeaturedMovies({
     movies.findIndex(({ id }) => id === selectedId),
   );
   const active = movies.find(({ id }) => id === activeId) ?? movies[0];
+  const centerMovie = movies[selectedIndex];
 
   useLayoutEffect(() => {
     if (!slide || !viewport.current) return;
@@ -119,6 +121,7 @@ export function FeaturedMovies({
         move(event.key === 'ArrowLeft' ? -1 : 1);
       }}
     >
+      <FeaturedMoviesBackdrop movies={movies} centerId={centerMovie.id} />
       <h1 className="cinema-title" id="featured-title">
         Phim nổi bật
       </h1>

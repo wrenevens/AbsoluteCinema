@@ -41,6 +41,8 @@ const programs = [
   ['09:45', '11:45', '13:45', '16:30', '18:45', '21:30'],
 ];
 
+export const previewFormat = '2D';
+
 export interface PreviewShowtime {
   id: string;
   date: string;
@@ -49,7 +51,7 @@ export interface PreviewShowtime {
   endsNextDay: boolean;
   cinema: Cinema;
   auditorium: Auditorium;
-  format: '2D';
+  format: typeof previewFormat;
 }
 
 const cinemaDay = new Intl.DateTimeFormat('sv-SE', {
@@ -110,26 +112,28 @@ export function previewShowtime(
     endsNextDay: cinemaDay.format(endsAt) !== date,
     cinema,
     auditorium,
-    format: '2D',
+    format: previewFormat,
   };
 }
 
-export function previewCalendar(movie: BookingMovie, venues: readonly BookingVenue[]) {
+export function previewDays() {
   const today = Date.parse(cinemaDay.format(new Date()));
   return Array.from({ length: 7 }, (_, offset) => {
     const day = today + offset * dayMs;
-    const date = new Date(day).toISOString().slice(0, 10);
-    const times = previewTimes(day);
-    return {
-      date,
-      cinemas: venues.map(({ auditoriums, ...cinema }) => ({
-        cinema,
-        showtimes: times.flatMap((time) =>
-          auditoriums.map((auditorium) => previewShowtime(movie, cinema, auditorium, date, time)),
-        ),
-      })),
-    };
+    return { date: new Date(day).toISOString().slice(0, 10), times: previewTimes(day) };
   });
+}
+
+export function previewCalendar(movie: BookingMovie, venues: readonly BookingVenue[]) {
+  return previewDays().map(({ date, times }) => ({
+    date,
+    cinemas: venues.map(({ auditoriums, ...cinema }) => ({
+      cinema,
+      showtimes: times.flatMap((time) =>
+        auditoriums.map((auditorium) => previewShowtime(movie, cinema, auditorium, date, time)),
+      ),
+    })),
+  }));
 }
 
 export type PreviewCalendar = ReturnType<typeof previewCalendar>;
@@ -143,9 +147,15 @@ export function formatBookingPrice(amount: number) {
   return vnd.format(amount);
 }
 
-export function movieShowtimesPath(movieId: string, showtimeId?: string) {
+export function movieShowtimesPath(
+  movieId: string,
+  { preview, showtimeId }: { preview?: boolean; showtimeId?: string } = {},
+) {
   const path = `/movie/${encodeURIComponent(movieId)}/showtimes`;
-  return showtimeId ? `${path}?${new URLSearchParams({ showtime: showtimeId })}` : path;
+  const params = new URLSearchParams();
+  if (preview) params.set('preview', '1');
+  if (showtimeId) params.set('showtime', showtimeId);
+  return params.size > 0 ? `${path}?${params}` : path;
 }
 
 export function movieSeatsPath(showtimeId: string) {

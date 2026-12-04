@@ -7,6 +7,7 @@ import {
 import { ApiError } from '../services/apiClient';
 
 type FieldError = { field: 'email' | 'password'; message: string };
+const nonBlankPattern = String.raw`.*\S.*`;
 
 export function RegistrationForm({ onRegistered }: { onRegistered: (email: string) => void }) {
   const [pending, setPending] = useState(false);
@@ -101,16 +102,25 @@ export function RegistrationForm({ onRegistered }: { onRegistered: (email: strin
           )}
         </label>
         <label>
-          <span>
-            Họ và tên <span className="auth-form__hint">(không bắt buộc)</span>
-          </span>
-          <input name="fullName" autoComplete="name" maxLength={100} />
+          Họ và tên
+          <input
+            name="fullName"
+            autoComplete="name"
+            maxLength={100}
+            pattern={nonBlankPattern}
+            required
+          />
         </label>
         <label>
-          <span>
-            Số điện thoại <span className="auth-form__hint">(không bắt buộc)</span>
-          </span>
-          <input name="phoneNumber" type="tel" autoComplete="tel" maxLength={20} />
+          Số điện thoại
+          <input
+            name="phoneNumber"
+            type="tel"
+            autoComplete="tel"
+            maxLength={20}
+            pattern={nonBlankPattern}
+            required
+          />
         </label>
       </fieldset>
       {formError && <p role="alert">{formError}</p>}

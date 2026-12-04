@@ -1,34 +1,49 @@
-import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query';
-import { ApiError, apiClient, type ApiResponse } from '../../services/apiClient';
+import { queryOptions, useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { customerAuthApi, type Session } from '../../customer/api/auth';
+import { ApiError } from '../../services/apiClient';
 
-interface Session {
-  accessToken: string;
+export type { Profile } from '../../customer/api/auth';
+
+let session: { token: string; expiresAt: number } | undefined;
+let refreshRequest: Promise<string> | undefined;
+
+function rememberSession({ accessToken, expiresIn }: Session) {
+  session = { token: accessToken, expiresAt: Date.now() + expiresIn * 1_000 };
+  return accessToken;
 }
 
-export interface Profile {
-  email: string;
-  fullName: string | null;
-  phoneNumber: string | null;
+function accessToken() {
+  if (session && session.expiresAt - Date.now() > 5_000) return Promise.resolve(session.token);
+
+  refreshRequest ??= customerAuthApi
+    .refresh()
+    .then(rememberSession)
+    .finally(() => {
+      refreshRequest = undefined;
+    });
+  return refreshRequest;
 }
 
-async function readProfile(accessToken: string) {
-  const response = await apiClient<ApiResponse<Profile>>('/auth/me', {
-    headers: { Authorization: `Bearer ${accessToken}` },
-  });
-  return response.data;
+async function withAccessToken<T>(request: (token: string) => Promise<T>): Promise<T> {
+  const token = await accessToken();
+  try {
+    return await request(token);
+  } catch (error) {
+    if (!(error instanceof ApiError) || error.status !== 401) throw error;
+    if (session?.token === token) session = undefined;
+    return request(await accessToken());
+  }
 }
 
 export async function signIn(email: string, password: string) {
-  const response = await apiClient<ApiResponse<Session>>('/auth/login', {
-    credentials: 'include',
-    method: 'POST',
-    body: JSON.stringify({ email, password }),
-  });
-  return readProfile(response.data.accessToken);
+  await refreshRequest?.catch(() => undefined);
+  const token = rememberSession(await customerAuthApi.login(email, password));
+  return customerAuthApi.getProfile(token);
 }
 
-export function signOut() {
-  return apiClient<void>('/auth/logout', { credentials: 'include', method: 'POST' });
+async function signOut() {
+  await refreshRequest?.catch(() => undefined);
+  await customerAuthApi.logout();
 }
 
 export const profileQuery = queryOptions({
@@ -38,11 +53,7 @@ export const profileQuery = queryOptions({
   refetchOnWindowFocus: false,
   queryFn: async () => {
     try {
-      const response = await apiClient<ApiResponse<Session>>('/auth/refresh', {
-        credentials: 'include',
-        method: 'POST',
-      });
-      return await readProfile(response.data.accessToken);
+      return await withAccessToken(customerAuthApi.getProfile);
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) return null;
       throw error;
@@ -50,13 +61,27 @@ export const profileQuery = queryOptions({
   },
 });
 
+export async function clearCustomerSession(client: QueryClient) {
+  session = undefined;
+  await client.cancelQueries({ queryKey: profileQuery.queryKey });
+  client.setQueryData(profileQuery.queryKey, null);
+}
+
+export async function resetCustomerPassword(token: string, newPassword: string) {
+  await refreshRequest?.catch(() => undefined);
+  await customerAuthApi.resetPassword(token, newPassword);
+}
+
+export function changeCustomerPassword(currentPassword: string, newPassword: string) {
+  return withAccessToken((token) =>
+    customerAuthApi.changePassword(token, currentPassword, newPassword),
+  );
+}
+
 export function useSignOut() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: signOut,
-    onSuccess: async () => {
-      await client.cancelQueries({ queryKey: profileQuery.queryKey });
-      client.setQueryData(profileQuery.queryKey, null);
-    },
+    onSuccess: () => clearCustomerSession(client),
   });
 }

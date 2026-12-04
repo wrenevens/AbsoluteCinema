@@ -1,5 +1,5 @@
 .cinema-header__account,
-.avatar-panel button {
+.avatar-panel button:where(:not(.cinema-control)) {
   border: 0;
   padding: 0;
   background: transparent;

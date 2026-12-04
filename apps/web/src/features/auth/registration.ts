@@ -1,11 +1,5 @@
-import { ApiError, apiClient, type ApiResponse } from '../../services/apiClient';
-
-export interface RegistrationInput {
-  email: string;
-  password: string;
-  fullName?: string;
-  phoneNumber?: string;
-}
+import { customerAuthApi, type RegistrationInput } from '../../customer/api/auth';
+import { ApiError } from '../../services/apiClient';
 
 export function passwordIssue(password: string) {
   if (password.length < 8) return 'Mật khẩu phải có ít nhất 8 ký tự.';
@@ -18,31 +12,19 @@ export function passwordIssue(password: string) {
 export const verificationTokenPattern = /^[A-Za-z0-9_-]{43}$/;
 
 export async function registerAccount(input: RegistrationInput) {
-  const response = await apiClient<ApiResponse<{ email: string }>>('/auth/register', {
-    method: 'POST',
-    body: JSON.stringify({
-      email: input.email.trim().toLowerCase(),
-      password: input.password,
-      fullName: input.fullName?.trim() || undefined,
-      phoneNumber: input.phoneNumber?.trim() || undefined,
-    }),
+  const { email } = await customerAuthApi.register({
+    email: input.email.trim().toLowerCase(),
+    password: input.password,
+    fullName: input.fullName?.trim() || undefined,
+    phoneNumber: input.phoneNumber?.trim() || undefined,
   });
-  return response.data.email;
+  return email;
 }
 
-export async function verifyEmail(token: string) {
-  await apiClient<ApiResponse<{ emailVerified: true }>>('/auth/verify-email', {
-    method: 'POST',
-    referrerPolicy: 'no-referrer',
-    body: JSON.stringify({ token }),
-  });
-}
+export const verifyEmail = customerAuthApi.verifyEmail;
 
-export async function resendVerification(email: string) {
-  await apiClient<ApiResponse<null>>('/auth/resend-verification', {
-    method: 'POST',
-    body: JSON.stringify({ email: email.trim().toLowerCase() }),
-  });
+export function resendVerification(email: string) {
+  return customerAuthApi.resendVerification(email.trim().toLowerCase());
 }
 
 export function verificationRequestError(error: unknown) {

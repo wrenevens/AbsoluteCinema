@@ -45,6 +45,20 @@ export const router = createBrowserRouter([
       { path: 'lookup', element: <BookingPage title="Tra cứu vé" /> },
       { path: 'login', element: <LoginPage /> },
       {
+        path: 'forgot-password',
+        hydrateFallbackElement: authLoading,
+        lazy: async () => ({
+          Component: (await import('../pages/ForgotPasswordPage')).ForgotPasswordPage,
+        }),
+      },
+      {
+        path: 'reset-password',
+        hydrateFallbackElement: authLoading,
+        lazy: async () => ({
+          Component: (await import('../pages/ResetPasswordPage')).ResetPasswordPage,
+        }),
+      },
+      {
         path: 'register',
         hydrateFallbackElement: authLoading,
         lazy: async () => {
@@ -61,6 +75,13 @@ export const router = createBrowserRouter([
         },
       },
       { path: 'account', element: <AccountPage /> },
+      {
+        path: 'account/change-password',
+        hydrateFallbackElement: authLoading,
+        lazy: async () => ({
+          Component: (await import('../pages/ChangePasswordPage')).ChangePasswordPage,
+        }),
+      },
     ],
   },
   ...adminRoutes,

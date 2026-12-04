@@ -190,6 +190,14 @@
   line-height: 1.2;
   overflow-wrap: anywhere;
 }
+
+#featured-title {
+  font-family: 'Arial Black', 'Inter Variable', sans-serif;
+  font-size: clamp(24px, 3vw, 38px);
+  font-weight: 900;
+  letter-spacing: -0.035em;
+}
+
 .catalog-status {
   display: grid;
   justify-items: start;
@@ -198,11 +206,118 @@
   color: var(--muted-ink);
 }
 
+.booking-unavailable {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--control-radius);
+  background: var(--surface);
+}
+
+.booking-unavailable__actions,
+.account-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.ticket-lookup-form,
+.ticket-contact-fields {
+  display: grid;
+  gap: 12px;
+}
+
+.ticket-contact-fields label {
+  display: grid;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.ticket-contact-fields input {
+  width: 100%;
+  min-height: 42px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--control-radius);
+  background: var(--paper);
+  font-size: 16px;
+  font-weight: 400;
+}
+
+.account-actions {
+  margin-block: 12px;
+}
+
+.account-actions p {
+  color: var(--muted-ink);
+  font-size: 14px;
+}
+
 .featured-movies {
   --featured-height: clamp(280px, 46.2svh, 411px);
+  --focus: #a6c8ff;
+  position: relative;
+  isolation: isolate;
   display: grid;
   grid-template-rows: auto 1fr auto;
   min-height: min(650px, calc(100svh - var(--header-height) - 120px));
+  color: #fff;
+}
+
+.featured-movies__backdrop {
+  position: absolute;
+  z-index: -1;
+  inset: -12px calc(var(--gutter) * -0.5) -16px;
+  overflow: hidden;
+  border-radius: var(--control-radius);
+  background-color: #11151d;
+  pointer-events: none;
+}
+
+.featured-movies__backdrop-images,
+.featured-movies__backdrop::after {
+  position: absolute;
+  inset: 0;
+}
+
+.featured-movies__backdrop-images {
+  isolation: isolate;
+}
+
+.featured-movies__backdrop-image {
+  position: absolute;
+  inset: -24px;
+  background-position: center;
+  background-size: cover;
+  filter: blur(16px);
+  mix-blend-mode: plus-lighter;
+  opacity: 0;
+  transition-property: none;
+}
+
+.featured-movies__backdrop-image[data-active] {
+  opacity: 1;
+}
+
+.featured-movies__backdrop::after {
+  content: '';
+  background: linear-gradient(
+    180deg,
+    rgb(8 11 18 / 82%),
+    rgb(8 11 18 / 42%) 38%,
+    rgb(8 11 18 / 72%) 68%,
+    rgb(8 11 18 / 91%)
+  );
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .featured-movies__backdrop-image {
+    transition: opacity 350ms ease;
+  }
 }
 
 .featured-movies__viewport {
@@ -377,6 +492,7 @@
 .featured-movies__detail {
   width: min(100%, 242px);
   min-height: 48px;
+  border-color: rgb(255 255 255 / 52%);
 }
 .carousel-arrow {
   flex: none;
@@ -400,8 +516,13 @@
 
 .featured-movies__card .catalog-card__caption p {
   overflow: hidden;
+  color: #e3e8ef;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.featured-movies__card .catalog-card__badge {
+  color: var(--foreground);
 }
 
 .carousel-arrow[aria-disabled='true'],
@@ -421,47 +542,6 @@
 .catalog-list__toolbar .cinema-title {
   scroll-margin-top: calc(var(--header-height) + 12px);
 }
-.catalog-list__toolbar button {
-  white-space: nowrap;
-}
-
-.catalog-filters__panel {
-  inset: calc(var(--header-height) + 12px) var(--gutter) auto auto;
-  width: min(300px, calc(100vw - 2 * var(--gutter)));
-  margin: 0;
-  padding: 16px;
-  border: 1px solid var(--border);
-  border-radius: var(--control-radius);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 12%);
-}
-
-@supports (position-area: block-end) {
-  .catalog-filters__panel {
-    inset: auto;
-    position-area: block-end span-inline-start;
-    position-try-fallbacks: flip-block;
-    margin-top: 6px;
-  }
-}
-
-.catalog-filters__panel > div {
-  display: grid;
-  gap: 5px;
-  font-weight: 600;
-}
-.catalog-filters__panel > div + div {
-  margin-top: 12px;
-}
-.catalog-filters__panel select {
-  min-width: 0;
-  min-height: 40px;
-  padding: 4px 8px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--paper);
-  font-size: 16px;
-}
-
 .catalog-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr));

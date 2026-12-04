@@ -4,18 +4,60 @@ import {
   movieSeatsPath,
   type PreviewCalendar,
 } from '../features/booking/preview';
+import {
+  cinemaCities,
+  limitPreviewCalendar,
+  readShowtimeFilters,
+} from '../features/booking/showtimeFilters';
+import { CatalogStatus } from './CatalogStatus';
+import { ShowtimeVenueFilters, type ShowtimeVenueFilter } from './ShowtimeVenueFilters';
 
 const weekdays = ['CN', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'];
 
 export function ShowtimeSelection({ calendar }: { calendar: PreviewCalendar }) {
   const [params, setParams] = useSearchParams();
+  const filters = readShowtimeFilters(params);
+  const days = limitPreviewCalendar(calendar, filters);
+  const hasRange = Boolean(filters.dates || filters.times);
+  const clearRange = hasRange && (
+    <button
+      className="cinema-control"
+      type="button"
+      onClick={() => {
+        const next = new URLSearchParams(params);
+        ['dates', 'times', 'date', 'time', 'showtime'].forEach((field) => next.delete(field));
+        setParams(next, { replace: true, preventScrollReset: true });
+      }}
+    >
+      Bỏ lọc khoảng ngày/giờ
+    </button>
+  );
+  if (!days.length) {
+    return (
+      <div className="showtime-selection__filters">
+        <CatalogStatus message="Không có suất chiếu mẫu phù hợp với bộ lọc." />
+        <div>{clearRange}</div>
+      </div>
+    );
+  }
+
   const requestedId = params.get('showtime');
-  const restoredDay = calendar.find((day) =>
+  const restoredDay = days.find((day) =>
     day.cinemas.some(({ showtimes }) => showtimes.some(({ id }) => id === requestedId)),
   );
-  const day =
-    calendar.find(({ date }) => date === params.get('date')) ?? restoredDay ?? calendar[0];
-  const slots = day.cinemas.flatMap(({ showtimes }) => showtimes);
+  const day = days.find(({ date }) => date === params.get('date')) ?? restoredDay ?? days[0];
+  const cities = cinemaCities(day.cinemas.map(({ cinema }) => cinema));
+  const city = cities.includes(filters.city) ? filters.city : '';
+  const venuesInCity = day.cinemas.filter(({ cinema }) => !city || cinema.city.trim() === city);
+  const selectedCinema = venuesInCity.find(({ cinema }) => cinema.id === filters.cinema)?.cinema;
+  const { format } = filters;
+  const cinemas = venuesInCity
+    .filter(({ cinema }) => !selectedCinema || cinema.id === selectedCinema.id)
+    .map((venue) => ({
+      ...venue,
+      showtimes: venue.showtimes.filter((slot) => !format || slot.format === format),
+    }));
+  const slots = cinemas.flatMap(({ showtimes }) => showtimes);
   const times = [...new Set(slots.map(({ time }) => time))].sort();
   const timeFilter = times.find((time) => time === params.get('time'));
   const selected = slots.find(
@@ -23,17 +65,39 @@ export function ShowtimeSelection({ calendar }: { calendar: PreviewCalendar }) {
   );
 
   function choose(date: string, time?: string, showtime?: string) {
-    const filter = new URLSearchParams({ date });
+    const filter = new URLSearchParams(params);
+    filter.set('date', date);
     if (time) filter.set('time', time);
+    else filter.delete('time');
     if (showtime) filter.set('showtime', showtime);
+    else filter.delete('showtime');
+    setParams(filter, { replace: true, preventScrollReset: true });
+  }
+
+  function filterVenues(field: ShowtimeVenueFilter, value: string) {
+    const filter = new URLSearchParams(params);
+    filter.set('date', day.date);
+    filter.delete('time');
+    filter.delete('showtime');
+    if (field === 'city' && value && selectedCinema?.city.trim() !== value) {
+      filter.delete('cinema');
+    }
+    if (value) filter.set(field, value);
+    else filter.delete(field);
     setParams(filter, { replace: true, preventScrollReset: true });
   }
 
   return (
     <div className="showtime-selection">
       <div className="showtime-selection__filters">
+        {hasRange && (
+          <div className="showtime-range-filter">
+            <span>{[filters.dates, filters.times].filter(Boolean).join(' · ')}</span>
+            {clearRange}
+          </div>
+        )}
         <div className="showtime-options" role="group" aria-label="Ngày chiếu">
-          {calendar.map(({ date }) => (
+          {days.map(({ date }) => (
             <button
               key={date}
               className="showtime-option showtime-option--date"
@@ -48,6 +112,14 @@ export function ShowtimeSelection({ calendar }: { calendar: PreviewCalendar }) {
             </button>
           ))}
         </div>
+        <ShowtimeVenueFilters
+          cities={cities}
+          city={city}
+          cinemas={venuesInCity.map(({ cinema }) => cinema)}
+          cinema={selectedCinema?.id ?? ''}
+          format={format}
+          onFilter={filterVenues}
+        />
         <div className="showtime-options" role="group" aria-label="Lọc theo giờ bắt đầu">
           {[undefined, ...times].map((time) => (
             <button
@@ -67,7 +139,10 @@ export function ShowtimeSelection({ calendar }: { calendar: PreviewCalendar }) {
 
       <section className="showtime-cinemas" aria-labelledby="showtime-cinemas-title">
         <h2 id="showtime-cinemas-title">Danh sách các rạp</h2>
-        {day.cinemas.map(({ cinema, showtimes }) => {
+        {slots.length === 0 && (
+          <CatalogStatus message="Không có suất chiếu mẫu phù hợp với bộ lọc." />
+        )}
+        {cinemas.map(({ cinema, showtimes }) => {
           const visible = showtimes.filter(({ time }) => !timeFilter || time === timeFilter);
           if (!visible.length) return null;
           return (
@@ -113,7 +188,7 @@ export function ShowtimeSelection({ calendar }: { calendar: PreviewCalendar }) {
             className="cinema-control cinema-control--primary showtime-ready__next"
             to={movieSeatsPath(selected.id)}
           >
-            Xem sơ đồ ghế
+            Xem sơ đồ ghế mẫu
           </Link>
         </div>
       )}

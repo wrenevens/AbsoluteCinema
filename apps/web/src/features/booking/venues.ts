@@ -1,17 +1,12 @@
 import { queryOptions, skipToken } from '@tanstack/react-query';
-import { apiClient, type ApiResponse, type Pagination } from '../../services/apiClient';
+import {
+  customerVenuesApi,
+  type Auditorium,
+  type Cinema,
+  type SeatType,
+} from '../../customer/api/venues';
 
-export interface Cinema {
-  id: string;
-  name: string;
-  city: string;
-}
-
-export interface Auditorium {
-  id: string;
-  cinemaId: string;
-  name: string;
-}
+export type { Auditorium, Cinema, SeatLayout, SeatType } from '../../customer/api/venues';
 
 export interface BookingVenue extends Cinema {
   auditoriums: Auditorium[];
@@ -21,49 +16,22 @@ export const seatLabels = {
   regular: 'Ghế thường',
   vip: 'Ghế VIP',
   couple: 'Ghế đôi',
-} as const;
+} as const satisfies Record<SeatType, string>;
 
-export type SeatType = keyof typeof seatLabels;
-
-export interface SeatLayout {
-  auditoriumId: string;
-  width: number;
-  height: number;
-  seats: { id: string; rowNo: number; colNo: number; type: SeatType }[];
-}
-
-async function allPages<T>(path: string, signal: AbortSignal) {
-  const items: T[] = [];
-  let page = 1;
-  let totalPages: number;
-  do {
-    const response = await apiClient<ApiResponse<T[], { pagination: Pagination }>>(
-      `${path}?page=${page}&limit=100&sortBy=name&sortOrder=asc`,
-      { signal },
-    );
-    items.push(...response.data);
-    totalPages = response.meta.pagination.totalPages;
-    page += 1;
-  } while (page <= totalPages);
-  return items;
-}
-
-async function detail<T>(path: string, signal: AbortSignal) {
-  const response = await apiClient<ApiResponse<T>>(path, { signal });
-  return response.data;
-}
+export const bookingCinemas = queryOptions({
+  queryKey: ['cinemas'],
+  queryFn: ({ signal }) => customerVenuesApi.listCinemas(signal),
+  staleTime: 60_000,
+});
 
 export const bookingVenues = queryOptions({
   queryKey: ['booking', 'venues'],
-  queryFn: async ({ signal }) => {
-    const cinemas = await allPages<Cinema>('/cinemas', signal);
+  queryFn: async ({ client, signal }) => {
+    const cinemas = await client.fetchQuery(bookingCinemas);
     return Promise.all(
       cinemas.map(async (cinema): Promise<BookingVenue> => ({
         ...cinema,
-        auditoriums: await allPages<Auditorium>(
-          `/cinemas/${encodeURIComponent(cinema.id)}/auditoriums`,
-          signal,
-        ),
+        auditoriums: await customerVenuesApi.listAuditoriums(cinema.id, signal),
       })),
     );
   },
@@ -72,33 +40,21 @@ export const bookingVenues = queryOptions({
 export function auditoriumDetail(id?: string) {
   return queryOptions({
     queryKey: ['auditoriums', id],
-    queryFn: id
-      ? ({ signal }) => detail<Auditorium>(`/auditoriums/${encodeURIComponent(id)}`, signal)
-      : skipToken,
+    queryFn: id ? ({ signal }) => customerVenuesApi.getAuditorium(id, signal) : skipToken,
   });
 }
 
 export function cinemaDetail(id?: string) {
   return queryOptions({
     queryKey: ['cinemas', id],
-    queryFn: id
-      ? ({ signal }) => detail<Cinema>(`/cinemas/${encodeURIComponent(id)}`, signal)
-      : skipToken,
+    queryFn: id ? ({ signal }) => customerVenuesApi.getCinema(id, signal) : skipToken,
   });
 }
 
 export function auditoriumSeatLayout(id: string) {
   return queryOptions({
     queryKey: ['auditoriums', id, 'seat-layout'],
-    queryFn: async ({ signal }) => {
-      const layout = await detail<SeatLayout>(
-        `/auditoriums/${encodeURIComponent(id)}/seats/layout`,
-        signal,
-      );
-      if (layout.auditoriumId !== id)
-        throw new Error('Seat layout belongs to a different auditorium.');
-      return layout;
-    },
+    queryFn: ({ signal }) => customerVenuesApi.getSeatLayout(id, signal),
   });
 }
 

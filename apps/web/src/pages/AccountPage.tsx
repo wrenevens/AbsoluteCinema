@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, Navigate } from 'react-router-dom';
 import { AccountDetails } from '../components/AccountDetails';
+import { AccountActions } from '../components/AccountActions';
 import { CatalogStatus } from '../components/CatalogStatus';
 import { profileQuery, useSignOut } from '../features/auth/session';
 
@@ -28,6 +29,7 @@ export function AccountPage() {
       {profile.data && (
         <>
           <AccountDetails profile={profile.data} />
+          <AccountActions />
           <button
             className="cinema-control"
             onClick={() => logout.mutate()}
