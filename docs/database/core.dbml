@@ -24,6 +24,7 @@ Table auth.accounts {
   email varchar(254) [not null, note: 'Login identifier, stored lowercased by the app']
   password_hash text [not null, note: 'bcrypt']
   email_verified_at timestamptz [note: 'NULL = not verified; customers cannot log in until set']
+  verification_expires_at timestamptz [note: 'Pending only: core.users.created_at + 15 minutes; NULL after verification; partial expiry index in migration']
   locked_at timestamptz [note: 'NULL = active; set by admin, which also revokes all refresh tokens']
 
   indexes {
