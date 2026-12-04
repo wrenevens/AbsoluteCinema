@@ -59,7 +59,7 @@ export function SeatMapPage() {
   const { can, branchId: authBranchId, isBranchScoped } = useAuth();
   const canEdit = can(PERMISSIONS.SEAT_MAP_UPDATE);
   const initialLayout = useMemo(() => getRoomLayout('PH-003'), []);
-  const [branch, setBranch] = useState(authBranchId ?? branches[0].id);
+  const [branch, setBranch] = useState(authBranchId ?? branches[0]?.id ?? '');
   const [roomId, setRoomId] = useState('PH-003');
   const [layout, setLayout] = useState(initialLayout);
   const [dimensions, setDimensions] = useState({

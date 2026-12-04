@@ -23,6 +23,7 @@ const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
   const [role, setRoleState] = useState(readInitialRole);
+  const [profile, setProfile] = useState(null);
 
   const setRole = useCallback((nextRole) => {
     if (!VALID_ROLES.includes(nextRole)) return;
@@ -39,6 +40,11 @@ export function AuthProvider({ children }) {
     const branchId = getBranchIdForRole(role);
     return {
       role,
+      profile,
+      setProfile: (user) => {
+        setProfile(user);
+        if (user) setRoleState(user.role);
+      },
       roleLabel: ROLE_LABELS[role],
       roleDescription: ROLE_DESCRIPTIONS[role],
       permissions: ROLE_PERMISSIONS[role],
@@ -49,7 +55,7 @@ export function AuthProvider({ children }) {
       setRole,
       can,
     };
-  }, [can, role, setRole]);
+  }, [can, role, setRole, profile]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

@@ -1,3 +1,6 @@
+import { adminApi } from '@/admin/api';
+import { useAdminData } from '@/admin/api/provider';
+const httpMode = adminApi.source === 'http';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
@@ -89,6 +92,7 @@ export function MovieFormPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { push } = useToast();
+  const { reload } = useAdminData();
   const isEdit = Boolean(id);
   const record = movies.find((movie) => movie.id === id);
 
@@ -103,7 +107,7 @@ export function MovieFormPage() {
       duration: record?.duration ?? 120,
       director: record?.director ?? '',
       cast: record?.cast ?? '',
-      genre: record?.genres[0] ?? genres[0].name,
+      genre: record?.genres[0] ?? genres[0]?.name ?? '',
       releaseDate: record?.releaseDate ?? '2026-11-27',
       language: record?.language ?? 'Tiếng Việt',
       rating: record?.rating ?? 'T13',
@@ -115,7 +119,21 @@ export function MovieFormPage() {
 
   if (isEdit && !record) return <MissingRecord label="phim" backTo="/admin/movies" />;
 
-  const onSubmit = (values) => {
+  const onSubmit = async (values) => {
+    if (httpMode) {
+      try {
+        const input = {
+          ...values,
+          genres: record?.genres.includes(values.genre) ? record.genres : [values.genre],
+        };
+        if (isEdit) await adminApi.movies.update(id, input);
+        else await adminApi.movies.create(input);
+        await reload();
+      } catch (error) {
+        push(error.message, 'error');
+        return;
+      }
+    }
     push(isEdit ? `Đã cập nhật phim “${values.title}”.` : `Đã thêm phim “${values.title}”.`);
     navigate('/admin/movies');
   };
@@ -123,7 +141,11 @@ export function MovieFormPage() {
   return (
     <FormTemplate
       title={isEdit ? 'Chỉnh sửa phim' : 'Thêm phim mới'}
-      description="Thông tin phim được dùng để lập lịch chiếu và hiển thị trên trang đặt vé."
+      description={
+        httpMode
+          ? 'Trạng thái phát hành là dữ liệu demo, chưa có trong API phim.'
+          : 'Thông tin phim được dùng để lập lịch chiếu và hiển thị trên trang đặt vé.'
+      }
       backTo="/admin/movies"
       onSubmit={handleSubmit(onSubmit)}
       submitLabel={isEdit ? 'Lưu thay đổi' : 'Thêm phim'}
@@ -287,6 +309,7 @@ export function BranchFormPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { push } = useToast();
+  const { reload } = useAdminData();
   const isEdit = Boolean(id);
   const record = branches.find((branch) => branch.id === id);
 
@@ -295,7 +318,15 @@ export function BranchFormPage() {
     handleSubmit,
     formState: { errors, isSubmitting },
   } = useForm({
-    resolver: zodResolver(branchSchema),
+    resolver: zodResolver(
+      httpMode
+        ? branchSchema.extend({
+            email: z.string(),
+            rooms: z.coerce.number().int().min(0),
+            phone: z.string(),
+          })
+        : branchSchema,
+    ),
     defaultValues: {
       name: record?.name ?? '',
       address: record?.address ?? '',
@@ -310,7 +341,17 @@ export function BranchFormPage() {
 
   if (isEdit && !record) return <MissingRecord label="cụm rạp" backTo="/admin/branches" />;
 
-  const onSubmit = (values) => {
+  const onSubmit = async (values) => {
+    if (httpMode) {
+      try {
+        if (isEdit) await adminApi.branches.update(id, values);
+        else await adminApi.branches.create(values);
+        await reload();
+      } catch (error) {
+        push(error.message, 'error');
+        return;
+      }
+    }
     push(isEdit ? `Đã cập nhật cụm rạp “${values.name}”.` : `Đã thêm cụm rạp “${values.name}”.`);
     navigate('/admin/branches');
   };
@@ -318,7 +359,11 @@ export function BranchFormPage() {
   return (
     <FormTemplate
       title={isEdit ? 'Chỉnh sửa cụm rạp' : 'Thêm cụm rạp mới'}
-      description="Thông tin liên hệ và địa điểm của cụm rạp."
+      description={
+        httpMode
+          ? 'API chỉ lưu tên, địa chỉ, thành phố và điện thoại. Các trường còn lại là demo.'
+          : 'Thông tin liên hệ và địa điểm của cụm rạp.'
+      }
       backTo="/admin/branches"
       onSubmit={handleSubmit(onSubmit)}
       submitLabel={isEdit ? 'Lưu thay đổi' : 'Thêm cụm rạp'}
@@ -448,6 +493,7 @@ export function RoomFormPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { push } = useToast();
+  const { reload } = useAdminData();
   const { branchId, isBranchScoped } = useAuth();
   const isEdit = Boolean(id);
   const record = rooms.find((room) => room.id === id);
@@ -456,7 +502,13 @@ export function RoomFormPage() {
     : [...new Set(branches.map((branch) => branch.name))];
 
   const roomId = useMemo(() => id ?? nextRoomId(), [id]);
-  const initialLayout = useMemo(() => getRoomLayout(roomId), [roomId]);
+  const initialLayout = useMemo(() => {
+    if (httpMode && record) {
+      const [rows, columns] = record.seatMap.split(/\s*[×x]\s*/).map(Number);
+      return createSeatLayout(rows, columns);
+    }
+    return getRoomLayout(roomId);
+  }, [roomId]);
   const [layout, setLayout] = useState(initialLayout);
   const [dimensions, setDimensions] = useState({
     rows: String(initialLayout.rows),
@@ -505,7 +557,24 @@ export function RoomFormPage() {
     push(`Đã tạo sơ đồ ${size.rows} × ${size.columns}, mặc định là ghế đơn.`, 'success');
   };
 
-  const onSubmit = (values) => {
+  const onSubmit = async (values) => {
+    if (httpMode) {
+      try {
+        const selected = branches.find(
+          (branch) => branch.name === (isEdit ? record.branch : values.branch),
+        );
+        if (!selected) throw new Error('Vui lòng chọn cụm rạp hợp lệ.');
+        const input = { ...values, branchId: selected.id, seatMap: formatSeatMap(layout) };
+        if (isEdit) await adminApi.rooms.update(id, input);
+        else await adminApi.rooms.create(input);
+        await reload();
+        push('Đã lưu phòng chiếu.');
+        navigate('/admin/rooms');
+      } catch (error) {
+        push(error.message, 'error');
+      }
+      return;
+    }
     const selectedBranchId =
       branches.find((branch) => branch.name === values.branch)?.id ?? 'CN-001';
     const roomValues = {
@@ -528,7 +597,11 @@ export function RoomFormPage() {
   return (
     <FormTemplate
       title={isEdit ? 'Chỉnh sửa phòng chiếu' : 'Thêm phòng chiếu'}
-      description="Cấu hình phòng chiếu, sau đó chọn kích thước và vẽ sơ đồ ghế trên canvas."
+      description={
+        httpMode
+          ? 'API chỉ lưu tên, cụm rạp khi tạo và kích thước phòng. Các trường khác là demo.'
+          : 'Cấu hình phòng chiếu, sau đó chọn kích thước và vẽ sơ đồ ghế trên canvas.'
+      }
       backTo="/admin/rooms"
       onSubmit={handleSubmit(onSubmit)}
       submitLabel={isEdit ? 'Lưu thay đổi' : 'Thêm phòng'}
@@ -553,7 +626,7 @@ export function RoomFormPage() {
                 required
                 error={errors.branch?.message}
               >
-                <Select id="room-branch" {...register('branch')}>
+                <Select id="room-branch" {...register('branch')} aria-disabled={httpMode && isEdit}>
                   {branchOptions.map((branch) => (
                     <option key={branch} value={branch}>
                       {branch}
@@ -618,7 +691,11 @@ export function RoomFormPage() {
             {errors.seatMap.message}
           </p>
         ) : null}
-        {layoutReady ? (
+        {httpMode ? (
+          <p className="mt-4 text-sm">
+            Chỉ lưu kích thước phòng; chỉnh sửa từng ghế chưa tích hợp.
+          </p>
+        ) : layoutReady ? (
           <div className="mt-6 border-t border-neutral-200 pt-6">
             <p className="mb-4 text-sm text-neutral-600">
               Click vào một cell để đổi loại ghế hoặc xoá ghế; nhấp đôi để biến ghế thành ô trống.
@@ -669,9 +746,9 @@ export function ShowtimeFormPage() {
   } = useForm({
     resolver: zodResolver(showtimeSchema),
     defaultValues: {
-      movie: record?.movie ?? movies[0].title,
+      movie: record?.movie ?? movies[0]?.title ?? '',
       branch: record?.branch ?? branchOptions[0],
-      room: record?.room ?? visibleRooms[0]?.name ?? rooms[0].name,
+      room: record?.room ?? visibleRooms[0]?.name ?? rooms[0]?.name ?? '',
       start: record?.start?.slice(0, 16) ?? '2026-11-28T18:30',
       format: record?.format ?? '2D',
       status: record?.status ?? 'draft',
@@ -1004,7 +1081,7 @@ const simpleConfigs = {
         label: 'Cụm rạp',
         type: 'select',
         options: branches.map((branch) => branch.name),
-        default: branches[0].name,
+        default: branches[0]?.name ?? '',
         wide: true,
       },
       { name: 'shift', label: 'Ca làm việc', required: true, placeholder: '08:00 – 16:00' },
@@ -1046,9 +1123,16 @@ function buildSimpleSchema(fields) {
 
 function SimpleFormPage({ configKey }) {
   const { id } = useParams();
-  const config = simpleConfigs[configKey];
+  const base = simpleConfigs[configKey];
+  const config =
+    httpMode && configKey === 'genres'
+      ? { ...base, fields: base.fields.filter((f) => f.name === 'name') }
+      : httpMode && configKey === 'pricing'
+        ? { ...base, fields: base.fields.filter((f) => f.name === 'price') }
+        : base;
   const navigate = useNavigate();
   const { push } = useToast();
+  const { reload } = useAdminData();
   const isEdit = Boolean(id);
   const record = config.rows.find((item) => item.id === id);
   const schema = buildSimpleSchema(config.fields);
@@ -1070,7 +1154,20 @@ function SimpleFormPage({ configKey }) {
     return <MissingRecord label={config.successLabel} backTo={config.backTo} />;
   }
 
-  const onSubmit = (values) => {
+  const onSubmit = async (values) => {
+    if (httpMode && ['genres', 'pricing'].includes(configKey)) {
+      try {
+        const resource = configKey === 'genres' ? adminApi.genres : adminApi.pricingRules;
+        if (configKey === 'pricing' && !isEdit)
+          throw new Error('Chỉ hỗ trợ cập nhật bảng giá có sẵn.');
+        if (isEdit) await resource.update(id, values);
+        else await resource.create(values);
+        await reload();
+      } catch (error) {
+        push(error.message, 'error');
+        return;
+      }
+    }
     const name = values.name ?? config.successLabel;
     push(
       isEdit
