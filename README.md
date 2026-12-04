@@ -323,3 +323,24 @@ their Docker images exist.
 | `Invalid core-service configuration: JWT_ACCESS_SECRET` | Your `.env` predates auth: copy the auth block from `.env.example` (secret must be ≥ 32 bytes).     |
 | `403 FORBIDDEN` from `/auth/refresh` or `/auth/logout`  | Send an `Origin` header that is listed in `CORS_ORIGIN` (CSRF protection).                          |
 | `401 TOKEN_REVOKED` after refreshing in two tabs        | Each refresh token is single use; reuse revokes the login. Refresh from one place and log in again. |
+
+## Admin integration (HTTP mode)
+
+Only the five existing adapter domains are connected: cinemas, auditoriums,
+genres, movies and seat prices. Other admin pages remain demo/mock pages.
+No migration or backend contract was changed.
+
+1. Use the root `.env` and start the services with `docker compose up -d --build`.
+   For a fresh local DB follow the seed instructions above; do not reseed valuable data.
+2. Create `apps/web/.env.local` with:
+
+   ```env
+   VITE_ADMIN_DATA_SOURCE=http
+   VITE_CORE_API_URL=http://localhost:3000/api/v1
+   ```
+
+3. Run `npm ci` at the root, then `npm run dev:web`. Open
+   `http://localhost:5173/admin`. Sign in with the seeded admin credentials from
+   root `.env`. Keep `CORS_ORIGIN=http://localhost:5173` for local development.
+4. See `ADMIN_INTEGRATION.md` for manual acceptance checks and limitations.
+   Remove the HTTP setting or set it to `mock` to return to demo mode.

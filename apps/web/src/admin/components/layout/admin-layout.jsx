@@ -1,3 +1,5 @@
+import { adminApi } from '@/admin/api';
+import { HttpAdminGate } from './http-admin-gate';
 import { useState } from 'react';
 import { Link, Outlet, useLocation } from 'react-router-dom';
 import {
@@ -195,6 +197,7 @@ function Sidebar({ collapsed, mobileOpen, onCloseMobile }) {
                 Đổi vai trò demo
               </label>
               <select
+                disabled={adminApi.source === 'http'}
                 id="demo-role"
                 value={role}
                 onChange={(event) => setRole(event.target.value)}
@@ -221,8 +224,18 @@ function Sidebar({ collapsed, mobileOpen, onCloseMobile }) {
 }
 
 export function AdminLayout() {
+  return adminApi.source === 'http' ? (
+    <HttpAdminGate>
+      <AdminContent />
+    </HttpAdminGate>
+  ) : (
+    <AdminContent />
+  );
+}
+
+function AdminContent() {
   // Re-render route pages after the HTTP adapter hydrates the local dataset.
-  useAdminDataVersion();
+  const dataVersion = useAdminDataVersion();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const location = useLocation();
@@ -277,7 +290,7 @@ export function AdminLayout() {
         </header>
 
         <main className="flex-1">
-          <Outlet />
+          <Outlet key={dataVersion} />
         </main>
       </div>
     </div>

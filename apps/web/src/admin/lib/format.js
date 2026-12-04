@@ -19,7 +19,8 @@ const currencyFormatter = new Intl.NumberFormat('vi-VN', {
 });
 
 export function formatDate(value) {
-  return dateFormatter.format(new Date(value));
+  const date = new Date(value);
+  return value && Number.isFinite(date.getTime()) ? dateFormatter.format(date) : '—';
 }
 
 export function formatTime(value) {
