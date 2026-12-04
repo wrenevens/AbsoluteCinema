@@ -1,0 +1,143 @@
+.catalog-filters__trigger {
+  gap: 8px;
+  min-width: 88px;
+  padding-inline: 12px;
+  border-width: 2px;
+  white-space: nowrap;
+}
+
+.catalog-filters__panel {
+  inset: 0;
+  width: min(426px, calc(100vw - 2 * var(--gutter)));
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  margin: auto;
+  padding: 14px;
+  border: 2px solid var(--border);
+  border-radius: var(--poster-radius);
+  color: var(--foreground);
+  background: var(--paper);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 12%);
+  font-size: 14px;
+}
+
+@supports (position-area: block-end span-inline-start) {
+  @position-try --catalog-filter-centered {
+    position-area: none;
+    inset: 0 var(--gutter) 0 auto;
+    margin: auto 0;
+  }
+
+  @media (min-width: 600px) {
+    .catalog-filters__panel {
+      inset: auto;
+      position-area: block-end span-inline-start;
+      position-try-fallbacks: flip-block, --catalog-filter-centered;
+      margin: 6px 0;
+    }
+  }
+}
+
+.catalog-filters__panel :is(form, fieldset, .catalog-filters__row) {
+  display: grid;
+  gap: 12px;
+}
+
+.catalog-filters__panel fieldset {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+}
+
+.catalog-filters__panel legend {
+  margin-block-end: 8px;
+  color: var(--muted-ink);
+}
+
+.catalog-filters__row {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.catalog-filters__ranges {
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+}
+
+.catalog-filters__panel label {
+  display: grid;
+  align-content: start;
+  min-width: 0;
+  gap: 4px;
+  font-weight: 600;
+}
+
+.catalog-filters__panel :is(input, select) {
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  padding: 6px 10px;
+  border: 2px solid var(--border);
+  border-radius: var(--control-radius);
+  background: var(--paper);
+  color: var(--foreground);
+  font-size: 16px;
+  font-weight: 400;
+  text-overflow: ellipsis;
+}
+
+.catalog-filters__panel input::placeholder {
+  color: var(--muted-ink);
+  opacity: 1;
+  font-size: 14px;
+}
+
+.catalog-filters__panel [aria-invalid='true'] {
+  border-color: #b42318;
+}
+
+.catalog-filters__panel label > span {
+  color: #b42318;
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.catalog-filters__panel .cinema-venue-search__suggestions {
+  inset: auto 0 calc(100% + 4px);
+  max-height: 166px;
+}
+
+.catalog-filters__actions,
+.catalog-filters__error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.catalog-filters__actions {
+  justify-content: flex-end;
+}
+
+.catalog-filters__error button,
+.catalog-card__showtimes {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.catalog-list .catalog-filters__preview-note {
+  margin-block: 12px 0;
+  color: var(--muted-ink);
+  font-size: 14px;
+}
+
+.catalog-card__showtimes {
+  display: inline-block;
+  margin-block-start: 8px;
+  font-size: 14px;
+}
+
+@media (max-width: 425px) {
+  .catalog-filters__ranges {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -1,15 +1,46 @@
-type MovieCardProps = { title: string; index: number; format?: string };
+import { Link } from 'react-router-dom';
+import { moviePath } from '../features/movies/queries';
+import type { Movie } from '../types';
+import { MoviePoster } from './MoviePoster';
 
-export function MovieCard({ title, index, format = '2D · IMAX' }: MovieCardProps) {
+export function MovieCard({
+  movie,
+  genreNames,
+  className = '',
+  lazy = true,
+  inactive = false,
+  showtimesHref,
+}: {
+  movie: Movie;
+  genreNames: ReadonlyMap<string, string>;
+  className?: string;
+  lazy?: boolean;
+  inactive?: boolean;
+  showtimesHref?: string;
+}) {
+  const genres = movie.genreIds.flatMap((id) => genreNames.get(id) ?? []).join(', ');
   return (
-    <article className={`movie-card poster-${index}`}>
-      <div className="poster-placeholder">
-        <span>0{index}</span>
-      </div>
-      <div className="movie-info">
-        <h3>{title}</h3>
-        <p>Đang chiếu · {format}</p>
-      </div>
+    <article className={`catalog-card ${className}`} data-movie-id={movie.id} inert={inactive}>
+      <Link to={moviePath(movie.id)} aria-label={movie.title}>
+        <span className="catalog-card__poster">
+          <MoviePoster url={movie.posterUrl} alt="" lazy={lazy} />
+          {movie.ageRating && <span className="catalog-card__badge">{movie.ageRating}</span>}
+        </span>
+        <div className="catalog-card__caption">
+          <h3>{movie.title}</h3>
+          {genres && <p>{genres}</p>}
+          <p>{movie.durationMinutes} phút</p>
+        </div>
+      </Link>
+      {showtimesHref && (
+        <Link
+          className="catalog-card__showtimes"
+          to={showtimesHref}
+          aria-label={`Xem lịch mẫu của ${movie.title}`}
+        >
+          Xem lịch mẫu
+        </Link>
+      )}
     </article>
   );
 }

@@ -1,17 +1,25 @@
-import { Outlet } from 'react-router-dom';
+import { useLayoutEffect } from 'react';
+import { Outlet, useLocation } from 'react-router-dom';
 import { Navbar } from '../components/Navbar';
+import '../styles/cinema.css';
 
 export function CustomerLayout() {
+  const { pathname, hash, key } = useLocation();
+
+  useLayoutEffect(() => {
+    window.scrollTo(0, 0);
+  }, [pathname]);
+
+  useLayoutEffect(() => {
+    if (hash) document.getElementById(hash.slice(1))?.scrollIntoView();
+  }, [hash, key]);
+
   return (
-    <div className="app-shell customer-theme">
+    <div className="cinema">
       <Navbar />
       <main>
         <Outlet />
       </main>
-      <footer className="site-footer">
-        <span>© 2026 Absolute Cinema</span>
-        <span>Trải nghiệm điện ảnh trọn vẹn</span>
-      </footer>
     </div>
   );
 }

@@ -1,0 +1,48 @@
+.cinema-venue-search {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+}
+
+.cinema-venue-search__control {
+  position: relative;
+}
+
+.cinema-venue-search input {
+  width: 100%;
+  min-height: 42px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--control-radius);
+  background: var(--paper);
+  font-size: 16px;
+}
+
+.cinema-venue-search__control:has(button) input {
+  padding-inline-end: 36px;
+}
+
+.cinema-venue-search__clear {
+  position: absolute;
+  inset: 50% 4px auto auto;
+  width: 32px;
+  height: 32px;
+  translate: 0 -50%;
+  border-radius: 8px;
+  color: var(--muted-ink);
+  font-size: 22px;
+  line-height: 1;
+}
+
+.cinema-venue-search__clear:hover {
+  background: var(--surface);
+}
+
+.cinema-venue-search__suggestions {
+  z-index: 2;
+}
+
+.cinema-venue-search__suggestions small {
+  display: block;
+  color: var(--muted-ink);
+}

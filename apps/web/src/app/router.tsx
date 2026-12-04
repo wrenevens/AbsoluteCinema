@@ -1,13 +1,31 @@
-import { createBrowserRouter } from 'react-router-dom';
+import { createBrowserRouter, Navigate, useLocation } from 'react-router-dom';
 import { adminRoutes } from '@/admin/router';
 import { CustomerLayout } from '../layouts/CustomerLayout';
 import { HomePage } from '../pages/HomePage';
 import { PlaceholderPage } from '../pages/PlaceholderPage';
 import { BookingPage } from '../pages/BookingPage';
+import { MovieBookingPage } from '../pages/MovieBookingPage';
+import { MovieDetailPage } from '../pages/MovieDetailPage';
+import { AccountPage } from '../pages/AccountPage';
+import { LoginPage } from '../pages/LoginPage';
+import { PaymentResultPage } from '../pages/PaymentResultPage';
+import { AuthPage } from '../components/AuthPage';
+import { CatalogStatus } from '../components/CatalogStatus';
+import { paymentResultPath } from '../features/booking/paymentResult';
 
 const placeholder = (title: string, description: string) => (
   <PlaceholderPage title={title} description={description} />
 );
+const authLoading = (
+  <AuthPage title="Tài khoản">
+    <CatalogStatus message="Đang tải trang…" />
+  </AuthPage>
+);
+
+function CatalogRedirect() {
+  const { search } = useLocation();
+  return <Navigate replace to={{ pathname: '/', search, hash: '#movie-catalog' }} />;
+}
 
 export const router = createBrowserRouter([
   {
@@ -15,37 +33,54 @@ export const router = createBrowserRouter([
     element: <CustomerLayout />,
     children: [
       { index: true, element: <HomePage /> },
+      { path: 'demo', element: <HomePage /> },
+      { path: 'movies', element: <CatalogRedirect /> },
+      { path: 'movies/:movieId', element: <MovieDetailPage /> },
+      { path: 'movie/:movieId', element: <MovieDetailPage /> },
+      { path: 'showtimes', element: <MovieBookingPage step="showtimes" /> },
+      { path: 'movie/:movieId/showtimes', element: <MovieBookingPage step="showtimes" /> },
+      { path: 'movie/:movieId/seats', element: <MovieBookingPage step="seats" /> },
+      { path: 'booking/:showtimeId', element: <MovieBookingPage step="seats" /> },
+      { path: paymentResultPath, element: <PaymentResultPage /> },
+      { path: 'lookup', element: <BookingPage title="Tra cứu vé" /> },
+      { path: 'login', element: <LoginPage /> },
       {
-        path: 'movies',
-        element: placeholder(
-          'Phim đang chiếu',
-          'Danh sách phim và bộ lọc sẽ được phát triển tại đây.',
-        ),
+        path: 'forgot-password',
+        hydrateFallbackElement: authLoading,
+        lazy: async () => ({
+          Component: (await import('../pages/ForgotPasswordPage')).ForgotPasswordPage,
+        }),
       },
       {
-        path: 'movies/:movieId',
-        element: placeholder('Chi tiết phim', 'Thông tin phim, trailer và lịch chiếu.'),
-      },
-      {
-        path: 'showtimes',
-        element: placeholder('Lịch chiếu', 'Tìm suất chiếu theo rạp, ngày và định dạng.'),
-      },
-      { path: 'booking/:showtimeId', element: <BookingPage /> },
-      {
-        path: 'lookup',
-        element: placeholder('Tra cứu vé', 'Tra cứu bằng mã đặt chỗ, không cần đăng nhập.'),
-      },
-      {
-        path: 'login',
-        element: placeholder('Đăng nhập', 'Biểu mẫu xác thực tài khoản sẽ được bổ sung.'),
+        path: 'reset-password',
+        hydrateFallbackElement: authLoading,
+        lazy: async () => ({
+          Component: (await import('../pages/ResetPasswordPage')).ResetPasswordPage,
+        }),
       },
       {
         path: 'register',
-        element: placeholder('Đăng ký', 'Biểu mẫu đăng ký và xác thực email sẽ được bổ sung.'),
+        hydrateFallbackElement: authLoading,
+        lazy: async () => {
+          const { RegisterPage } = await import('../pages/RegisterPage');
+          return { Component: RegisterPage };
+        },
       },
       {
-        path: 'account',
-        element: placeholder('Tài khoản của tôi', 'Lịch sử đặt vé và thông tin hồ sơ.'),
+        path: 'verify-email',
+        hydrateFallbackElement: authLoading,
+        lazy: async () => {
+          const { VerifyEmailPage } = await import('../pages/VerifyEmailPage');
+          return { Component: VerifyEmailPage };
+        },
+      },
+      { path: 'account', element: <AccountPage /> },
+      {
+        path: 'account/change-password',
+        hydrateFallbackElement: authLoading,
+        lazy: async () => ({
+          Component: (await import('../pages/ChangePasswordPage')).ChangePasswordPage,
+        }),
       },
     ],
   },

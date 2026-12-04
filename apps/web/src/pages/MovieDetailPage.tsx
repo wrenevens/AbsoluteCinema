@@ -1,0 +1,117 @@
+import { useQuery } from '@tanstack/react-query';
+import { Link, useParams } from 'react-router-dom';
+import { CatalogStatus } from '../components/CatalogStatus';
+import { MoviePoster } from '../components/MoviePoster';
+import { movieShowtimesPath } from '../features/booking/preview';
+import { movieDetail, movieGenres, uuidPattern } from '../features/movies/queries';
+import { ApiError, mediaUrl } from '../services/apiClient';
+
+const releaseDateFormat = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeZone: 'UTC' });
+
+export function MovieDetailPage() {
+  const { movieId = '' } = useParams();
+  const movie = useQuery(movieDetail(movieId));
+  const genres = useQuery({ ...movieGenres, enabled: Boolean(movie.data?.genreIds.length) });
+  const backLink = (
+    <Link className="cinema-back" to="/">
+      ‹ Trở về trang chủ
+    </Link>
+  );
+
+  if (
+    !uuidPattern.test(movieId) ||
+    (movie.error instanceof ApiError && [400, 404].includes(movie.error.status))
+  ) {
+    return (
+      <section className="catalog-page movie-message">
+        {backLink}
+        <h1 className="cinema-title">Không tìm thấy phim</h1>
+      </section>
+    );
+  }
+
+  if (movie.isPending || movie.isError) {
+    return (
+      <div className="catalog-page">
+        {backLink}
+        {movie.isPending ? (
+          <CatalogStatus message="Đang tải thông tin phim…" />
+        ) : (
+          <CatalogStatus
+            message="Không tải được thông tin phim."
+            retry={() => void movie.refetch()}
+          />
+        )}
+      </div>
+    );
+  }
+
+  const data = movie.data;
+  const genreNames = new Map(genres.data?.map(({ id, name }) => [id, name]));
+  const genreLabel = data.genreIds.flatMap((id) => genreNames.get(id) ?? []).join(', ');
+  const trailer = mediaUrl(data.trailerUrl);
+  const credits = [
+    ['Đạo diễn', data.director],
+    ['Diễn viên', data.actors],
+    ['Ngôn ngữ', data.language],
+    ['Khởi chiếu', data.releaseDate ? releaseDateFormat.format(new Date(data.releaseDate)) : null],
+  ].filter(([, value]) => value);
+
+  return (
+    <div className="catalog-page movie-detail-page">
+      {backLink}
+      <article className="movie-detail" aria-labelledby="movie-title">
+        <div className="movie-detail__poster">
+          <MoviePoster url={data.posterUrl} alt={`Poster phim ${data.title}`} />
+        </div>
+        <div className="movie-detail__info">
+          <h1 id="movie-title">{data.title}</h1>
+          {credits.length > 0 && (
+            <dl className="movie-detail__credits">
+              {credits.map(([label, value]) => (
+                <div key={label}>
+                  <dt>{label}</dt>
+                  <dd>{value}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+          <dl className="movie-detail__facts">
+            <div>
+              <dt>Thể loại</dt>
+              <dd>{genres.isLoading ? 'Đang tải…' : genreLabel || 'Chưa có thông tin'}</dd>
+            </div>
+            <div>
+              <dt>Thời lượng</dt>
+              <dd>{data.durationMinutes} phút</dd>
+            </div>
+            <div>
+              <dt>Lứa tuổi</dt>
+              <dd>{data.ageRating ?? 'Chưa phân loại'}</dd>
+            </div>
+          </dl>
+          {genres.isError && (
+            <CatalogStatus message="Không tải được thể loại." retry={() => void genres.refetch()} />
+          )}
+          <section className="movie-detail__description" aria-labelledby="movie-description-title">
+            <h2 id="movie-description-title">Chi tiết</h2>
+            <p>{data.description || 'Chưa có nội dung giới thiệu.'}</p>
+          </section>
+          <div className="movie-detail__actions">
+            <Link
+              className="cinema-control cinema-control--primary"
+              to={movieShowtimesPath(data.id)}
+            >
+              Mua vé
+            </Link>
+            {trailer && (
+              <a className="cinema-control" href={trailer}>
+                Xem trailer
+              </a>
+            )}
+          </div>
+        </div>
+      </article>
+    </div>
+  );
+}

@@ -1,0 +1,163 @@
+import { uuidPattern } from '../movies/queries';
+import type { Auditorium, BookingVenue, Cinema } from './venues';
+
+export const previewCombos = [
+  { id: 'CB01', name: 'Combo bắp nước', unitPrice: 99_000 },
+  { id: 'CB02', name: 'Combo gia đình', unitPrice: 189_000 },
+  { id: 'CB03', name: 'Combo bắp đôi', unitPrice: 129_000 },
+  { id: 'CB04', name: 'Combo bắp caramel', unitPrice: 159_000 },
+] as const;
+
+type ComboId = (typeof previewCombos)[number]['id'];
+export type ComboQuantities = Partial<Record<ComboId, number>>;
+
+export function selectedComboLines(quantities: ComboQuantities) {
+  return previewCombos.flatMap((combo) => {
+    const quantity = quantities[combo.id] ?? 0;
+    return quantity > 0 ? [{ ...combo, quantity, subtotal: combo.unitPrice * quantity }] : [];
+  });
+}
+
+export type SelectedCombo = ReturnType<typeof selectedComboLines>[number];
+
+export interface BookingMovie {
+  id: string;
+  title: string;
+  durationMinutes: number;
+  ageRating: string | null;
+}
+
+export const sampleMovie: BookingMovie = {
+  id: 'train-to-busan',
+  title: 'Train to Busan',
+  durationMinutes: 118,
+  ageRating: 'T18',
+};
+
+const programs = [
+  ['10:00', '11:30', '12:00', '14:45', '15:30', '16:15', '18:00', '19:00', '20:00'],
+  ['10:30', '12:15', '14:00', '16:45', '19:15', '21:00'],
+  ['10:00', '12:45', '14:30', '17:30', '20:00'],
+  ['09:45', '11:45', '13:45', '16:30', '18:45', '21:30'],
+];
+
+export const previewFormat = '2D';
+
+export interface PreviewShowtime {
+  id: string;
+  date: string;
+  time: string;
+  endTime: string;
+  endsNextDay: boolean;
+  cinema: Cinema;
+  auditorium: Auditorium;
+  format: typeof previewFormat;
+}
+
+const cinemaDay = new Intl.DateTimeFormat('sv-SE', {
+  timeZone: 'Asia/Ho_Chi_Minh',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+const localTime = new Intl.DateTimeFormat('vi-VN', {
+  timeZone: 'Asia/Ho_Chi_Minh',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
+const vnd = new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' });
+const dayMs = 86_400_000;
+
+function previewTimes(day: number) {
+  const index = Math.floor(day / dayMs) % programs.length;
+  return programs[(index + programs.length) % programs.length];
+}
+
+// Preview links carry the room ID until Core exposes a showtime lookup.
+export function readPreviewShowtime(id: string | null) {
+  const [mode, movieId, auditoriumId, date, time, extra] = id?.split('|') ?? [];
+  if (
+    mode !== 'preview' ||
+    extra !== undefined ||
+    (movieId !== sampleMovie.id && !uuidPattern.test(movieId ?? '')) ||
+    !uuidPattern.test(auditoriumId ?? '') ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(date ?? '')
+  )
+    return undefined;
+
+  const day = Date.parse(date);
+  if (
+    !Number.isFinite(day) ||
+    new Date(day).toISOString().slice(0, 10) !== date ||
+    !previewTimes(day).includes(time)
+  )
+    return undefined;
+  return { movieId, auditoriumId, date, time };
+}
+
+export function previewShowtime(
+  movie: BookingMovie,
+  cinema: Cinema,
+  auditorium: Auditorium,
+  date: string,
+  time: string,
+): PreviewShowtime {
+  const endsAt = Date.parse(`${date}T${time}:00+07:00`) + movie.durationMinutes * 60_000;
+  return {
+    id: ['preview', movie.id, auditorium.id, date, time].join('|'),
+    date,
+    time,
+    endTime: localTime.format(endsAt),
+    endsNextDay: cinemaDay.format(endsAt) !== date,
+    cinema,
+    auditorium,
+    format: previewFormat,
+  };
+}
+
+export function previewDays() {
+  const today = Date.parse(cinemaDay.format(new Date()));
+  return Array.from({ length: 7 }, (_, offset) => {
+    const day = today + offset * dayMs;
+    return { date: new Date(day).toISOString().slice(0, 10), times: previewTimes(day) };
+  });
+}
+
+export function previewCalendar(movie: BookingMovie, venues: readonly BookingVenue[]) {
+  return previewDays().map(({ date, times }) => ({
+    date,
+    cinemas: venues.map(({ auditoriums, ...cinema }) => ({
+      cinema,
+      showtimes: times.flatMap((time) =>
+        auditoriums.map((auditorium) => previewShowtime(movie, cinema, auditorium, date, time)),
+      ),
+    })),
+  }));
+}
+
+export type PreviewCalendar = ReturnType<typeof previewCalendar>;
+
+export function formatBookingDate(date: string, includeYear = false) {
+  const [year, month, day] = date.split('-');
+  return includeYear ? `${day}/${month}/${year}` : `${day}/${month}`;
+}
+
+export function formatBookingPrice(amount: number) {
+  return vnd.format(amount);
+}
+
+export function movieShowtimesPath(
+  movieId: string,
+  { preview, showtimeId }: { preview?: boolean; showtimeId?: string } = {},
+) {
+  const path = `/movie/${encodeURIComponent(movieId)}/showtimes`;
+  const params = new URLSearchParams();
+  if (preview) params.set('preview', '1');
+  if (showtimeId) params.set('showtime', showtimeId);
+  return params.size > 0 ? `${path}?${params}` : path;
+}
+
+export function movieSeatsPath(showtimeId: string) {
+  return `/booking/${encodeURIComponent(showtimeId)}`;
+}
