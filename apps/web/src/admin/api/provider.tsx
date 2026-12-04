@@ -8,13 +8,21 @@ export function AdminDataProvider({ children }: PropsWithChildren) {
   const reload = useCallback(async () => {
     if (adminApi.source !== 'http') return;
     await hydrateAdminDataset(adminApi);
-    setVersion(v => v + 1);
+    setVersion((v) => v + 1);
   }, []);
   const clear = useCallback(() => {
     clearAdminDataset();
-    setVersion(v => v + 1);
+    setVersion((v) => v + 1);
   }, []);
-  return <AdminDataContext.Provider value={{ version, reload, clear }}>{children}</AdminDataContext.Provider>;
+  return (
+    <AdminDataContext.Provider value={{ version, reload, clear }}>
+      {children}
+    </AdminDataContext.Provider>
+  );
 }
-export function useAdminDataVersion() { return useContext(AdminDataContext).version; }
-export function useAdminData() { return useContext(AdminDataContext); }
+export function useAdminDataVersion() {
+  return useContext(AdminDataContext).version;
+}
+export function useAdminData() {
+  return useContext(AdminDataContext);
+}

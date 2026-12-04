@@ -3,13 +3,13 @@
 Base: main archive fd9cf03722efba6b1fd6534ced279467426024dd.
 Scope: existing HTTP adapters only. No backend, database or OpenAPI changes.
 
-| Domain | Operations | Persisted fields |
-| --- | --- | --- |
-| Cinema | list/create/update/delete | name, address, city, phone |
-| Auditorium | list/create/update/delete | cinema on create, name, width, height |
-| Genre | list/create/update/delete | name |
-| Movie | list/create/update/delete | title, duration, description, release date, rating, director, actors, language, trailer, genre IDs |
-| Seat price | list/update | price for existing format/seat-type key |
+| Domain     | Operations                | Persisted fields                                                                                   |
+| ---------- | ------------------------- | -------------------------------------------------------------------------------------------------- |
+| Cinema     | list/create/update/delete | name, address, city, phone                                                                         |
+| Auditorium | list/create/update/delete | cinema on create, name, width, height                                                              |
+| Genre      | list/create/update/delete | name                                                                                               |
+| Movie      | list/create/update/delete | title, duration, description, release date, rating, director, actors, language, trailer, genre IDs |
+| Seat price | list/update               | price for existing format/seat-type key                                                            |
 
 HTTP mode is intentionally admin-only for this handoff. Login uses Core auth,
 access token in memory, refresh cookie with credentials; demo role switch disabled.

@@ -41,7 +41,10 @@ export function AuthProvider({ children }) {
     return {
       role,
       profile,
-      setProfile: (user) => { setProfile(user); if (user) setRoleState(user.role); },
+      setProfile: (user) => {
+        setProfile(user);
+        if (user) setRoleState(user.role);
+      },
       roleLabel: ROLE_LABELS[role],
       roleDescription: ROLE_DESCRIPTIONS[role],
       permissions: ROLE_PERMISSIONS[role],

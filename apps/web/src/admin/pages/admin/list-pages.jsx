@@ -59,20 +59,40 @@ function CreateButton({ to, label, permission }) {
   );
 }
 
-function RowActions({ row, detailPath, editPath, editPermission, label, domain, deletePermission }) {
+function RowActions({
+  row,
+  detailPath,
+  editPath,
+  editPermission,
+  label,
+  domain,
+  deletePermission,
+}) {
   const { reload } = useAdminData();
   const { push } = useToast();
   const [busy, setBusy] = useState(false);
   async function remove() {
     if (!window.confirm(`Xóa ${label(row)}?`)) return;
     setBusy(true);
-    try { await adminApi[domain].remove(row.id); await reload(); push('Đã xóa bản ghi.'); }
-    catch (error) { push(error.message, 'error'); }
-    finally { setBusy(false); }
+    try {
+      await adminApi[domain].remove(row.id);
+      await reload();
+      push('Đã xóa bản ghi.');
+    } catch (error) {
+      push(error.message, 'error');
+    } finally {
+      setBusy(false);
+    }
   }
   return (
     <div className="flex justify-end gap-1">
-      {adminApi.source === 'http' && domain && <PermissionGate permission={deletePermission}><button type="button" disabled={busy} onClick={remove} className={linkClass}>Xóa</button></PermissionGate>}
+      {adminApi.source === 'http' && domain && (
+        <PermissionGate permission={deletePermission}>
+          <button type="button" disabled={busy} onClick={remove} className={linkClass}>
+            Xóa
+          </button>
+        </PermissionGate>
+      )}
       {detailPath ? (
         <Link to={detailPath(row)} aria-label={`Xem chi tiết ${label(row)}`} className={linkClass}>
           <Eye size={16} aria-hidden="true" />
@@ -94,13 +114,33 @@ function createListPage(config) {
     const { branchId, isBranchScoped } = useAuth();
     const filters = useMemo(
       () =>
-        (config.filters ?? []).filter((filter) => !(isBranchScoped && filter.name === 'branch')).map(filter => {
-          if (adminApi.source !== 'http') return filter;
-          if (filter.name === 'city' && config.rows === branches) return { ...filter, options: valueOptions([...new Set(branches.map(b => b.city))], 'Tất cả tỉnh/thành') };
-          if (filter.name === 'branch' && config.rows === rooms) return { ...filter, options: valueOptions([...new Set(rooms.map(r => r.branch))], 'Tất cả cụm rạp') };
-          if (filter.name === 'genre' && config.rows === movies) return { ...filter, options: valueOptions(genres.map(g => g.name), 'Tất cả thể loại') };
-          return filter;
-        }),
+        (config.filters ?? [])
+          .filter((filter) => !(isBranchScoped && filter.name === 'branch'))
+          .map((filter) => {
+            if (adminApi.source !== 'http') return filter;
+            if (filter.name === 'city' && config.rows === branches)
+              return {
+                ...filter,
+                options: valueOptions(
+                  [...new Set(branches.map((b) => b.city))],
+                  'Tất cả tỉnh/thành',
+                ),
+              };
+            if (filter.name === 'branch' && config.rows === rooms)
+              return {
+                ...filter,
+                options: valueOptions([...new Set(rooms.map((r) => r.branch))], 'Tất cả cụm rạp'),
+              };
+            if (filter.name === 'genre' && config.rows === movies)
+              return {
+                ...filter,
+                options: valueOptions(
+                  genres.map((g) => g.name),
+                  'Tất cả thể loại',
+                ),
+              };
+            return filter;
+          }),
       [isBranchScoped],
     );
     const rows = useMemo(() => {
@@ -171,7 +211,9 @@ function createListPage(config) {
           <>
             {config.headerActions}
             <CreateButton
-              to={adminApi.source === 'http' && config.rows === pricingRules ? null : config.createTo}
+              to={
+                adminApi.source === 'http' && config.rows === pricingRules ? null : config.createTo
+              }
               label={config.createLabel ?? 'Thêm mới'}
               permission={config.createPermission}
             />
@@ -265,7 +307,8 @@ export const MoviesPage = createListPage({
           detailPath={movieDetailPath}
           editPath={movieEditPath}
           editPermission={PERMISSIONS.MOVIE_UPDATE}
-          domain="movies" deletePermission={PERMISSIONS.MOVIE_DELETE}
+          domain="movies"
+          deletePermission={PERMISSIONS.MOVIE_DELETE}
           label={label}
         />
       ),
@@ -305,7 +348,8 @@ export const GenresPage = createListPage({
           row={row}
           editPath={(item) => `/admin/genres/${item.id}/edit`}
           editPermission={PERMISSIONS.GENRE_UPDATE}
-          domain="genres" deletePermission={PERMISSIONS.GENRE_DELETE}
+          domain="genres"
+          deletePermission={PERMISSIONS.GENRE_DELETE}
           label={label}
         />
       ),
@@ -375,7 +419,8 @@ export const RoomsPage = createListPage({
           detailPath={roomDetailPath}
           editPath={roomEditPath}
           editPermission={PERMISSIONS.ROOM_UPDATE}
-          domain="rooms" deletePermission={PERMISSIONS.ROOM_DELETE}
+          domain="rooms"
+          deletePermission={PERMISSIONS.ROOM_DELETE}
           label={label}
         />
       ),
@@ -1008,7 +1053,8 @@ export const BranchListPage = createListPage({
           detailPath={branchDetailPath}
           editPath={branchEditPath}
           editPermission={PERMISSIONS.BRANCH_UPDATE}
-          domain="branches" deletePermission={PERMISSIONS.BRANCH_DELETE}
+          domain="branches"
+          deletePermission={PERMISSIONS.BRANCH_DELETE}
           label={label}
         />
       ),

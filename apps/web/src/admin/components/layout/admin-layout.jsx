@@ -224,7 +224,13 @@ function Sidebar({ collapsed, mobileOpen, onCloseMobile }) {
 }
 
 export function AdminLayout() {
-  return adminApi.source === 'http' ? <HttpAdminGate><AdminContent /></HttpAdminGate> : <AdminContent />;
+  return adminApi.source === 'http' ? (
+    <HttpAdminGate>
+      <AdminContent />
+    </HttpAdminGate>
+  ) : (
+    <AdminContent />
+  );
 }
 
 function AdminContent() {

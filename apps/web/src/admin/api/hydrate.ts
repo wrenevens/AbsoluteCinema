@@ -10,16 +10,23 @@ async function all<T>(resource: ReadResource<T>): Promise<T[]> {
   }
   return items;
 }
-function replace<T>(target: T[], incoming: T[]) { target.splice(0, target.length, ...incoming); }
+function replace<T>(target: T[], incoming: T[]) {
+  target.splice(0, target.length, ...incoming);
+}
 export function clearAdminDataset() {
   for (const rows of [branches, genres, movies, rooms, pricingRules]) rows.splice(0, rows.length);
 }
 export async function hydrateAdminDataset(api: AdminApi): Promise<string[]> {
   const [b, g, m, r, prices] = await Promise.all([
-    all(api.branches), all(api.genres), all(api.movies), all(api.rooms), all(api.pricingRules),
+    all(api.branches),
+    all(api.genres),
+    all(api.movies),
+    all(api.rooms),
+    all(api.pricingRules),
   ]);
-  for (const branch of b) branch.rooms = r.filter(room => room.branchId === branch.id).length;
-  for (const genre of g) genre.movieCount = m.filter(movie => movie.genres.includes(genre.name)).length;
+  for (const branch of b) branch.rooms = r.filter((room) => room.branchId === branch.id).length;
+  for (const genre of g)
+    genre.movieCount = m.filter((movie) => movie.genres.includes(genre.name)).length;
   replace(branches as unknown as Branch[], b);
   replace(genres as unknown as Genre[], g);
   replace(movies as unknown as Movie[], m);

@@ -4,7 +4,9 @@ const API_BASE_URL = import.meta.env.VITE_CORE_API_URL ?? 'http://localhost:3000
 
 /** Storage key the real auth flow will use once login is wired. */
 let accessToken: string | null = null;
-export function setAccessToken(token: string | null) { accessToken = token; }
+export function setAccessToken(token: string | null) {
+  accessToken = token;
+}
 
 interface ErrorBody {
   code?: string;
@@ -53,9 +55,16 @@ let refreshInFlight: Promise<void> | null = null;
 async function renew(): Promise<void> {
   if (!refreshInFlight) {
     refreshInFlight = request<{ accessToken: string }>('/auth/refresh', { method: 'POST' })
-      .then(session => { setAccessToken(session.accessToken); })
-      .catch(error => { setAccessToken(null); throw error; })
-      .finally(() => { refreshInFlight = null; });
+      .then((session) => {
+        setAccessToken(session.accessToken);
+      })
+      .catch((error) => {
+        setAccessToken(null);
+        throw error;
+      })
+      .finally(() => {
+        refreshInFlight = null;
+      });
   }
   return refreshInFlight;
 }
