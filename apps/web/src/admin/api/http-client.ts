@@ -3,7 +3,8 @@ import type { ListQuery, Paged, PaginationMeta } from './types';
 const API_BASE_URL = import.meta.env.VITE_CORE_API_URL ?? 'http://localhost:3000/api/v1';
 
 /** Storage key the real auth flow will use once login is wired. */
-const ACCESS_TOKEN_KEY = 'abscinema.accessToken';
+let accessToken: string | null = null;
+export function setAccessToken(token: string | null) { accessToken = token; }
 
 interface ErrorBody {
   code?: string;
@@ -33,8 +34,7 @@ export class AdminApiError extends Error {
 }
 
 function authHeaders(): Record<string, string> {
-  if (typeof window === 'undefined') return {};
-  const token = window.localStorage.getItem(ACCESS_TOKEN_KEY);
+  const token = accessToken;
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
@@ -49,8 +49,20 @@ function buildQuery(query?: ListQuery): string {
   return serialized ? `?${serialized}` : '';
 }
 
-async function requestResponse(path: string, init?: RequestInit): Promise<Response> {
+let refreshInFlight: Promise<void> | null = null;
+async function renew(): Promise<void> {
+  if (!refreshInFlight) {
+    refreshInFlight = request<{ accessToken: string }>('/auth/refresh', { method: 'POST' })
+      .then(session => { setAccessToken(session.accessToken); })
+      .catch(error => { setAccessToken(null); throw error; })
+      .finally(() => { refreshInFlight = null; });
+  }
+  return refreshInFlight;
+}
+async function requestResponse(path: string, init?: RequestInit, retry = true): Promise<Response> {
+  const sentToken = accessToken;
   const response = await fetch(`${API_BASE_URL}${path}`, {
+    credentials: 'include',
     ...init,
     headers: {
       Accept: 'application/json',
@@ -60,6 +72,10 @@ async function requestResponse(path: string, init?: RequestInit): Promise<Respon
     },
   });
 
+  if (response.status === 401 && retry && sentToken && !path.startsWith('/auth/')) {
+    if (sentToken === accessToken) await renew();
+    return requestResponse(path, init, false);
+  }
   if (!response.ok) {
     let body: Envelope<unknown> | null;
     try {

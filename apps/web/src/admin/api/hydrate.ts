@@ -1,56 +1,29 @@
-import type { AdminApi } from './contracts';
+import type { AdminApi, ReadResource } from './contracts';
 import { branches, genres, movies, pricingRules, rooms } from './dataset';
 import type { Branch, Genre, Movie, PricingRule, Room } from './types';
 
-/**
- * Mutate an array in place so module-level references held by the admin pages
- * (for example `rows: movies` in list-page configs) see hydrated data.
- */
-function replaceInPlace<T>(target: T[], incoming: T[]): void {
-  target.splice(0, target.length, ...incoming);
+async function all<T>(resource: ReadResource<T>): Promise<T[]> {
+  const first = await resource.list({ page: 1, limit: 100 });
+  const items = [...first.items];
+  for (let page = 2; page <= first.meta.totalPages; page++) {
+    items.push(...(await resource.list({ page, limit: 100 })).items);
+  }
+  return items;
 }
-
-/**
- * Pull the domains the backend already exposes into the mock dataset.
- * Domains that are not implemented yet stay on their seeded data, so the
- * portal remains usable while Core is built out.
- */
+function replace<T>(target: T[], incoming: T[]) { target.splice(0, target.length, ...incoming); }
+export function clearAdminDataset() {
+  for (const rows of [branches, genres, movies, rooms, pricingRules]) rows.splice(0, rows.length);
+}
 export async function hydrateAdminDataset(api: AdminApi): Promise<string[]> {
-  const tasks: Array<Promise<string>> = [
-    api.branches.list({ limit: 100 }).then((page) => {
-      if (page.items.length > 0) {
-        replaceInPlace(branches as unknown as Branch[], page.items);
-      }
-      return 'branches';
-    }),
-    api.genres.list({ limit: 100 }).then((page) => {
-      if (page.items.length > 0) {
-        replaceInPlace(genres as unknown as Genre[], page.items);
-      }
-      return 'genres';
-    }),
-    api.movies.list({ limit: 100 }).then((page) => {
-      if (page.items.length > 0) {
-        replaceInPlace(movies as unknown as Movie[], page.items);
-      }
-      return 'movies';
-    }),
-    api.rooms.list({ limit: 100 }).then((page) => {
-      if (page.items.length > 0) {
-        replaceInPlace(rooms as unknown as Room[], page.items);
-      }
-      return 'rooms';
-    }),
-    api.pricingRules.list({ limit: 100 }).then((page) => {
-      if (page.items.length > 0) {
-        replaceInPlace(pricingRules as unknown as PricingRule[], page.items);
-      }
-      return 'pricing-rules';
-    }),
-  ];
-
-  const results = await Promise.allSettled(tasks);
-  return results
-    .filter((result): result is PromiseFulfilledResult<string> => result.status === 'fulfilled')
-    .map((result) => result.value);
+  const [b, g, m, r, prices] = await Promise.all([
+    all(api.branches), all(api.genres), all(api.movies), all(api.rooms), all(api.pricingRules),
+  ]);
+  for (const branch of b) branch.rooms = r.filter(room => room.branchId === branch.id).length;
+  for (const genre of g) genre.movieCount = m.filter(movie => movie.genres.includes(genre.name)).length;
+  replace(branches as unknown as Branch[], b);
+  replace(genres as unknown as Genre[], g);
+  replace(movies as unknown as Movie[], m);
+  replace(rooms as unknown as Room[], r);
+  replace(pricingRules as unknown as PricingRule[], prices);
+  return ['branches', 'genres', 'movies', 'rooms', 'pricingRules'];
 }

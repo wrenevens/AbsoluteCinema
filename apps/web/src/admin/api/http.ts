@@ -148,11 +148,11 @@ function mapSeatPrice(dto: SeatPriceDto): PricingRule {
     format: dto.format,
     price: dto.price,
     status: 'active',
-    effectiveFrom: new Date().toISOString().slice(0, 10),
+    effectiveFrom: '',
   };
 }
 
-function movieBody(input: Partial<Movie>, genreIds: string[]) {
+function movieBody(input: Partial<Movie>, genreIds: string[] | undefined) {
   return {
     title: input.title,
     description: input.description,
@@ -269,7 +269,7 @@ export function createHttpAdminApi(): AdminApi {
           name: input.name,
           address: input.address,
           city: input.city,
-          phoneNumber: input.phone,
+          phoneNumber: input.phone === undefined ? undefined : input.phone || null,
         }),
       });
       return mapCinema(dto);
@@ -339,7 +339,7 @@ export function createHttpAdminApi(): AdminApi {
       const genreIds = input.genres ? await resolveGenreIds(input.genres) : undefined;
       const dto = await request<MovieDto>(`/movies/${id}`, {
         method: 'PATCH',
-        body: JSON.stringify(movieBody(input, genreIds ?? [])),
+        body: JSON.stringify(movieBody(input, genreIds)),
       });
       return mapMovie(dto, await genreLookup());
     },
