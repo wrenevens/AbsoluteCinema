@@ -276,6 +276,7 @@ export function SeatLayoutEditor({
   canEdit = true,
   roomName = 'phòng chiếu',
   showLegend = true,
+  placeableTypes = PLACEABLE_SEAT_TYPES,
   onNotice,
 }) {
   const containerRef = useRef(null);
@@ -474,7 +475,7 @@ export function SeatLayoutEditor({
         </Stage>
       </div>
 
-      {selected && menuLayout ? (
+      {canEdit && selected && menuLayout ? (
         <div
           ref={menuRef}
           role="menu"
@@ -487,7 +488,7 @@ export function SeatLayoutEditor({
             {selectedIsEmpty ? 'Ô trống' : seatTypeMeta[getCellType(selectedToken)]?.label}
           </div>
           <div className="p-1.5">
-            {PLACEABLE_SEAT_TYPES.map((type) => (
+            {placeableTypes.map((type) => (
               <button
                 key={type}
                 type="button"

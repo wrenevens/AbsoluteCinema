@@ -13,6 +13,9 @@ const schema = z.object({
   LOG_LEVEL: z.string().default('info'),
   CORE_PORT: z.coerce.number().int().positive().default(3000),
   /** Comma-separated list of allowed SPA origins. */
+  SERVICE_API_KEY: z.string().min(1).optional(),
+  PAYMENT_INTERNAL_URL: z.url().optional(),
+  PAYMENT_PORT: z.coerce.number().int().positive().default(3001),
   CORS_ORIGIN: z.string().min(1),
   /** Number of reverse proxies in front of the service (for client IPs in rate limits). */
   TRUST_PROXY: z.coerce.number().int().min(0).default(0),
@@ -57,6 +60,10 @@ export const config = {
   port: env.CORE_PORT,
   logLevel: env.LOG_LEVEL,
   corsOrigins,
+  payment: {
+    serviceKey: env.SERVICE_API_KEY,
+    url: env.PAYMENT_INTERNAL_URL ?? 'http://localhost:' + env.PAYMENT_PORT,
+  },
   trustProxy: env.TRUST_PROXY,
   auth: {
     accessSecret: env.JWT_ACCESS_SECRET,

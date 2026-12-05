@@ -51,10 +51,13 @@ export function cinemaDetail(id?: string) {
   });
 }
 
-export function auditoriumSeatLayout(id: string) {
+export const seatLayoutChannel = 'absolutecinema-seat-layout';
+
+export function auditoriumSeatLayout(id?: string) {
   return queryOptions({
     queryKey: ['auditoriums', id, 'seat-layout'],
-    queryFn: ({ signal }) => customerVenuesApi.getSeatLayout(id, signal),
+    queryFn: id ? ({ signal }) => customerVenuesApi.getSeatLayout(id, signal) : skipToken,
+    staleTime: 0,
   });
 }
 

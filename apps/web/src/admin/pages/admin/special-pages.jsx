@@ -1,4 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { adminApi } from '@/admin/api';
+import { BookingPolicyForm } from './booking-policy-form';
+import { request } from '@/admin/api/http-client';
+import { auditoriumSeatLayout, seatLayoutChannel } from '@/features/booking/venues';
 import { Link, useParams } from 'react-router-dom';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { ArrowRight, Check, CheckCircle2, Minus, Save, ScanLine } from 'lucide-react';
@@ -54,6 +59,18 @@ import {
 
 const compactCurrency = (value) => `${Math.round(value / 1000000)}M`;
 
+const coreSeatTypes = ['standard', 'vip', 'couple'];
+
+function toEditorLayout({ width, height, seats }) {
+  const cells = Array.from({ length: height }, () => Array(width).fill('empty'));
+  for (const { rowNo, colNo, type } of seats) {
+    const row = cells[rowNo - 1];
+    row[colNo - 1] = type === 'couple' ? 'couple-start' : type === 'regular' ? 'standard' : type;
+    if (type === 'couple') row[colNo] = 'couple-end';
+  }
+  return { rows: height, columns: width, cells };
+}
+
 export function SeatMapPage() {
   const { push } = useToast();
   const { can, branchId: authBranchId, isBranchScoped } = useAuth();
@@ -61,7 +78,11 @@ export function SeatMapPage() {
   const initialLayout = useMemo(() => getRoomLayout('PH-003'), []);
   const [branch, setBranch] = useState(authBranchId ?? branches[0]?.id ?? '');
   const [roomId, setRoomId] = useState('PH-003');
-  const [layout, setLayout] = useState(initialLayout);
+  const [mockLayout, setMockLayout] = useState(initialLayout);
+  const [draft, setDraft] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const queryClient = useQueryClient();
+  const isHttp = adminApi.source === 'http';
   const [dimensions, setDimensions] = useState({
     rows: String(initialLayout.rows),
     columns: String(initialLayout.columns),
@@ -77,6 +98,19 @@ export function SeatMapPage() {
     [effectiveBranch],
   );
 
+  const activeRoom = visibleRooms.find((item) => item.id === roomId);
+  const serverLayout = useQuery(auditoriumSeatLayout(isHttp ? activeRoom?.id : undefined));
+  const layout = isHttp
+    ? draft?.roomId === activeRoom?.id && draft
+      ? draft.layout
+      : serverLayout.data && toEditorLayout(serverLayout.data)
+    : mockLayout;
+
+  function setLayout(next) {
+    if (isHttp) setDraft({ roomId, layout: next });
+    else setMockLayout(next);
+  }
+
   useEffect(() => {
     if (!visibleRooms.some((item) => item.id === roomId)) {
       setRoomId(visibleRooms[0]?.id ?? 'PH-001');
@@ -84,11 +118,12 @@ export function SeatMapPage() {
   }, [roomId, visibleRooms]);
 
   useEffect(() => {
+    if (isHttp) return;
     const next = getRoomLayout(roomId);
-    setLayout(next);
+    setMockLayout(next);
     setDimensions({ rows: String(next.rows), columns: String(next.columns) });
     setDimensionErrors({});
-  }, [roomId]);
+  }, [isHttp, roomId]);
 
   const roomName = rooms.find((item) => item.id === roomId)?.name ?? 'phòng chiếu';
 
@@ -107,20 +142,63 @@ export function SeatMapPage() {
     push(`Đã tạo sơ đồ ${size.rows} × ${size.columns}, mặc định là ghế đơn.`, 'success');
   };
 
-  const handleSave = () => {
-    saveRoomLayout(roomId, layout);
-    push('Đã lưu sơ đồ ghế.', 'success');
+  const handleSave = async () => {
+    if (!layout || saving || !canEdit) return;
+    if (!isHttp) {
+      saveRoomLayout(roomId, layout);
+      push('Đã lưu sơ đồ ghế.', 'success');
+      return;
+    }
+    if (!activeRoom) return;
+
+    const seats = layout.cells.flatMap((row, rowIndex) =>
+      row.flatMap((cell, colIndex) => {
+        if (cell === 'empty' || cell === 'couple-end') return [];
+        const type = cell === 'couple-start' ? 'couple' : cell === 'standard' ? 'regular' : cell;
+        return [{ rowNo: rowIndex + 1, colNo: colIndex + 1, type }];
+      }),
+    );
+    if (!seats.length) {
+      push('Sơ đồ phải có ít nhất một ghế.', 'warning');
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const saved = await request(`/auditoriums/${encodeURIComponent(roomId)}/seats/layout`, {
+        method: 'PUT',
+        body: JSON.stringify({ seats }),
+      });
+      const { queryKey } = auditoriumSeatLayout(roomId);
+      await queryClient.cancelQueries({ queryKey, exact: true });
+      queryClient.setQueryData(queryKey, saved);
+      setDraft(null);
+      if (typeof BroadcastChannel !== 'undefined') {
+        const channel = new BroadcastChannel(seatLayoutChannel);
+        channel.postMessage(roomId);
+        channel.close();
+      }
+      push('Đã lưu sơ đồ ghế.', 'success');
+    } catch (error) {
+      push(`Không lưu được sơ đồ ghế. ${error.message}`, 'error');
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
     <VisualEditorTemplate
       title="Sơ đồ ghế"
-      description="Chọn chiều dài, chiều rộng rồi bấm Tiếp tục để tạo canvas. Click vào ô để đổi loại ghế hoặc xoá ghế; nhấp đôi để tạo ô trống."
+      description={
+        isHttp
+          ? 'Chọn phòng, chỉnh sơ đồ rồi bấm Lưu sơ đồ để áp dụng.'
+          : 'Chọn chiều dài, chiều rộng rồi bấm Tiếp tục để tạo canvas. Click vào ô để đổi loại ghế hoặc xoá ghế; nhấp đôi để tạo ô trống.'
+      }
       actions={
         <PermissionGate permission={PERMISSIONS.SEAT_MAP_UPDATE}>
-          <Button onClick={handleSave}>
+          <Button onClick={handleSave} disabled={!layout || saving || (isHttp && !draft)}>
             <Save size={16} aria-hidden="true" />
-            Lưu sơ đồ
+            {saving ? 'Đang lưu…' : 'Lưu sơ đồ'}
           </Button>
         </PermissionGate>
       }
@@ -136,7 +214,11 @@ export function SeatMapPage() {
             <Select
               id="seat-branch"
               value={effectiveBranch}
-              onChange={(event) => setBranch(event.target.value)}
+              disabled={saving}
+              onChange={(event) => {
+                setDraft(null);
+                setBranch(event.target.value);
+              }}
             >
               {visibleBranches.map((item) => (
                 <option key={item.id} value={item.id}>
@@ -152,7 +234,11 @@ export function SeatMapPage() {
             <Select
               id="seat-room"
               value={roomId}
-              onChange={(event) => setRoomId(event.target.value)}
+              disabled={saving}
+              onChange={(event) => {
+                setDraft(null);
+                setRoomId(event.target.value);
+              }}
             >
               {visibleRooms.map((item) => (
                 <option key={item.id} value={item.id}>
@@ -161,31 +247,47 @@ export function SeatMapPage() {
               ))}
             </Select>
           </div>
-          <div className={`min-w-0 ${canEdit ? '' : 'invisible'}`}>
-            <p className="mb-2 text-sm font-medium text-neutral-700">Kích thước sơ đồ</p>
-            <SeatLayoutSizeForm
-              idPrefix="seat"
-              values={dimensions}
-              onChange={setDimensions}
-              onContinue={handleContinue}
-              errors={dimensionErrors}
-            />
-          </div>
+          {isHttp ? (
+            <p className="text-sm text-neutral-600">
+              {layout && `Kích thước phòng: ${layout.rows} hàng × ${layout.columns} cột`}
+            </p>
+          ) : (
+            <div className={`min-w-0 ${canEdit ? '' : 'invisible'}`}>
+              <p className="mb-2 text-sm font-medium text-neutral-700">Kích thước sơ đồ</p>
+              <SeatLayoutSizeForm
+                idPrefix="seat"
+                values={dimensions}
+                onChange={setDimensions}
+                onContinue={handleContinue}
+                errors={dimensionErrors}
+              />
+            </div>
+          )}
           <p className="text-xs text-neutral-500 lg:col-span-3">
             {canEdit
-              ? `${countSeats(layout)} chỗ · Ghế đôi chiếm 2 cell ngang. Click vào cell để mở menu loại ghế.`
+              ? `${layout ? countSeats(layout) : 0} chỗ · Ghế đôi chiếm 2 cell ngang. Click vào cell để mở menu loại ghế.`
               : 'Bạn có quyền xem sơ đồ ghế, không có quyền chỉnh sửa.'}
           </p>
         </div>
       }
     >
-      <SeatLayoutEditor
-        layout={layout}
-        onChange={setLayout}
-        canEdit={canEdit}
-        roomName={roomName}
-        onNotice={push}
-      />
+      {layout ? (
+        <SeatLayoutEditor
+          key={roomId}
+          layout={layout}
+          onChange={setLayout}
+          canEdit={canEdit && !saving}
+          placeableTypes={isHttp ? coreSeatTypes : undefined}
+          roomName={roomName}
+          onNotice={push}
+        />
+      ) : serverLayout.isError ? (
+        <p role="alert">
+          Không tải được sơ đồ ghế. <Button onClick={() => serverLayout.refetch()}>Thử lại</Button>
+        </p>
+      ) : (
+        <p role="status">{activeRoom ? 'Đang tải sơ đồ ghế…' : 'Chưa có phòng chiếu.'}</p>
+      )}
     </VisualEditorTemplate>
   );
 }
@@ -826,6 +928,9 @@ export function SettingsPage() {
         </Button>
       }
       sections={[
+        ...(adminApi.source === 'http'
+          ? [{ title: 'Chính sách hủy vé và hoàn tiền', children: <BookingPolicyForm /> }]
+          : []),
         {
           title: 'Thông tin chung',
           description: 'Các thiết lập này áp dụng cho toàn bộ Admin Portal.',

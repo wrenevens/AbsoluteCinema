@@ -82,6 +82,8 @@ services:
     environment:
       <<: *backend-env
       CORE_PORT: 3000
+      PAYMENT_INTERNAL_URL: http://payment:3001
+      SERVICE_API_KEY: ${SERVICE_API_KEY}
       CORE_DB_HOST: postgres
       CORE_DB_PORT: 5432
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET}
@@ -104,6 +106,7 @@ services:
     environment:
       <<: *backend-env
       PAYMENT_PORT: 3001
+      SERVICE_API_KEY: ${SERVICE_API_KEY}
       PAYMENT_DB_HOST: postgres
       PAYMENT_DB_PORT: 5432
       PAYMENT_DB_NAME: ${PAYMENT_DB_NAME:-cinema_payment_db}

@@ -15,7 +15,7 @@ Web lấy `VITE_CORE_API_URL` từ `apps/web/.env.local`, mặc định là `htt
 
 Các module trong [`customer/api`](../../apps/web/src/customer/api) dùng chung `apiClient`. Feature giữ query key, cache, retry và xử lý trạng thái giao diện. Không có cấu hình Payment hoặc Notification trong web. Các yêu cầu liên dịch vụ nằm ở phía server theo kiến trúc dự án. [Mã mount route Core](../../services/core/src/app.ts)
 
-`GET /seat-prices` cần cột `format` trong `core.seat_prices` từ migration `20261202120007_align_layout_and_pricing.js`. `GET /combos` có đặc tả và đang chờ Core mount router. [Migration giá ghế](../../services/core/migrations/20261202120007_align_layout_and_pricing.js) · [Đặc tả Core](./core-api.md)
+The public Core catalog exposes active combos at `GET /combos`. The customer UI still uses preview combos.
 
 ## Hợp đồng cần chốt với backend
 

@@ -23,8 +23,13 @@ import { createAuthService } from './modules/auth/auth.service.js';
 import { createTokenService } from './modules/auth/token.service.js';
 import { createAuditoriumRepository } from './modules/auditoriums/auditorium.repository.js';
 import { createAuditoriumsRouter } from './modules/auditoriums/auditorium.router.js';
+import { createBookingsRouter } from './modules/bookings/booking.router.js';
+import { createBookingService } from './modules/bookings/booking.service.js';
+import { createBookingPolicyRouter } from './modules/bookings/policy.js';
 import { createCinemaRepository } from './modules/cinemas/cinema.repository.js';
 import { createCinemasRouter } from './modules/cinemas/cinema.router.js';
+import { createComboRepository } from './modules/combos/combo.repository.js';
+import { createCombosRouter } from './modules/combos/combo.router.js';
 import { createGenreRepository } from './modules/genres/genre.repository.js';
 import { createGenresRouter } from './modules/genres/genre.router.js';
 import { createMovieRepository } from './modules/movies/movie.repository.js';
@@ -33,6 +38,11 @@ import { createSeatPriceRepository } from './modules/seat-prices/seat-price.repo
 import { createSeatPricesRouter } from './modules/seat-prices/seat-price.router.js';
 import { createSeatRepository } from './modules/seats/seat.repository.js';
 import { createSeatsRouter } from './modules/seats/seat.router.js';
+import { createShowtimeOperations } from './modules/showtimes/showtime.operations.js';
+import { createShowtimeOperationsRouter } from './modules/showtimes/showtime.operations.router.js';
+import { createShowtimeRepository } from './modules/showtimes/showtime.repository.js';
+import { createShowtimesRouter } from './modules/showtimes/showtime.router.js';
+import { createCheckInRouter } from './modules/tickets/check-in.router.js';
 import { createUserRepository } from './modules/users/user.repository.js';
 import { createUsersRouter } from './modules/users/user.router.js';
 
@@ -53,12 +63,14 @@ export function createApp(): express.Express {
     redact: {
       paths: [
         'req.headers.authorization',
+        'req.headers["x-booking-session"]',
         'req.headers.cookie',
         'res.headers["set-cookie"]',
         'req.body.password',
         'req.body.currentPassword',
         'req.body.newPassword',
         'req.body.token',
+        'req.body.qrToken',
       ],
       censor: '[REDACTED]',
     },
@@ -128,6 +140,12 @@ export function createApp(): express.Express {
       secureCookie: config.auth.secureCookie,
     }),
   );
+  app.use('/api/v1', createBookingsRouter(createBookingService(db), authenticate));
+  app.use('/api/v1', createBookingPolicyRouter(db, authenticate));
+  app.use('/api/v1', createCombosRouter(createComboRepository(db), authenticate));
+  app.use('/api/v1', createShowtimesRouter(createShowtimeRepository(db)));
+  app.use('/api/v1', createShowtimeOperationsRouter(createShowtimeOperations(db), authenticate));
+  app.use('/api/v1', createCheckInRouter(db, authenticate));
   app.use('/api/v1', createUsersRouter(createUserRepository(db), authenticate));
   app.use('/api/v1', createGenresRouter(createGenreRepository(db), authenticate));
   app.use('/api/v1', createMoviesRouter(createMovieRepository(db), authenticate));

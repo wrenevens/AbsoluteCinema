@@ -12,6 +12,7 @@ import swaggerUi from 'swagger-ui-express';
 import YAML from 'yaml';
 import { config } from './config.js';
 import { db } from './db.js';
+import { createSimulationRouter } from './simulation.js';
 import { ApiError, errorHandler } from './http/errors.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -36,7 +37,11 @@ export function createApp(): express.Express {
   });
   app.use(
     pinoHttp<Request, Response>({
-      logger: pino({ name: 'payment-service', level: config.logLevel }),
+      logger: pino({
+        name: 'payment-service',
+        level: config.logLevel,
+        redact: ['req.headers["x-service-key"]'],
+      }),
       genReqId: (req) => req.id ?? randomUUID(),
       autoLogging: { ignore: (req) => req.url === '/health' },
     }),
@@ -59,7 +64,7 @@ export function createApp(): express.Express {
     }
   });
 
-  // Payment endpoints will be added here once docs/api/payment-api.md is frozen.
+  app.use('/api/v1', createSimulationRouter(db, config.serviceKey));
   app.use((req: Request, _res: Response, next: NextFunction) => {
     next(new ApiError(404, 'RESOURCE_NOT_FOUND', `No route for ${req.method} ${req.path}.`));
   });

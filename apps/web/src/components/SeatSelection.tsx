@@ -1,5 +1,5 @@
-import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   formatBookingPrice,
@@ -10,7 +10,7 @@ import {
   type PreviewShowtime,
 } from '../features/booking/preview';
 import { seatPricesQuery } from '../features/booking/pricing';
-import { auditoriumSeatLayout, seatLabel } from '../features/booking/venues';
+import { auditoriumSeatLayout, seatLabel, seatLayoutChannel } from '../features/booking/venues';
 import { BookingContactPreview } from './BookingContactPreview';
 import { BookingSummary } from './BookingSummary';
 import { CatalogStatus } from './CatalogStatus';
@@ -27,7 +27,23 @@ export function SeatSelection({
 }) {
   const [seatIds, setSeatIds] = useState<string[]>([]);
   const [comboQuantities, setComboQuantities] = useState<ComboQuantities>({});
-  const layout = useQuery(auditoriumSeatLayout(showtime.auditorium.id));
+  const auditoriumId = showtime.auditorium.id;
+  const queryClient = useQueryClient();
+  const layout = useQuery(auditoriumSeatLayout(auditoriumId));
+
+  useEffect(() => {
+    if (typeof BroadcastChannel === 'undefined') return;
+    const channel = new BroadcastChannel(seatLayoutChannel);
+    channel.onmessage = ({ data }) => {
+      if (data === auditoriumId) {
+        void queryClient.invalidateQueries({
+          queryKey: auditoriumSeatLayout(auditoriumId).queryKey,
+          exact: true,
+        });
+      }
+    };
+    return () => channel.close();
+  }, [auditoriumId, queryClient]);
   const priceQuery = useQuery(seatPricesQuery);
   const prices = new Map(
     priceQuery.data

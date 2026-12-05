@@ -13,6 +13,9 @@ export const PERMISSIONS = [
   'genres:write',
   'movies:write',
   'combos:write',
+  'booking-policy:manage',
+  'showtimes:manage',
+  'tickets:check-in',
   'seat-prices:write',
   'users:manage',
 ] as const;
@@ -20,8 +23,8 @@ export type Permission = (typeof PERMISSIONS)[number];
 
 const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   customer: [],
-  staff: [],
-  manager: ['venues:write'],
+  staff: ['tickets:check-in'],
+  manager: ['venues:write', 'showtimes:manage', 'tickets:check-in'],
   admin: PERMISSIONS,
 };
 

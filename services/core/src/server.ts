@@ -1,6 +1,7 @@
 import { createApp } from './app.js';
 import { config } from './config.js';
 import { db } from './db.js';
+import { processRefunds } from './modules/bookings/payment-client.js';
 import { createAuthRepository } from './modules/auth/auth.repository.js';
 
 const app = createApp();
@@ -21,6 +22,18 @@ function cleanup(): void {
 }
 const cleanupTimer = setInterval(cleanup, 60_000);
 cleanupTimer.unref();
+let refundsRunning: Promise<void> | undefined;
+const refundTimer = setInterval(() => {
+  if (stopping || refundsRunning) return;
+  refundsRunning = processRefunds(db)
+    .catch(() => {
+      console.warn('Refund processing failed; will retry.');
+    })
+    .finally(() => {
+      refundsRunning = undefined;
+    });
+}, 10_000);
+refundTimer.unref();
 cleanup();
 const server = app.listen(config.port, () => {
   console.log(`core-service listening on http://localhost:${config.port}`);
@@ -30,8 +43,9 @@ async function shutdown(): Promise<void> {
   if (stopping) return;
   stopping = true;
   clearInterval(cleanupTimer);
+  clearInterval(refundTimer);
   server.close(async () => {
-    await cleanupRunning;
+    await Promise.all([cleanupRunning, refundsRunning]);
     await db.destroy();
     process.exit(0);
   });

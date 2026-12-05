@@ -105,6 +105,7 @@ export function applySeatType(layout, rowIndex, columnIndex, type) {
 
   if (type === 'couple') {
     if (columnIndex >= next.columns - 1) return layout;
+    clearCouplePartner(next.cells, rowIndex, columnIndex + 1);
     next.cells[rowIndex][columnIndex] = TOKENS.coupleStart;
     next.cells[rowIndex][columnIndex + 1] = TOKENS.coupleEnd;
     return next;
@@ -133,8 +134,7 @@ export function isEmptyCell(token) {
 /** Số ghế đơn tương đương; ghế đôi được tính là 2 chỗ. */
 export function countSeats(layout) {
   return layout.cells.reduce(
-    (total, row) =>
-      total + row.reduce((sum, token) => sum + (token === TOKENS.coupleEnd ? 0 : 1), 0),
+    (total, row) => total + row.reduce((sum, token) => sum + (token === TOKENS.empty ? 0 : 1), 0),
     0,
   );
 }

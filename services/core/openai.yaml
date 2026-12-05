@@ -36,7 +36,860 @@ tags:
   - name: Genres
     description: Genre catalog CRUD operations
 
+  - name: Combos
+  - name: Showtimes
+
 paths:
+  /admin/booking-policy:
+    get:
+      tags:
+        - Booking Policy
+      summary: Read system booking policy
+      security: &a1
+        - &a2
+          bearerAuth: []
+      responses:
+        '200':
+          description: Successful request
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - success
+                  - data
+                  - meta
+                properties:
+                  success:
+                    const: true
+                  data:
+                    $ref: '#/components/schemas/BookingPolicy'
+                  meta:
+                    type: 'null'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    put:
+      tags:
+        - Booking Policy
+      summary: Replace system booking policy
+      security: *a1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BookingPolicy'
+      responses:
+        '200':
+          description: Successful request
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - success
+                  - data
+                  - meta
+                properties:
+                  success:
+                    const: true
+                  data:
+                    $ref: '#/components/schemas/BookingPolicy'
+                  meta:
+                    type: 'null'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+  /showtimes/{showtimeId}/hold:
+    parameters:
+      - name: showtimeId
+        in: path
+        required: true
+        schema: &a3
+          type: string
+          format: uuid
+    put:
+      tags:
+        - Bookings
+      summary: Hold up to eight seats for five minutes
+      security: &a5
+        - {}
+        - *a2
+      parameters: &a6
+        - &a7
+          name: X-Booking-Session
+          in: header
+          required: true
+          schema: &a11
+            type: string
+            minLength: 43
+            maxLength: 43
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - seatIds
+              properties:
+                seatIds: &a4
+                  type: array
+                  items: *a3
+                  minItems: 1
+                  maxItems: 8
+                  uniqueItems: true
+      responses:
+        '200':
+          description: Successful request
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - success
+                  - data
+                  - meta
+                properties:
+                  success:
+                    const: true
+                  data:
+                    type: object
+                    additionalProperties: false
+                    required:
+                      - seatIds
+                      - expiresAt
+                    properties:
+                      seatIds: *a4
+                      expiresAt:
+                        type: string
+                        format: date-time
+                  meta:
+                    type: 'null'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+    delete:
+      tags:
+        - Bookings
+      summary: Release seats held by this session
+      security: *a5
+      parameters: *a6
+      responses:
+        '204':
+          description: Hold released
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /bookings:
+    post:
+      tags:
+        - Bookings
+      summary: Create a pending booking from held seats
+      security: *a5
+      parameters:
+        - *a7
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: *a3
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - showtimeId
+                - seatIds
+                - contactName
+                - contactEmail
+              properties:
+                showtimeId: *a3
+                seatIds: *a4
+                contactName:
+                  type: string
+                  maxLength: 100
+                contactEmail:
+                  type: string
+                  format: email
+                combos:
+                  type: array
+                  maxItems: 20
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required:
+                      - comboId
+                      - quantity
+                    properties:
+                      comboId: *a3
+                      quantity:
+                        type: integer
+                        minimum: 1
+                        maximum: 20
+      responses:
+        '200':
+          description: Idempotent retry
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - success
+                  - data
+                  - meta
+                properties:
+                  success:
+                    const: true
+                  data: &a8
+                    $ref: '#/components/schemas/BookingSummary'
+                  meta:
+                    type: 'null'
+        '201':
+          description: Booking created
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - success
+                  - data
+                  - meta
+                properties:
+                  success:
+                    const: true
+                  data: *a8
+                  meta:
+                    type: 'null'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /bookings/lookup:
+    post:
+      tags:
+        - Bookings
+      summary: Look up booking status by code and email
+      requestBody: &a9
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - code
+                - contactEmail
+              properties:
+                code:
+                  type: string
+                  minLength: 10
+                  maxLength: 10
+                contactEmail:
+                  type: string
+                  format: email
+      responses:
+        '200':
+          description: Successful request
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - success
+                  - data
+                  - meta
+                properties:
+                  success:
+                    const: true
+                  data: &a10
+                    $ref: '#/components/schemas/BookingLookupSummary'
+                  meta:
+                    type: 'null'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /bookings/lookup/cancel:
+    post:
+      tags:
+        - Bookings
+      summary: Cancel a guest booking using its code and email
+      requestBody: *a9
+      responses:
+        '200':
+          description: Successful request
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - success
+                  - data
+                  - meta
+                properties:
+                  success:
+                    const: true
+                  data: *a10
+                  meta:
+                    type: 'null'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /bookings/{bookingId}:
+    parameters:
+      - &a12
+        name: bookingId
+        in: path
+        required: true
+        schema: *a3
+    get:
+      tags:
+        - Bookings
+      summary: Read an owned booking and refund state
+      security: *a5
+      parameters: &a13
+        - name: X-Booking-Session
+          in: header
+          required: false
+          schema: *a11
+      responses:
+        '200':
+          description: Successful request
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - success
+                  - data
+                  - meta
+                properties:
+                  success:
+                    const: true
+                  data:
+                    $ref: '#/components/schemas/BookingDetail'
+                  meta:
+                    type: 'null'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /bookings/{bookingId}/cancel:
+    parameters:
+      - *a12
+    post:
+      tags:
+        - Bookings
+      summary: Cancel an owned booking using the current policy
+      security: *a5
+      parameters: *a13
+      responses:
+        '200':
+          description: Successful request
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - success
+                  - data
+                  - meta
+                properties:
+                  success:
+                    const: true
+                  data: *a8
+                  meta:
+                    type: 'null'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /bookings/{bookingId}/payment:
+    parameters:
+      - *a12
+    post:
+      tags:
+        - Bookings
+      summary: Confirm a simulated payment
+      security: *a5
+      parameters: *a13
+      responses:
+        '200':
+          description: Successful request
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - success
+                  - data
+                  - meta
+                properties:
+                  success:
+                    const: true
+                  data:
+                    $ref: '#/components/schemas/BookingDetail'
+                  meta:
+                    type: 'null'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          description: Payment service unavailable
+  /me/bookings:
+    get:
+      tags:
+        - Bookings
+      summary: List bookings for the signed-in account
+      security: *a1
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Paginated account bookings
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - success
+                  - data
+                  - meta
+                properties:
+                  success:
+                    const: true
+                  data:
+                    type: array
+                    items: *a8
+                  meta:
+                    type: object
+                    required:
+                      - pagination
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /cinemas/{cinemaId}/showtimes/{showtimeId}/check-in:
+    post:
+      tags: [Showtimes]
+      summary: Check in a paid ticket
+      description: Requires staff, a manager from this cinema, or an admin. A repeated scan keeps the original timestamp.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: cinemaId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: showtimeId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [qrToken]
+              properties:
+                qrToken: { type: string, pattern: '^[a-f0-9]{64}$' }
+      responses:
+        '200':
+          description: Ticket checked in
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data, meta]
+                properties:
+                  success: { const: true }
+                  meta: { type: 'null' }
+                  data:
+                    type: object
+                    required: [bookingId, status, checkedInAt, alreadyCheckedIn]
+                    properties:
+                      bookingId: { type: string, format: uuid }
+                      status: { const: checked_in }
+                      checkedInAt: { type: string, format: date-time }
+                      alreadyCheckedIn: { type: boolean }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableContent' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /cinemas/{cinemaId}/showtimes:
+    parameters:
+      - { name: cinemaId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Showtimes]
+      summary: List showtimes for a cinema
+      description: Requires an admin or a manager assigned to this cinema.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/Limit' }
+      responses:
+        '200':
+          description: Paginated cinema showtimes
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data, meta]
+                properties:
+                  success: { const: true }
+                  data: { type: array, items: { $ref: '#/components/schemas/ManagedShowtime' } }
+                  meta: { type: object, required: [pagination] }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Showtimes]
+      summary: Create a draft showtime
+      description: Requires an admin or a manager assigned to this cinema.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ShowtimeSchedule' }
+      responses:
+        '201':
+          description: Showtime
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data, meta]
+                properties:
+                  success: { const: true }
+                  data: { $ref: '#/components/schemas/ManagedShowtime' }
+                  meta: { type: 'null' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableContent' }
+  /cinemas/{cinemaId}/showtimes/{showtimeId}:
+    parameters:
+      - { name: cinemaId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: showtimeId, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      tags: [Showtimes]
+      summary: Edit a draft or scheduled showtime
+      description: Requires an admin or a manager assigned to this cinema.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ShowtimeSchedule' }
+      responses:
+        '200':
+          description: Showtime
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data, meta]
+                properties:
+                  success: { const: true }
+                  data: { $ref: '#/components/schemas/ManagedShowtime' }
+                  meta: { type: 'null' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableContent' }
+  /cinemas/{cinemaId}/showtimes/{showtimeId}/status:
+    parameters:
+      - { name: cinemaId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: showtimeId, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      tags: [Showtimes]
+      summary: Advance a showtime status
+      description: Requires an admin or a manager assigned to this cinema.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ShowtimeTransition' }
+      responses:
+        '200':
+          description: Showtime
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data, meta]
+                properties:
+                  success: { const: true }
+                  data: { $ref: '#/components/schemas/ManagedShowtime' }
+                  meta: { type: 'null' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableContent' }
+  /combos:
+    get:
+      tags: [Combos]
+      summary: List active combos
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+        - { name: search, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: sortBy, in: query, schema: { enum: [name, price, createdAt], default: name } }
+        - { name: sortOrder, in: query, schema: { enum: [asc, desc], default: asc } }
+      responses:
+        '200':
+          description: Paginated combo catalog
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data, meta]
+                properties:
+                  success: { const: true }
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/Combo' }
+                  meta:
+                    {
+                      type: object,
+                      required: [pagination],
+                      properties:
+                        {
+                          pagination:
+                            {
+                              type: object,
+                              required: [page, limit, totalItems, totalPages],
+                              properties:
+                                {
+                                  page: { type: integer },
+                                  limit: { type: integer },
+                                  totalItems: { type: integer },
+                                  totalPages: { type: integer },
+                                },
+                            },
+                        },
+                    }
+        '400': { $ref: '#/components/responses/BadRequest' }
+    post:
+      tags: [Combos]
+      summary: Create a combo (admin)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - { $ref: '#/components/schemas/ComboInput' }
+                - { required: [name, price] }
+      responses:
+        '201':
+          description: Combo created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data, meta]
+                properties:
+                  success: { const: true }
+                  data: { $ref: '#/components/schemas/Combo' }
+                  meta: { type: 'null' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/UnprocessableContent' }
+  /combos/{comboId}:
+    parameters:
+      - { name: comboId, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      tags: [Combos]
+      summary: Update an active combo (admin)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ComboInput' }
+      responses:
+        '200':
+          description: Combo updated
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data, meta]
+                properties:
+                  success: { const: true }
+                  data: { $ref: '#/components/schemas/Combo' }
+                  meta: { type: 'null' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/UnprocessableContent' }
+    delete:
+      tags: [Combos]
+      summary: Archive an active combo (admin)
+      security: [{ bearerAuth: [] }]
+      responses:
+        '204': { description: Combo archived }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /showtimes:
+    get:
+      tags: [Showtimes]
+      summary: List future showtimes on sale
+      description: Date and time filters use Asia/Ho_Chi_Minh. Date and minute bounds are inclusive.
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+        - { name: cinemaId, in: query, schema: { type: string, format: uuid } }
+        - { name: movieId, in: query, schema: { type: string, format: uuid } }
+        - { name: format, in: query, schema: { enum: ['2D', '3D', IMAX] } }
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+        - { name: timeFrom, in: query, schema: { type: string, example: '09:30' } }
+        - { name: timeTo, in: query, schema: { type: string, example: '21:00' } }
+      responses:
+        '200':
+          description: Paginated showtime list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data, meta]
+                properties:
+                  success: { const: true }
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/PublicShowtime' }
+                  meta:
+                    {
+                      type: object,
+                      required: [pagination],
+                      properties:
+                        {
+                          pagination:
+                            {
+                              type: object,
+                              required: [page, limit, totalItems, totalPages],
+                              properties:
+                                {
+                                  page: { type: integer },
+                                  limit: { type: integer },
+                                  totalItems: { type: integer },
+                                  totalPages: { type: integer },
+                                },
+                            },
+                        },
+                    }
+        '400': { $ref: '#/components/responses/BadRequest' }
+  /showtimes/{showtimeId}:
+    parameters:
+      - { name: showtimeId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Showtimes]
+      summary: Read a future showtime on sale
+      responses:
+        '200':
+          description: Showtime detail
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data, meta]
+                properties:
+                  success: { const: true }
+                  data: { $ref: '#/components/schemas/PublicShowtime' }
+                  meta: { type: 'null' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /showtimes/{showtimeId}/seats:
+    parameters:
+      - { name: showtimeId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Showtimes]
+      summary: Read seat availability for a future showtime on sale
+      responses:
+        '200':
+          description: Room dimensions and seats with available, held or sold status
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data, meta]
+                properties:
+                  success: { const: true }
+                  data: { $ref: '#/components/schemas/ShowtimeSeatLayout' }
+                  meta: { type: 'null' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /cinemas:
     get:
       tags: [Cinemas]
@@ -1874,6 +2727,177 @@ components:
         default: 20
 
   schemas:
+    BookingPolicy:
+      type: object
+      additionalProperties: false
+      required:
+        - paidCancellationEnabled
+        - cancellationCutoffMinutes
+        - refundPercent
+      properties:
+        paidCancellationEnabled:
+          type: boolean
+        cancellationCutoffMinutes:
+          type: integer
+          minimum: 0
+          maximum: 10080
+        refundPercent:
+          type: integer
+          minimum: 0
+          maximum: 100
+    BookingSummary:
+      type: object
+      additionalProperties: false
+      required:
+        - bookingId
+        - code
+        - showtimeId
+        - totalAmount
+        - status
+        - expiresAt
+      properties:
+        bookingId: &a1
+          type: string
+          format: uuid
+        code: &a2
+          type: string
+        showtimeId: *a1
+        totalAmount: &a3
+          type: integer
+        status: &a4
+          enum:
+            - pending
+            - paid
+            - checked_in
+            - expired
+            - cancelled
+        expiresAt: &a5
+          type: string
+          format: date-time
+    BookingLookupSummary:
+      type: object
+      additionalProperties: false
+      required:
+        - code
+        - showtimeId
+        - totalAmount
+        - status
+        - expiresAt
+      properties:
+        code: *a2
+        showtimeId: *a1
+        totalAmount: *a3
+        status: *a4
+        expiresAt: *a5
+    BookingDetail:
+      type: object
+      additionalProperties: false
+      required:
+        - bookingId
+        - code
+        - showtimeId
+        - totalAmount
+        - status
+        - expiresAt
+      properties:
+        bookingId: *a1
+        code: *a2
+        showtimeId: *a1
+        totalAmount: *a3
+        status: *a4
+        expiresAt: *a5
+        qrToken: *a2
+        refund:
+          anyOf:
+            - type: object
+              additionalProperties: false
+              required:
+                - amount
+                - status
+              properties:
+                amount: *a3
+                status:
+                  enum:
+                    - refunded
+                    - pending
+            - type: 'null'
+    Combo:
+      type: object
+      required: [id, name, price, description, imageUrl, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        price: { type: integer }
+        description: { type: [string, 'null'] }
+        imageUrl: { type: [string, 'null'] }
+        createdAt: { type: string, format: date-time }
+    PublicShowtime:
+      type: object
+      required: [id, cinemaId, auditoriumId, movieId, startsAt, endsAt, format, status]
+      properties:
+        id: { type: string, format: uuid }
+        cinemaId: { type: string, format: uuid }
+        auditoriumId: { type: string, format: uuid }
+        movieId: { type: string, format: uuid }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+        format: { enum: ['2D', '3D', IMAX] }
+        status: { const: on_sale }
+    ManagedShowtime:
+      type: object
+      required: [id, cinemaId, auditoriumId, movieId, startsAt, endsAt, format, status]
+      properties:
+        id: { type: string, format: uuid }
+        cinemaId: { type: string, format: uuid }
+        auditoriumId: { type: [string, 'null'], format: uuid }
+        movieId: { type: string, format: uuid }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+        format: { enum: ['2D', '3D', IMAX] }
+        status: { enum: [draft, scheduled, on_sale, started, completed, cancelled] }
+    ShowtimeSchedule:
+      type: object
+      additionalProperties: false
+      required: [auditoriumId, movieId, startsAt, endsAt, format]
+      properties:
+        auditoriumId: { type: string, format: uuid }
+        movieId: { type: string, format: uuid }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+        format: { enum: ['2D', '3D', IMAX] }
+    ShowtimeTransition:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status: { enum: [scheduled, on_sale, started, completed] }
+    ShowtimeSeatLayout:
+      type: object
+      required: [auditoriumId, width, height, seats]
+      properties:
+        auditoriumId: { type: string, format: uuid }
+        width: { type: integer }
+        height: { type: integer }
+        seats:
+          type: array
+          items:
+            type: object
+            required: [seatId, rowNo, colNo, type, status]
+            properties:
+              seatId: { type: string, format: uuid }
+              rowNo: { type: integer }
+              colNo: { type: integer }
+              type: { enum: [regular, vip, couple] }
+              status: { enum: [available, held, sold] }
+    ComboInput:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        price: { type: integer, minimum: 0, maximum: 2147483647 }
+        description: { type: [string, 'null'], maxLength: 2000 }
+        imageUrl: { type: [string, 'null'], maxLength: 2048 }
     SeatType:
       type: string
       enum: [regular, vip, couple]

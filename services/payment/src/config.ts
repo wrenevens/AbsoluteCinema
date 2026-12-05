@@ -10,6 +10,7 @@ const schema = z.object({
   NODE_ENV: z.string().default('development'),
   LOG_LEVEL: z.string().default('info'),
   PAYMENT_PORT: z.coerce.number().int().positive().default(3001),
+  SERVICE_API_KEY: z.string().min(1).optional(),
   CORS_ORIGIN: z.string().min(1),
   PAYMENT_DB_HOST: z.string().min(1),
   PAYMENT_DB_PORT: z.coerce.number().int().positive(),
@@ -30,6 +31,7 @@ export const config = {
   env: env.NODE_ENV,
   port: env.PAYMENT_PORT,
   logLevel: env.LOG_LEVEL,
+  serviceKey: env.SERVICE_API_KEY,
   corsOrigin: env.CORS_ORIGIN,
   db: {
     host: env.PAYMENT_DB_HOST,

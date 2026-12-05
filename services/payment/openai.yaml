@@ -4,7 +4,7 @@ info:
   version: 0.1.0-draft
   description: |
     Draft OpenAPI spec for the Payment service.
-    Current implementation exposes health endpoints only; payment endpoints are planned in `docs/api/payment-api.md`.
+    This implementation exposes health endpoints and internal simulated capture and refund operations.
 servers:
   - url: http://localhost:3001
     description: Local development
@@ -15,6 +15,126 @@ tags:
     description: Planned payment endpoints (draft)
 
 paths:
+  /api/v1/internal/simulated-payments/{bookingId}:
+    put:
+      tags:
+        - Payments
+      summary: Capture a simulated payment
+      parameters:
+        - &a1
+          name: bookingId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-Service-Key
+          in: header
+          required: true
+          schema: &a2
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - amount
+                - expiresAt
+              properties:
+                amount: &a3
+                  type: integer
+                expiresAt:
+                  type: string
+                  format: date-time
+      responses:
+        '200':
+          description: Successful request
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - success
+                  - data
+                  - meta
+                properties:
+                  success:
+                    const: true
+                  data:
+                    type: object
+                    additionalProperties: false
+                    required:
+                      - status
+                    properties:
+                      status:
+                        const: succeeded
+                  meta:
+                    type: 'null'
+        '401':
+          description: Invalid service credentials
+        '404':
+          description: Payment not found
+        '409':
+          description: Conflicting amount or expired checkout
+        '422':
+          description: Invalid payment input
+  /api/v1/internal/simulated-payments/{bookingId}/refund:
+    put:
+      tags:
+        - Payments
+      summary: Record a simulated refund
+      parameters:
+        - *a1
+        - name: X-Service-Key
+          in: header
+          required: true
+          schema: *a2
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - amount
+              properties:
+                amount: *a3
+      responses:
+        '200':
+          description: Successful request
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - success
+                  - data
+                  - meta
+                properties:
+                  success:
+                    const: true
+                  data:
+                    type: object
+                    additionalProperties: false
+                    required:
+                      - status
+                    properties:
+                      status:
+                        const: refunded
+                  meta:
+                    type: 'null'
+        '401':
+          description: Invalid service credentials
+        '404':
+          description: Payment not found
+        '409':
+          description: Conflicting amount or expired checkout
+        '422':
+          description: Invalid payment input
   /health:
     get:
       tags: [Health]

@@ -27,8 +27,8 @@ explicitly deferred so an unfinished design cannot block CRUD work.
 | Seat pricing | READY | Yes |
 | Combo | READY | Yes |
 | Authentication / authorization | READY | Yes (§9) |
-| Showtime | ON WORKING | Deferred (§10) |
-| Booking | ON WORKING | Deferred (§10) |
+| Showtime | Reads and scheduling implemented (draft) | See section 6.8 |
+| Booking | Hold, checkout, lookup, history and cancellation implemented (draft) | See section 6.10 |
 | Payment | ON WORKING | [payment-api.md](./payment-api.md) |
 | Notification | Not started | [notification-api.md](./notification-api.md) |
 
@@ -392,6 +392,41 @@ path parameter); negative price → `422 VALIDATION_ERROR` (DB check
 
 ---
 
+### 6.8 Showtime reads and scheduling (implemented draft)
+
+- `GET /showtimes` returns future `on_sale` showtimes. Supports `page`, `limit`, `cinemaId`, `movieId`, `format`, inclusive `from`/`to` dates (YYYY-MM-DD), and inclusive `timeFrom`/`timeTo` local minutes (HH:mm) in Asia/Ho_Chi_Minh. Sorts by start time, then ID.
+- `GET /showtimes/:showtimeId` returns `id`, `cinemaId`, `auditoriumId`, `movieId`, `startsAt`, `endsAt`, `format` and `status`.
+- `GET /showtimes/:showtimeId/seats` returns `auditoriumId`, `width`, `height` and `seats` with `seatId`, `rowNo`, `colNo`, `type` and `status`. Paid and checked-in bookings are `sold`. Unexpired holds and pending bookings are `held`. Other active seats are `available`. The response is a snapshot at read time.
+
+Detail and layout return 404 for showtimes outside the public list.
+
+Admins and managers can use `GET /cinemas/:cinemaId/showtimes` to list all
+states in a cinema, `POST /cinemas/:cinemaId/showtimes` to create a draft,
+`PUT /cinemas/:cinemaId/showtimes/:showtimeId` to replace the schedule of a
+draft or scheduled showtime, and `PATCH /cinemas/:cinemaId/showtimes/:showtimeId/status`
+to advance `draft -> scheduled -> on_sale -> started -> completed`. Managers
+are scoped to their assigned cinema. Create and edit accept `auditoriumId`,
+`movieId`, `startsAt`, `endsAt` and `format`. The status request accepts
+`{ "status": "..." }`. Room overlap returns `409 SHOWTIME_OVERLAP`; opening
+sales requires a future start and an active seat. Repeating the current status
+is idempotent. Cancellation with booking/refund effects is deferred.
+
+### 6.9 Ticket check-in (implemented draft)
+
+`POST /cinemas/:cinemaId/showtimes/:showtimeId/check-in` accepts
+`{ "qrToken": "..." }` (64 lowercase hex characters) from staff, managers
+and admins. Staff and managers are scoped to their cinema. Paid tickets for
+`on_sale` or `started` showtimes can be checked in. A repeated scan returns
+the same `checkedInAt` and marks `alreadyCheckedIn: true` so the operator
+can identify a duplicate. The response excludes contact information.
+
+### 6.10 Checkout and cancellation (implemented draft)
+
+- Hold seats with `PUT /showtimes/:showtimeId/hold` using `{seatIds}` (1-8 unique IDs), and release them with `DELETE /showtimes/:showtimeId/hold`. Use a client-generated base64url session secret from 32 cryptographically random bytes in `X-Booking-Session`. Supply a bearer token as well for account checkout. A hold lasts up to five minutes and is capped at show start. Replacing the selection preserves its previous expiry.
+- Create an order with `POST /bookings`, the hold session header and a UUID `Idempotency-Key`. Core reads current seat and combo prices from PostgreSQL and transfers reservations in one transaction. The order shares the hold expiry. `POST /bookings/:bookingId/payment` confirms a simulated payment through Payment and returns the QR token on success.
+- `GET /bookings/:bookingId` and `POST /bookings/:bookingId/cancel` require the signed-in booking owner or the original guest session. `GET /me/bookings` lists the signed-in owner's bookings. `POST /bookings/lookup` accepts `{code, contactEmail}` and returns a minimal summary. Guests can also cancel with the same proof at `POST /bookings/lookup/cancel`.
+- Admins read and replace the policy with `GET/PUT /admin/booking-policy`. It applies at the time of cancellation to paid tickets and defaults to cancellations enabled, 120 minutes of advance notice, and 100% refunded. The percentage is applied to the entire paid amount in integer VND, rounded down. Cancelling releases the seat and queues any positive simulated refund in the same transaction. Core retries the Payment call and exposes `pending` or `refunded` in booking detail.
+
 ## 7. Access control for frozen resources
 
 | Operation | Guest | Customer | Staff | Manager | Admin |
@@ -508,9 +543,8 @@ These endpoints are **not** part of the frozen contract and are not implemented 
 
 | Area | Marker | Reason |
 |---|---|---|
-| Showtime CRUD, `GET /showtimes/:id/seats`, scheduling state transitions | `[ONWORKING WITH THE .dbml, NEED UPDATE SOON]` | Status/overlap rules unsettled. |
-| Booking creation, lookup, cancellation, hold expiry, `booking_seats`, `booking_combos` | `[ONWORKING WITH THE .dbml, NEED UPDATE SOON]` | Hold duration, cancellation/refund policy unset (docs/constraint.md §8). |
-| Payment creation and webhooks | `[ONWORKING WITH THE .dbml, NEED UPDATE SOON]` | See [payment-api.md](./payment-api.md). |
+| Showtime cancellation and refund effects | `[ONWORKING WITH THE .dbml, NEED UPDATE SOON]` | Cancellation and refund rules unsettled. |
+| HMAC payment webhooks and service JWT | Draft | The simulator uses synchronous confirmation. See [payment-api.md](./payment-api.md). |
 | Notification delivery | Draft | See [notification-api.md](./notification-api.md). |
 
 ---

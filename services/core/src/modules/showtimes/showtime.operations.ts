@@ -1,0 +1,122 @@
+import type { Knex } from 'knex';
+import { ApiError } from '../../http/errors.js';
+import { showtimeDto, type ShowtimeRow } from './showtime.repository.js';
+import type { ShowtimeSchedule, ShowtimeTransition } from './showtime.schemas.js';
+
+const previousStatuses = {
+  scheduled: 'draft',
+  on_sale: 'scheduled',
+  started: 'on_sale',
+  completed: 'started',
+} as const;
+
+function schedule(input: ShowtimeSchedule) {
+  return {
+    auditorium_id: input.auditoriumId,
+    movie_id: input.movieId,
+    start_time: new Date(input.startsAt),
+    end_time: new Date(input.endsAt),
+    format: input.format,
+  };
+}
+
+function notFound() {
+  return new ApiError(404, 'RESOURCE_NOT_FOUND', 'Showtime or related resource not found.');
+}
+
+async function requireScheduleResources(trx: Knex, cinemaId: string, input: ShowtimeSchedule) {
+  const room = await trx('core.auditoriums')
+    .where({ id: input.auditoriumId, cinema_id: cinemaId })
+    .forKeyShare()
+    .first('id');
+  const movie = await trx('core.movies').where({ id: input.movieId }).forKeyShare().first('id');
+  if (!room || !movie) throw notFound();
+}
+
+export function createShowtimeOperations(db: Knex) {
+  const showtimes = (conn: Knex, cinemaId: string) =>
+    conn<ShowtimeRow>('core.showtimes').where({ cinema_id: cinemaId });
+
+  return {
+    async list(cinemaId: string, page: number, limit: number) {
+      const base = showtimes(db, cinemaId);
+      const count = await base.clone().count<{ count: string }[]>({ count: '*' }).first();
+      const rows = await base
+        .select('*')
+        .orderBy('start_time', 'desc')
+        .orderBy('id')
+        .limit(limit)
+        .offset((page - 1) * limit);
+      return { items: rows.map(showtimeDto), totalItems: Number(count?.count ?? 0) };
+    },
+    async create(cinemaId: string, userId: string, input: ShowtimeSchedule) {
+      return db.transaction(async (trx) => {
+        await requireScheduleResources(trx, cinemaId, input);
+        const [row] = await trx<ShowtimeRow>('core.showtimes')
+          .insert({
+            cinema_id: cinemaId,
+            created_by: userId,
+            ...schedule(input),
+          })
+          .returning('*');
+        return showtimeDto(row);
+      });
+    },
+    async reschedule(cinemaId: string, id: string, input: ShowtimeSchedule) {
+      return db.transaction(async (trx) => {
+        const current = await showtimes(trx, cinemaId).where({ id }).forUpdate().first();
+        if (!current) throw notFound();
+        if (current.status !== 'draft' && current.status !== 'scheduled') {
+          throw new ApiError(
+            409,
+            'INVALID_STATUS_TRANSITION',
+            'Only draft or scheduled showtimes can be edited.',
+          );
+        }
+        await requireScheduleResources(trx, cinemaId, input);
+        const [row] = await showtimes(trx, cinemaId)
+          .where({ id })
+          .update(schedule(input))
+          .returning('*');
+        return showtimeDto(row);
+      });
+    },
+    async transition(cinemaId: string, id: string, status: ShowtimeTransition) {
+      return db.transaction(async (trx) => {
+        const current = await showtimes(trx, cinemaId).where({ id }).forUpdate().first();
+        if (!current) throw notFound();
+        if (current.status === status) return showtimeDto(current);
+        if (current.status !== previousStatuses[status] || !current.auditorium_id) {
+          throw new ApiError(
+            409,
+            'INVALID_STATUS_TRANSITION',
+            'Showtime cannot move to this status.',
+          );
+        }
+        if (status === 'on_sale') {
+          await trx('core.auditoriums')
+            .where({ id: current.auditorium_id })
+            .forUpdate()
+            .first('id');
+          const seat = await trx('core.seats')
+            .where({ auditorium_id: current.auditorium_id })
+            .whereNull('archived_at')
+            .first('id');
+          if (!seat || current.start_time.getTime() <= Date.now()) {
+            throw new ApiError(
+              409,
+              'INVALID_STATUS_TRANSITION',
+              'Sales require a future showtime and at least one seat.',
+            );
+          }
+        }
+        const [row] = await showtimes(trx, cinemaId)
+          .where({ id })
+          .update({ status })
+          .returning('*');
+        return showtimeDto(row);
+      });
+    },
+  };
+}
+export type ShowtimeOperations = ReturnType<typeof createShowtimeOperations>;

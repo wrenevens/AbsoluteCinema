@@ -65,3 +65,13 @@ migration) using `INSERT ... ON CONFLICT DO NOTHING` for replay protection.
 - Idempotency key retention period.
 - Exact HMAC canonical payload and header names.
 - Whether guests can create payments without a Core account.
+
+## Implemented simulator
+
+Core calls the internal, API-key-authenticated
+`PUT /api/v1/internal/simulated-payments/:bookingId` with `{amount, expiresAt}`,
+then `PUT /api/v1/internal/simulated-payments/:bookingId/refund` with `{amount}`
+when a refund is requested. The simulator stores a single capture and a single
+refund per booking. Repeating a matching request is idempotent. Core queues
+refunds before calling Payment and retries transient failures. This path uses
+synchronous confirmation and does not use the planned HMAC webhook or service JWT.
