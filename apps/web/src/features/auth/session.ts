@@ -24,7 +24,7 @@ function accessToken() {
   return refreshRequest;
 }
 
-async function withAccessToken<T>(request: (token: string) => Promise<T>): Promise<T> {
+export async function withAccessToken<T>(request: (token: string) => Promise<T>): Promise<T> {
   const token = await accessToken();
   try {
     return await request(token);
@@ -63,6 +63,8 @@ export const profileQuery = queryOptions({
 
 export async function clearCustomerSession(client: QueryClient) {
   session = undefined;
+  await client.cancelQueries({ queryKey: ['customer-bookings'] });
+  client.removeQueries({ queryKey: ['customer-bookings'] });
   await client.cancelQueries({ queryKey: profileQuery.queryKey });
   client.setQueryData(profileQuery.queryKey, null);
 }

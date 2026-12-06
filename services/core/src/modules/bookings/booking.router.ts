@@ -10,6 +10,7 @@ import {
   holdSchema,
   identifier,
   lookupSchema,
+  ownerLookupSchema,
   sessionSchema,
 } from './booking.schemas.js';
 import type { BookingService } from './booking.service.js';
@@ -58,10 +59,14 @@ export function createBookingsRouter(service: BookingService, authenticate: Requ
     if (result.replay) ok(res, result.data);
     else created(res, result.data, '/api/v1/bookings/' + result.data.bookingId);
   });
-  router.post('/bookings/lookup', lookupLimit, async (req, res) => {
-    res.set('Cache-Control', 'no-store');
-    const { code, contactEmail } = parseOrThrow(lookupSchema, req.body, 422);
-    ok(res, await service.lookup(code, contactEmail));
+  router.post('/bookings/lookup', optionalAuth, lookupLimit, async (req, res) => {
+    const body = parseOrThrow(z.union([ownerLookupSchema, lookupSchema]), req.body, 422);
+    if ('bookingCode' in body) {
+      if (!req.user) throw new ApiError(401, 'UNAUTHORIZED', 'Authentication required.');
+      ok(res, await service.lookupOwned(body.bookingCode, req.user.id));
+      return;
+    }
+    ok(res, await service.lookup(body.code, body.contactEmail));
   });
   router.post('/bookings/lookup/cancel', lookupLimit, async (req, res) => {
     res.set('Cache-Control', 'no-store');
@@ -86,10 +91,10 @@ export function createBookingsRouter(service: BookingService, authenticate: Requ
     if (req.body !== undefined && Object.keys(req.body ?? {}).length) {
       throw new ApiError(422, 'VALIDATION_ERROR', 'No body is expected.');
     }
-    ok(
-      res,
-      await service.cancel(parseOrThrow(identifier, req.params.bookingId, 400), owner(req, false)),
-    );
+    const id = parseOrThrow(identifier, req.params.bookingId, 400);
+    const proof = owner(req, false);
+    await service.cancel(id, proof);
+    ok(res, await service.get(id, proof));
   });
   router.get('/me/bookings', authenticate, async (req, res) => {
     res.set('Cache-Control', 'no-store');

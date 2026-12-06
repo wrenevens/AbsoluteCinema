@@ -1,6 +1,6 @@
 import { uuidPattern } from '../movies/queries';
-import { previewDays, previewFormat, type PreviewCalendar } from './preview';
-import type { BookingVenue, Cinema } from './venues';
+import type { BookingCalendar, BookingShowtime } from './preview';
+import type { Cinema } from './venues';
 
 export const showtimeFormats = ['2D', '3D', 'IMAX'] as const;
 
@@ -51,25 +51,19 @@ export function cinemaCities(cinemas: readonly Cinema[]) {
   );
 }
 
-export function hasMatchingPreview(venues: readonly BookingVenue[], filters: ShowtimeFilters) {
-  if (filters.format && filters.format !== previewFormat) return false;
+export function matchesShowtimeFilters(slot: BookingShowtime, filters: ShowtimeFilters) {
   const dates = parseShowtimeRange(filters.dates, 'dates');
   const times = parseShowtimeRange(filters.times, 'times');
   return (
-    venues.some(
-      ({ id, city, auditoriums }) =>
-        auditoriums.length > 0 &&
-        (!filters.city || city.trim() === filters.city) &&
-        (!filters.cinema || id === filters.cinema),
-    ) &&
-    previewDays().some(
-      ({ date, times: startTimes }) =>
-        inRange(date, dates) && startTimes.some((time) => inRange(time, times)),
-    )
+    (!filters.format || slot.format === filters.format) &&
+    (!filters.city || slot.cinema.city.trim() === filters.city) &&
+    (!filters.cinema || slot.cinema.id === filters.cinema) &&
+    inRange(slot.date, dates) &&
+    inRange(slot.time, times)
   );
 }
 
-export function limitPreviewCalendar(calendar: PreviewCalendar, filters: ShowtimeFilters) {
+export function limitShowtimeCalendar(calendar: BookingCalendar, filters: ShowtimeFilters) {
   const dates = parseShowtimeRange(filters.dates, 'dates');
   const times = parseShowtimeRange(filters.times, 'times');
   const days = calendar.filter(({ date }) => inRange(date, dates));

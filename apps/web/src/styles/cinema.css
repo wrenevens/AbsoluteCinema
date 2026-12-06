@@ -525,9 +525,18 @@
   color: var(--foreground);
 }
 
-.carousel-arrow[aria-disabled='true'],
-.featured-movies__detail[aria-disabled='true'] {
+.carousel-arrow[aria-disabled='true'] {
   cursor: default;
+}
+
+.featured-movies__description {
+  display: -webkit-box;
+  max-inline-size: 60ch;
+  margin: 10px auto 0;
+  overflow: hidden;
+  text-align: center;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .catalog-list {

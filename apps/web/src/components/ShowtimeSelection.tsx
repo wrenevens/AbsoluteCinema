@@ -2,11 +2,11 @@ import { Link, useSearchParams } from 'react-router-dom';
 import {
   formatBookingDate,
   movieSeatsPath,
-  type PreviewCalendar,
+  type BookingCalendar,
 } from '../features/booking/preview';
 import {
   cinemaCities,
-  limitPreviewCalendar,
+  limitShowtimeCalendar,
   readShowtimeFilters,
 } from '../features/booking/showtimeFilters';
 import { CatalogStatus } from './CatalogStatus';
@@ -14,10 +14,21 @@ import { ShowtimeVenueFilters, type ShowtimeVenueFilter } from './ShowtimeVenueF
 
 const weekdays = ['CN', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'];
 
-export function ShowtimeSelection({ calendar }: { calendar: PreviewCalendar }) {
+export function ShowtimeSelection({
+  calendar,
+  preview = false,
+  showMovies = false,
+}: {
+  calendar: BookingCalendar;
+  preview?: boolean;
+  showMovies?: boolean;
+}) {
   const [params, setParams] = useSearchParams();
   const filters = readShowtimeFilters(params);
-  const days = limitPreviewCalendar(calendar, filters);
+  const days = limitShowtimeCalendar(calendar, filters);
+  const emptyMessage = preview
+    ? 'Không có suất chiếu mẫu phù hợp với bộ lọc.'
+    : 'Không có suất chiếu phù hợp.';
   const hasRange = Boolean(filters.dates || filters.times);
   const clearRange = hasRange && (
     <button
@@ -35,7 +46,7 @@ export function ShowtimeSelection({ calendar }: { calendar: PreviewCalendar }) {
   if (!days.length) {
     return (
       <div className="showtime-selection__filters">
-        <CatalogStatus message="Không có suất chiếu mẫu phù hợp với bộ lọc." />
+        <CatalogStatus message={emptyMessage} />
         <div>{clearRange}</div>
       </div>
     );
@@ -139,9 +150,7 @@ export function ShowtimeSelection({ calendar }: { calendar: PreviewCalendar }) {
 
       <section className="showtime-cinemas" aria-labelledby="showtime-cinemas-title">
         <h2 id="showtime-cinemas-title">Danh sách các rạp</h2>
-        {slots.length === 0 && (
-          <CatalogStatus message="Không có suất chiếu mẫu phù hợp với bộ lọc." />
-        )}
+        {slots.length === 0 && <CatalogStatus message={emptyMessage} />}
         {cinemas.map(({ cinema, showtimes }) => {
           const visible = showtimes.filter(({ time }) => !timeFilter || time === timeFilter);
           if (!visible.length) return null;
@@ -152,23 +161,26 @@ export function ShowtimeSelection({ calendar }: { calendar: PreviewCalendar }) {
                 <p>{cinema.city}</p>
               </header>
               <div className="cinema-showtimes__grid">
-                {visible.map(({ id, time, endTime, endsNextDay, auditorium, format }) => (
-                  <button
-                    key={id}
-                    className="showtime-option showtime-option--slot"
-                    type="button"
-                    aria-pressed={id === selected?.id}
-                    aria-label={`${time} đến ${endTime}${endsNextDay ? ' ngày hôm sau' : ''}, ${cinema.name}, ${auditorium.name}, ${format}`}
-                    onClick={() => choose(day.date, timeFilter, id)}
-                  >
-                    <span>
-                      {time}–{endTime}
-                    </span>
-                    <span className="showtime-option__seats">
-                      {auditorium.name} · {format}
-                    </span>
-                  </button>
-                ))}
+                {visible.map(
+                  ({ id, time, endTime, endsNextDay, auditorium, format, movieTitle }) => (
+                    <button
+                      key={id}
+                      className="showtime-option showtime-option--slot"
+                      type="button"
+                      aria-pressed={id === selected?.id}
+                      aria-label={`${showMovies ? `${movieTitle}, ` : ''}${time} đến ${endTime}${endsNextDay ? ' ngày hôm sau' : ''}, ${cinema.name}, ${auditorium.name}, ${format}`}
+                      onClick={() => choose(day.date, timeFilter, id)}
+                    >
+                      <span>
+                        {time}–{endTime}
+                      </span>
+                      <span className="showtime-option__seats">
+                        {auditorium.name} · {format}
+                      </span>
+                      {showMovies && <span>{movieTitle}</span>}
+                    </button>
+                  ),
+                )}
               </div>
             </article>
           );
@@ -184,12 +196,16 @@ export function ShowtimeSelection({ calendar }: { calendar: PreviewCalendar }) {
               {selected.auditorium.name} · {selected.format}
             </span>
           </div>
-          <Link
-            className="cinema-control cinema-control--primary showtime-ready__next"
-            to={movieSeatsPath(selected.id)}
-          >
-            Xem sơ đồ ghế mẫu
-          </Link>
+          {selected.canSelect === false ? (
+            <p>Suất này hiện chưa mở bán.</p>
+          ) : (
+            <Link
+              className="cinema-control cinema-control--primary showtime-ready__next"
+              to={movieSeatsPath(selected.id)}
+            >
+              {preview ? 'Xem sơ đồ ghế mẫu' : 'Chọn ghế'}
+            </Link>
+          )}
         </div>
       )}
     </div>

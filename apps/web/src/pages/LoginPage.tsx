@@ -21,6 +21,13 @@ export function LoginPage() {
   const navigate = useNavigate();
   const { state } = useLocation();
   const initialEmail = typeof state?.email === 'string' ? state.email : '';
+  const returnTo =
+    typeof state?.returnTo === 'string' &&
+    /^\/(?:lookup|account\/bookings|booking\/result\?bookingId=[a-f0-9-]{36})$/i.test(
+      state.returnTo,
+    )
+      ? state.returnTo
+      : '/account';
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const [unverifiedEmail, setUnverifiedEmail] = useState('');
@@ -37,7 +44,7 @@ export function LoginPage() {
     try {
       const profile = await signIn(email, String(form.get('password')));
       client.setQueryData(profileQuery.queryKey, profile);
-      void navigate('/account', { replace: true });
+      void navigate(returnTo, { replace: true });
     } catch (err) {
       setError(loginError(err));
       if (err instanceof ApiError && err.code === 'EMAIL_NOT_VERIFIED') {

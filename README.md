@@ -179,9 +179,9 @@ its fixtures.
 | `...0006_create_pricing_tables`          | seat_prices, combos, combo_details                          |
 | Payment `...0001_create_payment_schema`  | payments, outbox_events + partial index                     |
 
-**Not migrated yet (deliberately):** showtimes, bookings, booking seats/combos and
-webhook events. Their DBML is still changing; they will land in new migrations once
-the design is signed off. Do not build booking endpoints against an assumed schema.
+The Core booking migrations add showtimes, holds, bookings, seats, combos,
+refunds and webhook event storage. The checkout migration keeps inactive seat
+assignments for booking history and prevents duplicate active assignments.
 
 ### Demo data
 
@@ -230,24 +230,25 @@ npx tsx services/core/tests/auth.pending.postgres.integration.ts
 
 The script rolls back its fixtures and requires a migrated local development DB.
 
-### Payment confirmation UI
+### Customer showtimes and tickets
 
-Preview the screen at `http://localhost:5173/booking/result?preview=1`. After Core
-confirms that a booking is paid, adapt its ticket data to `PaymentReceipt` and
-navigate to the result page:
+Run `npm run db:migrate` before starting the updated Core service. Visit `/showtimes`
+for public showtimes and `/booking/<showtime UUID>` to hold or release seats. The
+standard seed contains movies and cinema layouts. Real showtimes and bookings must
+be available in Core to exercise the customer flows.
 
-```ts
-import { paymentResultPath, type PaymentResultState } from '../features/booking/paymentResult';
+Sign in as the booking owner and open `/lookup` to search by booking code or
+`/account/bookings` to view history. The result route `/booking/result?bookingId=<UUID>`
+reads the booking directly from Core and works after reload. A Core-confirmed
+paid ticket displays a text QR up to the scheduled end. The explicitly labeled
+preview is available at `/booking/result?preview=1`.
 
-navigate(paymentResultPath, {
-  replace: true,
-  state: { status: 'paid', receipt } satisfies PaymentResultState,
-});
-```
+Run `npm exec -- tsx services/core/tests/customer-bookings.postgres.integration.ts`
+against a migrated local Core database for the lookup, cancellation and seat hold
+regressions. The script creates and cleans up its own fixtures.
 
-Use the total in integer VND and a showtime timestamp with a timezone. A route
-loader that already has a confirmed receipt can render `<PaymentSuccess receipt={receipt} />`
-directly. A direct visit without a receipt shows the empty state.
+See [Customer API](./docs/api/customer-api.md) for the endpoints and status of the
+customer UI integration with checkout and simulated payments.
 
 ---
 

@@ -396,7 +396,7 @@ path parameter); negative price → `422 VALIDATION_ERROR` (DB check
 
 - `GET /showtimes` returns future `on_sale` showtimes. Supports `page`, `limit`, `cinemaId`, `movieId`, `format`, inclusive `from`/`to` dates (YYYY-MM-DD), and inclusive `timeFrom`/`timeTo` local minutes (HH:mm) in Asia/Ho_Chi_Minh. Sorts by start time, then ID.
 - `GET /showtimes/:showtimeId` returns `id`, `cinemaId`, `auditoriumId`, `movieId`, `startsAt`, `endsAt`, `format` and `status`.
-- `GET /showtimes/:showtimeId/seats` returns `auditoriumId`, `width`, `height` and `seats` with `seatId`, `rowNo`, `colNo`, `type` and `status`. Paid and checked-in bookings are `sold`. Unexpired holds and pending bookings are `held`. Other active seats are `available`. The response is a snapshot at read time.
+- `GET /showtimes/:showtimeId/seats` returns showtime and room details and `seats` with `seatId`, `rowNo`, `colNo`, `type`, `price` and `status`. Paid and checked-in bookings are `sold`. Unexpired holds and pending bookings are `held`. Other active seats are `available`. When `X-Booking-Session` identifies the viewer's hold, its `heldUntil` is returned. The response is a snapshot at read time.
 
 Detail and layout return 404 for showtimes outside the public list.
 
@@ -424,7 +424,7 @@ can identify a duplicate. The response excludes contact information.
 
 - Hold seats with `PUT /showtimes/:showtimeId/hold` using `{seatIds}` (1-8 unique IDs), and release them with `DELETE /showtimes/:showtimeId/hold`. Use a client-generated base64url session secret from 32 cryptographically random bytes in `X-Booking-Session`. Supply a bearer token as well for account checkout. A hold lasts up to five minutes and is capped at show start. Replacing the selection preserves its previous expiry.
 - Create an order with `POST /bookings`, the hold session header and a UUID `Idempotency-Key`. Core reads current seat and combo prices from PostgreSQL and transfers reservations in one transaction. The order shares the hold expiry. `POST /bookings/:bookingId/payment` confirms a simulated payment through Payment and returns the QR token on success.
-- `GET /bookings/:bookingId` and `POST /bookings/:bookingId/cancel` require the signed-in booking owner or the original guest session. `GET /me/bookings` lists the signed-in owner's bookings. `POST /bookings/lookup` accepts `{code, contactEmail}` and returns a minimal summary. Guests can also cancel with the same proof at `POST /bookings/lookup/cancel`.
+- `GET /bookings/:bookingId` and `POST /bookings/:bookingId/cancel` require the signed-in booking owner or the original guest session. `GET /me/bookings` lists the signed-in owner's bookings. These endpoints return ticket details, including validity at showtime end, the cancellation deadline and refund state. `POST /bookings/lookup` accepts `{bookingCode}` with the owner's bearer token for the same ticket fields. `{code, contactEmail}` continues to return a minimal summary. Guests can also cancel with the same proof at `POST /bookings/lookup/cancel`.
 - Admins read and replace the policy with `GET/PUT /admin/booking-policy`. It applies at the time of cancellation to paid tickets and defaults to cancellations enabled, 120 minutes of advance notice, and 100% refunded. The percentage is applied to the entire paid amount in integer VND, rounded down. Cancelling releases the seat and queues any positive simulated refund in the same transaction. Core retries the Payment call and exposes `pending` or `refunded` in booking detail.
 
 ## 7. Access control for frozen resources

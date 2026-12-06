@@ -100,7 +100,7 @@ export function MovieFilters({
             </label>
           </div>
           <fieldset>
-            <legend>Lịch chiếu mẫu</legend>
+            <legend>Lịch chiếu</legend>
             <div className="catalog-filters__row catalog-filters__ranges">
               <label>
                 Khoảng ngày chiếu

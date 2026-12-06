@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { moviePath } from '../features/movies/queries';
 import type { Movie } from '../types';
@@ -47,14 +47,17 @@ export function FeaturedMovies({
     0,
     movies.findIndex(({ id }) => id === selectedId),
   );
-  const active = movies.find(({ id }) => id === activeId) ?? movies[0];
   const centerMovie = movies[selectedIndex];
+  const advance = useRef<() => boolean>(() => false);
 
   useLayoutEffect(() => {
     if (!slide || !viewport.current) return;
 
     const preference = window.matchMedia(reducedMotion);
+    let settled = false;
     const finish = () => {
+      if (settled) return;
+      settled = true;
       setActiveId(slide.toId);
       setSlide(null);
     };
@@ -89,27 +92,68 @@ export function FeaturedMovies({
         ),
       );
     }
-    void Promise.all(animations.map((animation) => animation.finished)).then(finish, () => {});
+    void Promise.allSettled(animations.map((animation) => animation.finished)).then(finish);
     preference.addEventListener('change', finish);
     return () => {
+      settled = true;
       preference.removeEventListener('change', finish);
       animations.forEach((animation) => animation.cancel());
     };
   }, [slide]);
 
   function move(direction: Direction) {
-    if (slide || movies.length < 2) return;
+    if (slide || movies.length < 2) return false;
     const toId = movies[(selectedIndex + direction + movies.length) % movies.length].id;
     const stage = viewport.current;
     if (!stage || window.matchMedia(reducedMotion).matches || typeof stage.animate !== 'function') {
       setActiveId(toId);
-      return;
+      return true;
     }
     if (stage.contains(document.activeElement)) stage.focus({ preventScroll: true });
     setSlide({ toId, direction, before: cardPositions(stage) });
+    return true;
   }
 
-  if (!active) return null;
+  useLayoutEffect(() => {
+    advance.current = () => move(1);
+  });
+
+  useEffect(() => {
+    if (movies.length < 2) return;
+    let remaining = 10_000;
+    let startedAt = 0;
+    let timer: number | undefined;
+
+    function syncVisibility() {
+      if (document.hidden) {
+        if (timer === undefined) return;
+        window.clearTimeout(timer);
+        timer = undefined;
+        remaining = Math.max(0, remaining - (performance.now() - startedAt));
+      } else if (timer === undefined) {
+        startedAt = performance.now();
+        timer = window.setTimeout(onTimeout, remaining);
+      }
+    }
+
+    function onTimeout() {
+      timer = undefined;
+      remaining = 0;
+      if (document.hidden || advance.current()) return;
+      // A suspended animation can still be settling when the budget elapses.
+      remaining = 50;
+      syncVisibility();
+    }
+
+    document.addEventListener('visibilitychange', syncVisibility);
+    syncVisibility();
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', syncVisibility);
+    };
+  }, [centerMovie?.id, movies.length]);
+
+  if (!centerMovie) return null;
 
   return (
     <section
@@ -174,11 +218,7 @@ export function FeaturedMovies({
         )}
         <Link
           className="cinema-control cinema-control--primary featured-movies__detail"
-          to={moviePath(active.id)}
-          aria-disabled={slide ? true : undefined}
-          onClick={(event) => {
-            if (slide) event.preventDefault();
-          }}
+          to={moviePath(centerMovie.id)}
         >
           Xem chi tiết
         </Link>
@@ -194,9 +234,10 @@ export function FeaturedMovies({
           </button>
         )}
       </div>
-      <p className="cinema-sr-only" aria-live="polite">
-        {active.title}
-      </p>
+      <p className="cinema-sr-only">{centerMovie.title}</p>
+      {centerMovie.description && (
+        <p className="featured-movies__description">{centerMovie.description}</p>
+      )}
     </section>
   );
 }

@@ -1,5 +1,6 @@
 import { uuidPattern } from '../movies/queries';
 import type { Auditorium, BookingVenue, Cinema } from './venues';
+import type { ShowtimeFormat } from '../../customer/api/showtimes';
 
 export const previewCombos = [
   { id: 'CB01', name: 'Combo bắp nước', unitPrice: 99_000 },
@@ -43,7 +44,7 @@ const programs = [
 
 export const previewFormat = '2D';
 
-export interface PreviewShowtime {
+export interface BookingShowtime {
   id: string;
   date: string;
   time: string;
@@ -51,16 +52,20 @@ export interface PreviewShowtime {
   endsNextDay: boolean;
   cinema: Cinema;
   auditorium: Auditorium;
-  format: typeof previewFormat;
+  format: ShowtimeFormat;
+  canSelect?: boolean;
+  movieTitle?: string;
 }
 
-const cinemaDay = new Intl.DateTimeFormat('sv-SE', {
+export type PreviewShowtime = BookingShowtime & { format: typeof previewFormat };
+
+export const cinemaDay = new Intl.DateTimeFormat('sv-SE', {
   timeZone: 'Asia/Ho_Chi_Minh',
   year: 'numeric',
   month: '2-digit',
   day: '2-digit',
 });
-const localTime = new Intl.DateTimeFormat('vi-VN', {
+export const localTime = new Intl.DateTimeFormat('vi-VN', {
   timeZone: 'Asia/Ho_Chi_Minh',
   hour: '2-digit',
   minute: '2-digit',
@@ -136,7 +141,10 @@ export function previewCalendar(movie: BookingMovie, venues: readonly BookingVen
   }));
 }
 
-export type PreviewCalendar = ReturnType<typeof previewCalendar>;
+export type BookingCalendar = {
+  date: string;
+  cinemas: { cinema: Cinema; showtimes: BookingShowtime[] }[];
+}[];
 
 export function formatBookingDate(date: string, includeYear = false) {
   const [year, month, day] = date.split('-');

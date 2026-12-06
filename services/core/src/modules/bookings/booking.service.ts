@@ -2,9 +2,10 @@ import { randomBytes, randomInt } from 'node:crypto';
 import type { Knex } from 'knex';
 import { ApiError } from '../../http/errors.js';
 import { hashToken } from '../auth/auth.crypto.js';
+import { createBookingRepository } from './booking.repository.js';
 import type { Checkout } from './booking.schemas.js';
 import { simulatePayment } from './payment-client.js';
-import { readBookingPolicy } from './policy.js';
+import { cancellationDeadline, readBookingPolicy } from './policy.js';
 
 const holdMinutes = 5;
 const codeAlphabet = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
@@ -103,6 +104,7 @@ function tickets(booking: Booking) {
 }
 
 export function createBookingService(db: Knex, payment = simulatePayment) {
+  const receipts = createBookingRepository(db);
   return {
     async hold(showtimeId: string, owner: Owner, seatIds: string[]) {
       return db.transaction(async (trx) => {
@@ -337,9 +339,11 @@ export function createBookingService(db: Knex, payment = simulatePayment) {
       const refund = await db('core.booking_refunds')
         .where({ booking_id: id })
         .first('amount', 'refunded_at');
+      const details = await receipts.forBookings([id]);
       return {
         ...bookingInfo(booking),
         ...tickets(booking),
+        ...details.get(id),
         refund: refund
           ? {
               amount: refund.amount,
@@ -358,6 +362,12 @@ export function createBookingService(db: Knex, payment = simulatePayment) {
       return summary;
     },
 
+    async lookupOwned(code: string, userId: string) {
+      const receipt = await receipts.findByCode(userId, code);
+      if (!receipt) throw notFound();
+      return receipt;
+    },
+
     async history(userId: string, page: number, limit: number) {
       const base = db<Booking>('core.bookings').where({ user_id: userId });
       const count = await base.clone().count<{ count: string }[]>({ count: '*' }).first();
@@ -366,7 +376,11 @@ export function createBookingService(db: Knex, payment = simulatePayment) {
         .orderBy('id')
         .limit(limit)
         .offset((page - 1) * limit);
-      return { data: rows.map(bookingInfo), totalItems: Number(count?.count ?? 0) };
+      const details = await receipts.forBookings(rows.map(({ id }) => id));
+      return {
+        data: rows.map((row) => ({ ...bookingInfo(row), ...details.get(row.id) })),
+        totalItems: Number(count?.count ?? 0),
+      };
     },
 
     async cancel(id: string | null, proof: Owner | GuestLookup) {
@@ -394,19 +408,17 @@ export function createBookingService(db: Knex, payment = simulatePayment) {
           );
         }
         const policy = await readBookingPolicy(trx);
+        const deadline = cancellationDeadline(current, showtime, policy);
+        if (!deadline || showtime.now >= deadline) {
+          throw conflict(
+            'BOOKING_NOT_CANCELLABLE',
+            'This booking cannot be cancelled under the current policy.',
+          );
+        }
         if (current.status === 'paid') {
-          const cutoff = showtime.start_time.getTime() - policy.cancellationCutoffMinutes * 60_000;
-          if (!policy.paidCancellationEnabled || showtime.now.getTime() > cutoff) {
-            throw conflict(
-              'BOOKING_NOT_CANCELLABLE',
-              'Paid ticket cancellation is unavailable under the current policy.',
-            );
-          }
           const amount = Math.floor((current.total_amount * policy.refundPercent) / 100);
           if (amount > 0)
             await trx('core.booking_refunds').insert({ booking_id: current.id, amount });
-        } else if (current.status !== 'pending' || current.hold_expires_at <= showtime.now) {
-          throw conflict('BOOKING_NOT_CANCELLABLE', 'This booking cannot be cancelled.');
         }
         const [cancelled] = await trx<Booking>('core.bookings')
           .where({ id: current.id })

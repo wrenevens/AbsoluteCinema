@@ -419,15 +419,16 @@ Table core.booking_seats {
   seat_id uuid [not null, ref: > core.seats.id]
   booking_id uuid [not null]
   price int [not null, note: 'VND snapshot of core.seat_prices at checkout']
+  active boolean [not null, default: true]
 
   indexes {
-    (showtime_id, seat_id) [pk, note: 'A seat is held or sold at most once per showtime (booking_seats_pkey -> 409 seat taken)']
+    (booking_id, seat_id) [pk]
     booking_id
   }
   checks {
     `price >= 0` [name: 'ck_booking_seats_price_nonnegative']
   }
-  Note: 'Live seat claims from checkout on. Rows are deleted when the booking becomes cancelled or expired.'
+  Note: 'Seat claims from checkout on. A unique partial index on (showtime_id, seat_id) WHERE active protects live claims. Cancellation and expiry deactivate seat claims while preserving booking history.'
 }
 
 Ref fk_booking_seats_booking: core.booking_seats.(booking_id, showtime_id) > core.bookings.(id, showtime_id) [delete: cascade]

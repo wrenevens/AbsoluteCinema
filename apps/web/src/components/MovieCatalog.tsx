@@ -4,8 +4,8 @@ import { CatalogStatus } from './CatalogStatus';
 import { MovieCard } from './MovieCard';
 import { MovieFilters, type MovieFilterValues } from './MovieFilters';
 import { movieShowtimesPath } from '../features/booking/preview';
-import { hasMatchingPreview, readShowtimeFilters } from '../features/booking/showtimeFilters';
-import { bookingVenues } from '../features/booking/venues';
+import { matchesShowtimeFilters, readShowtimeFilters } from '../features/booking/showtimeFilters';
+import { showtimesList, toBookingShowtime } from '../features/booking/showtimes';
 import { movieGenres, movieList, uuidPattern } from '../features/movies/queries';
 import { ageRatings } from '../types';
 
@@ -36,12 +36,17 @@ export function MovieCatalog() {
   );
   const filterSchedule = scheduleSearch.size > 0;
   const filterResults = filterSchedule && Boolean(movies.data?.data.length);
-  const venues = useQuery({
-    ...bookingVenues,
+  const showtimes = useQuery({
+    ...showtimesList(),
     enabled: filterResults,
   });
-  const matchSchedule = venues.isSuccess && hasMatchingPreview(venues.data, showtimeFilters);
-  const showMovies = !filterSchedule || matchSchedule;
+  const matchingMovies = new Set(
+    showtimes.data
+      ?.filter((slot) => matchesShowtimeFilters(toBookingShowtime(slot), showtimeFilters))
+      .map((slot) => slot.movieId),
+  );
+  const visibleMovies =
+    movies.data?.data.filter(({ id }) => !filterSchedule || matchingMovies.has(id)) ?? [];
   const pagination = movies.data?.meta.pagination;
   const title = search ? `Kết quả tìm kiếm cho “${search}”` : 'Danh mục phim';
 
@@ -74,9 +79,6 @@ export function MovieCatalog() {
           onApply={applyFilters}
         />
       </div>
-      {filterSchedule && (
-        <p className="catalog-filters__preview-note">Kết quả lọc suất chiếu dùng lịch chiếu mẫu.</p>
-      )}
       {genres.isError && (
         <CatalogStatus message="Không tải được thể loại." retry={() => void genres.refetch()} />
       )}
@@ -96,33 +98,31 @@ export function MovieCatalog() {
           }
         />
       )}
-      {filterResults && venues.isPending && <CatalogStatus message="Đang tải lịch chiếu mẫu…" />}
-      {filterResults && venues.isError && (
+      {filterResults && showtimes.isPending && <CatalogStatus message="Đang tải lịch chiếu…" />}
+      {filterResults && showtimes.isError && (
         <CatalogStatus
-          message="Không tải được rạp và phòng để xem lịch chiếu mẫu."
-          retry={() => void venues.refetch()}
+          message="Không tải được lịch chiếu."
+          retry={() => void showtimes.refetch()}
         />
       )}
-      {filterResults && venues.isSuccess && !matchSchedule && (
-        <CatalogStatus message="Không có suất chiếu mẫu phù hợp với bộ lọc." />
+      {filterResults && showtimes.isSuccess && visibleMovies.length === 0 && (
+        <CatalogStatus message="Không có suất chiếu phù hợp trên trang này." />
       )}
-      {showMovies && Boolean(movies.data?.data.length) && (
+      {visibleMovies.length > 0 && (
         <div className="catalog-grid">
-          {movies.data?.data.map((movie) => (
+          {visibleMovies.map((movie) => (
             <MovieCard
               key={movie.id}
               movie={movie}
               genreNames={genreNames}
               showtimesHref={
-                filterSchedule
-                  ? `${movieShowtimesPath(movie.id, { preview: true })}&${scheduleSearch}`
-                  : undefined
+                filterSchedule ? `${movieShowtimesPath(movie.id)}?${scheduleSearch}` : undefined
               }
             />
           ))}
         </div>
       )}
-      {showMovies && pagination && (pagination.totalPages > 1 || pagination.page > 1) && (
+      {pagination && (pagination.totalPages > 1 || pagination.page > 1) && (
         <nav className="catalog-pagination" aria-label="Phân trang danh mục phim">
           {pagination.page > 1 && (
             <Link

@@ -36,9 +36,9 @@ export function MovieCard({
         <Link
           className="catalog-card__showtimes"
           to={showtimesHref}
-          aria-label={`Xem lịch mẫu của ${movie.title}`}
+          aria-label={`Xem lịch chiếu của ${movie.title}`}
         >
-          Xem lịch mẫu
+          Xem lịch chiếu
         </Link>
       )}
     </article>

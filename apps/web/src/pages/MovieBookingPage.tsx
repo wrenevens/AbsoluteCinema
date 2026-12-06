@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { BookingUnavailable } from '../components/BookingUnavailable';
 import { CatalogStatus } from '../components/CatalogStatus';
+import { LiveSeatSelection } from '../components/LiveSeatSelection';
 import { SeatSelection } from '../components/SeatSelection';
 import { ShowtimeSelection } from '../components/ShowtimeSelection';
 import {
@@ -12,27 +12,94 @@ import {
   sampleMovie,
 } from '../features/booking/preview';
 import { auditoriumDetail, bookingVenues, cinemaDetail } from '../features/booking/venues';
+import { liveCalendar, showtimesList, showtimeSeats } from '../features/booking/showtimes';
 import { movieDetail, uuidPattern } from '../features/movies/queries';
 import { ApiError } from '../services/apiClient';
 import '../styles/showtime-page.css';
 import '../styles/seat-selection.css';
 
 export function MovieBookingPage({ step }: { step: 'showtimes' | 'seats' }) {
+  const { movieId, showtimeId } = useParams();
+  const [params] = useSearchParams();
+  const slot = showtimeId ?? params.get('showtime');
+  if (step === 'showtimes' && (params.get('preview') === '1' || movieId === sampleMovie.id)) {
+    return <PreviewMovieBookingPage step={step} />;
+  }
+  if (step === 'showtimes') return <LiveShowtimeList movieId={movieId} />;
+  if (readPreviewShowtime(slot)) return <PreviewMovieBookingPage step={step} />;
+  return <LiveShowtimeSeats key={slot} showtimeId={slot} />;
+}
+
+function LiveShowtimeList({ movieId }: { movieId?: string }) {
+  const movie = useQuery(movieDetail(movieId ?? ''));
+  const validMovie = !movieId || uuidPattern.test(movieId);
+  const slots = useQuery({ ...showtimesList(movieId), enabled: validMovie });
+  const missing = !validMovie || (movie.error instanceof ApiError && movie.error.status === 404);
+  return (
+    <section className="showtime-page" aria-labelledby="booking-title">
+      <header className="showtime-heading">
+        <Link className="cinema-back" to={movieId && validMovie ? `/movies/${movieId}` : '/'}>
+          ‹ {movieId && validMovie ? 'Chi tiết phim' : 'Trang chủ'}
+        </Link>
+        <div className="showtime-heading__titles">
+          <h1 id="booking-title">{missing ? 'Không tìm thấy phim' : 'Chọn suất chiếu'}</h1>
+          {movie.data && <p>{movie.data.title}</p>}
+        </div>
+      </header>
+      {!missing && slots.isPending && <CatalogStatus message="Đang tải lịch chiếu…" />}
+      {!missing && slots.isError && (
+        <CatalogStatus message="Không tải được lịch chiếu." retry={() => void slots.refetch()} />
+      )}
+      {!missing && slots.data && (
+        <ShowtimeSelection calendar={liveCalendar(slots.data)} showMovies={!movieId} />
+      )}
+    </section>
+  );
+}
+
+function LiveShowtimeSeats({ showtimeId }: { showtimeId: string | null }) {
+  const valid = Boolean(showtimeId && uuidPattern.test(showtimeId));
+  const layout = useQuery(showtimeSeats(valid ? showtimeId! : undefined));
+  const notFound = !valid || (layout.error instanceof ApiError && layout.error.status === 404);
+  return (
+    <section className="seat-booking" aria-labelledby="booking-title">
+      <header className="showtime-heading">
+        <Link
+          className="cinema-back"
+          to={layout.data ? movieShowtimesPath(layout.data.movieId) : '/showtimes'}
+        >
+          ‹ Lịch chiếu
+        </Link>
+        <div className="showtime-heading__titles">
+          <h1 id="booking-title">Chọn ghế</h1>
+          {layout.data && <p>{layout.data.movieTitle}</p>}
+        </div>
+      </header>
+      {notFound && <CatalogStatus message="Không tìm thấy suất chiếu có sơ đồ ghế." />}
+      {!notFound && layout.isPending && <CatalogStatus message="Đang tải sơ đồ ghế…" />}
+      {!notFound && layout.isError && (
+        <CatalogStatus
+          message="Không tải được trạng thái ghế."
+          retry={() => void layout.refetch()}
+        />
+      )}
+      {layout.data && !layout.isError && <LiveSeatSelection layout={layout.data} />}
+    </section>
+  );
+}
+
+function PreviewMovieBookingPage({ step }: { step: 'showtimes' | 'seats' }) {
   const paths = useParams();
   const [params] = useSearchParams();
   const showtimeId = paths.showtimeId ?? params.get('showtime');
   const reference = step === 'seats' ? readPreviewShowtime(showtimeId) : undefined;
-  const preview =
-    Boolean(reference) ||
-    (step === 'showtimes' &&
-      (!paths.movieId || paths.movieId === sampleMovie.id || params.get('preview') === '1'));
   const id = paths.movieId ?? reference?.movieId ?? (step === 'showtimes' ? sampleMovie.id : '');
   const matchingReference = reference?.movieId === id ? reference : undefined;
   const query = useQuery(movieDetail(id));
   const movie = id === sampleMovie.id ? sampleMovie : query.data;
   const venues = useQuery({
     ...bookingVenues,
-    enabled: preview && step === 'showtimes' && Boolean(movie),
+    enabled: step === 'showtimes' && Boolean(movie),
   });
   const room = useQuery(auditoriumDetail(matchingReference?.auditoriumId));
   const cinema = useQuery(cinemaDetail(room.data?.cinemaId));
@@ -51,14 +118,7 @@ export function MovieBookingPage({ step }: { step: 'showtimes' | 'seats' }) {
           {back}
           <h1>{heading}</h1>
         </header>
-        <BookingUnavailable message="Chưa thể tải suất chiếu thật, kiểm tra tình trạng hoặc giữ ghế. Bạn có thể xem thử sơ đồ phòng trong lịch chiếu mẫu.">
-          <Link
-            className="cinema-control"
-            to={id ? movieShowtimesPath(id, { preview: true }) : '/showtimes'}
-          >
-            Xem lịch chiếu mẫu
-          </Link>
-        </BookingUnavailable>
+        <CatalogStatus message="Không tìm thấy suất chiếu mẫu." />
       </section>
     );
   }
@@ -109,26 +169,18 @@ export function MovieBookingPage({ step }: { step: 'showtimes' | 'seats' }) {
             {movie.ageRating && ` · ${movie.ageRating}`} · {movie.durationMinutes} phút
           </p>
         </div>
-        {preview && <p className="booking-preview-label">Lịch chiếu mẫu · Rạp và phòng từ Core</p>}
+        <p className="booking-preview-label">Lịch chiếu mẫu · Rạp và phòng từ Core</p>
       </header>
-      {!preview && (
-        <BookingUnavailable message="Lịch chiếu thật chưa khả dụng. Bạn có thể xem lịch mẫu và thử chọn ghế để tham khảo giá.">
-          <Link className="cinema-control" to={movieShowtimesPath(movie.id, { preview: true })}>
-            Xem lịch chiếu mẫu
-          </Link>
-        </BookingUnavailable>
-      )}
-      {preview && step === 'showtimes' && venues.isPending && (
+      {step === 'showtimes' && venues.isPending && (
         <CatalogStatus message="Đang tải rạp và phòng…" />
       )}
-      {preview && step === 'showtimes' && venues.isError && (
+      {step === 'showtimes' && venues.isError && (
         <CatalogStatus message="Không tải được rạp và phòng." retry={() => void venues.refetch()} />
       )}
-      {preview &&
-        step === 'showtimes' &&
+      {step === 'showtimes' &&
         venues.isSuccess &&
         (venues.data.some(({ auditoriums }) => auditoriums.length > 0) ? (
-          <ShowtimeSelection calendar={previewCalendar(movie, venues.data)} />
+          <ShowtimeSelection calendar={previewCalendar(movie, venues.data)} preview />
         ) : (
           <CatalogStatus message="Chưa có phòng chiếu để xem sơ đồ." />
         ))}

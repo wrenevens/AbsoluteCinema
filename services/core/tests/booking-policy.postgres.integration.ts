@@ -62,13 +62,11 @@ try {
       admin.use(errorHandler);
       const policyPath = '/admin/booking-policy';
       const updatePolicy = (minutes: number, refundPercent: number) =>
-        request(admin)
-          .put(policyPath)
-          .send({
-            paidCancellationEnabled: true,
-            cancellationCutoffMinutes: minutes,
-            refundPercent,
-          });
+        request(admin).put(policyPath).send({
+          paidCancellationEnabled: true,
+          cancellationCutoffMinutes: minutes,
+          refundPercent,
+        });
       await request(admin).get(policyPath).expect(200);
       await request(admin).get(policyPath).set('X-Test-Staff', '1').expect(403);
       await updatePolicy(180, 101).expect(422);
@@ -105,19 +103,23 @@ try {
 
       await updatePolicy(240, 50).expect(200);
       const proof = { code: data.code, contactEmail: input.contactEmail };
+      assert.equal((await bookings.get(data.bookingId, guest)).canCancel, false);
       await assert.rejects(bookings.cancel(null, proof), { code: 'BOOKING_NOT_CANCELLABLE' });
       await updatePolicy(120, 50).expect(200);
+      assert.equal((await bookings.get(data.bookingId, guest)).canCancel, true);
       assert.equal((await bookings.cancel(null, proof)).status, 'cancelled');
       assert.equal((await bookings.cancel(null, proof)).status, 'cancelled');
       assert.deepEqual((await bookings.get(data.bookingId, guest)).refund, {
         amount: Math.floor(data.totalAmount / 2),
         status: 'pending',
       });
+      assert.equal((await bookings.get(data.bookingId, guest)).refundStatus, 'pending');
       await processRefunds(trx, sendPayment);
       assert.deepEqual((await bookings.get(data.bookingId, guest)).refund, {
         amount: Math.floor(data.totalAmount / 2),
         status: 'refunded',
       });
+      assert.equal((await bookings.get(data.bookingId, guest)).refundStatus, 'refunded');
       const layout = await createShowtimeRepository(trx).seats(showtime.id);
       assert.equal(layout?.seats.find((seat) => seat.seatId === room.seat_id)?.status, 'available');
       await bookings.hold(showtime.id, other, seatIds);

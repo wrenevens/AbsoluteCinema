@@ -299,25 +299,20 @@ paths:
     post:
       tags:
         - Bookings
-      summary: Look up booking status by code and email
-      requestBody: &a9
+      summary: Look up a booking by code
+      description: A bearer token and bookingCode return the account owner's ticket. The code and contactEmail form returns the existing summary.
+      requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
-              additionalProperties: false
-              required:
-                - code
-                - contactEmail
-              properties:
-                code:
-                  type: string
-                  minLength: 10
-                  maxLength: 10
-                contactEmail:
-                  type: string
-                  format: email
+              oneOf:
+                - $ref: '#/components/schemas/GuestBookingLookup'
+                - type: object
+                  additionalProperties: false
+                  required: [bookingCode]
+                  properties:
+                    bookingCode: { type: string, minLength: 10, maxLength: 10 }
       responses:
         '200':
           description: Successful request
@@ -332,10 +327,14 @@ paths:
                 properties:
                   success:
                     const: true
-                  data: &a10
-                    $ref: '#/components/schemas/BookingLookupSummary'
+                  data:
+                    oneOf:
+                      - $ref: '#/components/schemas/BookingLookupSummary'
+                      - $ref: '#/components/schemas/BookingTicket'
                   meta:
                     type: 'null'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
         '422':
@@ -347,7 +346,11 @@ paths:
       tags:
         - Bookings
       summary: Cancel a guest booking using its code and email
-      requestBody: *a9
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/GuestBookingLookup' }
       responses:
         '200':
           description: Successful request
@@ -362,7 +365,7 @@ paths:
                 properties:
                   success:
                     const: true
-                  data: *a10
+                  data: { $ref: '#/components/schemas/BookingLookupSummary' }
                   meta:
                     type: 'null'
         '404':
@@ -405,7 +408,7 @@ paths:
                   success:
                     const: true
                   data:
-                    $ref: '#/components/schemas/BookingDetail'
+                    $ref: '#/components/schemas/BookingTicketDetail'
                   meta:
                     type: 'null'
         '400':
@@ -437,7 +440,7 @@ paths:
                 properties:
                   success:
                     const: true
-                  data: *a8
+                  data: { $ref: '#/components/schemas/BookingTicketDetail' }
                   meta:
                     type: 'null'
         '400':
@@ -518,7 +521,7 @@ paths:
                     const: true
                   data:
                     type: array
-                    items: *a8
+                    items: { $ref: '#/components/schemas/BookingTicketDetail' }
                   meta:
                     type: object
                     required:
@@ -876,6 +879,7 @@ paths:
     get:
       tags: [Showtimes]
       summary: Read seat availability for a future showtime on sale
+      parameters: *a13
       responses:
         '200':
           description: Room dimensions and seats with available, held or sold status
@@ -2694,6 +2698,11 @@ components:
       required: true
       schema:
         $ref: '#/components/schemas/SeatType'
+    ShowtimeFormatParam:
+      name: format
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/ShowtimeFormat' }
     UserId:
       name: userId
       in: path
@@ -2727,6 +2736,71 @@ components:
         default: 20
 
   schemas:
+    GuestBookingLookup:
+      type: object
+      additionalProperties: false
+      required: [code, contactEmail]
+      properties:
+        code: { type: string, minLength: 10, maxLength: 10 }
+        contactEmail: { type: string, format: email }
+    BookingTicket:
+      type: object
+      required:
+        [
+          id,
+          bookingCode,
+          movieTitle,
+          posterUrl,
+          cinemaName,
+          auditoriumName,
+          startsAt,
+          endsAt,
+          serverTime,
+          totalAmount,
+          ticketStatus,
+          paymentStatus,
+          canCancel,
+          cancelUntil,
+          refundStatus,
+          seats,
+          combos,
+        ]
+      properties:
+        id: { type: string, format: uuid }
+        bookingCode: { type: string }
+        movieTitle: { type: string }
+        posterUrl: { type: [string, 'null'] }
+        cinemaName: { type: string }
+        auditoriumName: { type: [string, 'null'] }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+        serverTime: { type: string, format: date-time }
+        totalAmount: { type: integer }
+        ticketStatus: { enum: [pending, valid, expired, cancelled] }
+        paymentStatus: { enum: [pending, paid, unconfirmed] }
+        canCancel: { type: boolean }
+        cancelUntil: { type: [string, 'null'], format: date-time }
+        refundStatus: { enum: [pending, refunded, null] }
+        seats:
+          type: array
+          items:
+            type: object
+            required: [rowNo, colNo]
+            properties:
+              rowNo: { type: integer }
+              colNo: { type: integer }
+        combos:
+          type: array
+          items:
+            type: object
+            required: [name, quantity]
+            properties:
+              name: { type: string }
+              quantity: { type: integer }
+    BookingTicketDetail:
+      allOf:
+        - $ref: '#/components/schemas/BookingDetail'
+        - $ref: '#/components/schemas/BookingTicket'
     BookingPolicy:
       type: object
       additionalProperties: false
@@ -2791,7 +2865,6 @@ components:
         expiresAt: *a5
     BookingDetail:
       type: object
-      additionalProperties: false
       required:
         - bookingId
         - code
@@ -2843,6 +2916,13 @@ components:
         endsAt: { type: string, format: date-time }
         format: { enum: ['2D', '3D', IMAX] }
         status: { const: on_sale }
+        movieTitle: { type: string }
+        cinemaName: { type: string }
+        city: { type: [string, 'null'] }
+        auditoriumName: { type: string }
+        width: { type: integer }
+        height: { type: integer }
+        canSelect: { const: true }
     ManagedShowtime:
       type: object
       required: [id, cinemaId, auditoriumId, movieId, startsAt, endsAt, format, status]
@@ -2872,6 +2952,8 @@ components:
       properties:
         status: { enum: [scheduled, on_sale, started, completed] }
     ShowtimeSeatLayout:
+      allOf:
+        - $ref: '#/components/schemas/PublicShowtime'
       type: object
       required: [auditoriumId, width, height, seats]
       properties:
@@ -2889,6 +2971,11 @@ components:
               colNo: { type: integer }
               type: { enum: [regular, vip, couple] }
               status: { enum: [available, held, sold] }
+              price: { type: [integer, 'null'] }
+              heldUntil:
+                type: [string, 'null']
+                format: date-time
+                description: Time when the requesting session's hold expires.
     ComboInput:
       type: object
       additionalProperties: false
@@ -2901,6 +2988,10 @@ components:
     SeatType:
       type: string
       enum: [regular, vip, couple]
+
+    ShowtimeFormat:
+      type: string
+      enum: [2D, 3D, IMAX]
 
     Cinema:
       type: object

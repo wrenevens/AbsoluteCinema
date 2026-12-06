@@ -27,15 +27,17 @@ export const checkoutSchema = z.strictObject({
 });
 export const sessionSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 export const identifier = z.uuid();
+const bookingCodeSchema = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .regex(/^[0-9A-HJKMNP-TV-Z]{10}$/);
 export const lookupSchema = z.strictObject({
-  code: z
-    .string()
-    .trim()
-    .toUpperCase()
-    .regex(/^[0-9A-HJKMNP-TV-Z]{10}$/),
+  code: bookingCodeSchema,
   contactEmail: z
     .email()
     .max(254)
     .transform((value) => value.toLowerCase()),
 });
+export const ownerLookupSchema = z.strictObject({ bookingCode: bookingCodeSchema });
 export type Checkout = z.infer<typeof checkoutSchema>;
