@@ -234,6 +234,8 @@ paths:
                 contactEmail:
                   type: string
                   format: email
+                contactPhone:
+                  $ref: '#/components/schemas/BookingContactPhone'
                 combos:
                   type: array
                   maxItems: 20
@@ -299,53 +301,9 @@ paths:
     post:
       tags:
         - Bookings
-      summary: Look up a booking by code
-      description: A bearer token and bookingCode return the account owner's ticket. The code and contactEmail form returns the existing summary.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              oneOf:
-                - $ref: '#/components/schemas/GuestBookingLookup'
-                - type: object
-                  additionalProperties: false
-                  required: [bookingCode]
-                  properties:
-                    bookingCode: { type: string, minLength: 10, maxLength: 10 }
-      responses:
-        '200':
-          description: Successful request
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                  - success
-                  - data
-                  - meta
-                properties:
-                  success:
-                    const: true
-                  data:
-                    oneOf:
-                      - $ref: '#/components/schemas/BookingLookupSummary'
-                      - $ref: '#/components/schemas/BookingTicket'
-                  meta:
-                    type: 'null'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '422':
-          $ref: '#/components/responses/UnprocessableContent'
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
-  /bookings/lookup/cancel:
-    post:
-      tags:
-        - Bookings
-      summary: Cancel a guest booking using its code and email
+      summary: Look up a ticket using its booking contact details
+      description: All three values must match the same booking. Lookup and cancellation share a limit of 10 requests per minute per IP.
+      security: []
       requestBody:
         required: true
         content:
@@ -365,11 +323,46 @@ paths:
                 properties:
                   success:
                     const: true
-                  data: { $ref: '#/components/schemas/BookingLookupSummary' }
+                  data: { $ref: '#/components/schemas/PublicBookingTicket' }
                   meta:
                     type: 'null'
         '404':
-          $ref: '#/components/responses/NotFound'
+          $ref: '#/components/responses/BookingContactNotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /bookings/lookup/cancel:
+    post:
+      tags:
+        - Bookings
+      summary: Cancel an eligible booking using its booking contact details
+      description: Uses the same three-field verification and rate limit as booking lookup.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/GuestBookingLookup' }
+      responses:
+        '200':
+          description: Successful request
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - success
+                  - data
+                  - meta
+                properties:
+                  success:
+                    const: true
+                  data: { $ref: '#/components/schemas/PublicBookingTicket' }
+                  meta:
+                    type: 'null'
+        '404':
+          $ref: '#/components/responses/BookingContactNotFound'
         '409':
           $ref: '#/components/responses/Conflict'
         '422':
@@ -2736,18 +2729,22 @@ components:
         default: 20
 
   schemas:
+    BookingContactPhone:
+      type: string
+      description: A phone number with 9–15 digits. An initial plus sign and single spaces, dots or hyphens between digits are accepted.
+      pattern: '^\+?[0-9](?:[ .-]?[0-9]){8,14}$'
     GuestBookingLookup:
       type: object
       additionalProperties: false
-      required: [code, contactEmail]
+      required: [code, contactEmail, contactPhone]
       properties:
         code: { type: string, minLength: 10, maxLength: 10 }
         contactEmail: { type: string, format: email }
-    BookingTicket:
+        contactPhone: { $ref: '#/components/schemas/BookingContactPhone' }
+    PublicBookingTicket:
       type: object
       required:
         [
-          id,
           bookingCode,
           movieTitle,
           posterUrl,
@@ -2766,7 +2763,6 @@ components:
           combos,
         ]
       properties:
-        id: { type: string, format: uuid }
         bookingCode: { type: string }
         movieTitle: { type: string }
         posterUrl: { type: [string, 'null'] }
@@ -2800,7 +2796,11 @@ components:
     BookingTicketDetail:
       allOf:
         - $ref: '#/components/schemas/BookingDetail'
-        - $ref: '#/components/schemas/BookingTicket'
+        - $ref: '#/components/schemas/PublicBookingTicket'
+        - type: object
+          required: [id]
+          properties:
+            id: { type: string, format: uuid }
     BookingPolicy:
       type: object
       additionalProperties: false
@@ -2848,21 +2848,6 @@ components:
         expiresAt: &a5
           type: string
           format: date-time
-    BookingLookupSummary:
-      type: object
-      additionalProperties: false
-      required:
-        - code
-        - showtimeId
-        - totalAmount
-        - status
-        - expiresAt
-      properties:
-        code: *a2
-        showtimeId: *a1
-        totalAmount: *a3
-        status: *a4
-        expiresAt: *a5
     BookingDetail:
       type: object
       required:
@@ -3921,6 +3906,11 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
+    BookingContactNotFound:
+      description: Không tìm thấy vé hoặc thông tin tra cứu không chính xác.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
     Conflict:
       description: Resource conflict.
       content:

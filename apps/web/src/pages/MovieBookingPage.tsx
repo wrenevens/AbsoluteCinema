@@ -1,13 +1,16 @@
 import { useQuery } from '@tanstack/react-query';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { CatalogStatus } from '../components/CatalogStatus';
 import { LiveSeatSelection } from '../components/LiveSeatSelection';
 import { SeatSelection } from '../components/SeatSelection';
 import { ShowtimeSelection } from '../components/ShowtimeSelection';
 import {
+  bookingContactId,
+  movieSeatsPath,
   movieShowtimesPath,
   previewCalendar,
   previewShowtime,
+  previewShowtimeId,
   readPreviewShowtime,
   sampleMovie,
 } from '../features/booking/preview';
@@ -21,12 +24,26 @@ import '../styles/seat-selection.css';
 export function MovieBookingPage({ step }: { step: 'showtimes' | 'seats' }) {
   const { movieId, showtimeId } = useParams();
   const [params] = useSearchParams();
+  const { search, hash } = useLocation();
   const slot = showtimeId ?? params.get('showtime');
   if (step === 'showtimes' && (params.get('preview') === '1' || movieId === sampleMovie.id)) {
     return <PreviewMovieBookingPage step={step} />;
   }
   if (step === 'showtimes') return <LiveShowtimeList movieId={movieId} />;
-  if (readPreviewShowtime(slot)) return <PreviewMovieBookingPage step={step} />;
+  const reference = readPreviewShowtime(slot);
+  if (reference) {
+    const canonicalId = previewShowtimeId(reference);
+    const contactHash = hash === '#booking-contact' ? `#${bookingContactId}` : hash;
+    if (showtimeId && (showtimeId !== canonicalId || contactHash !== hash)) {
+      return (
+        <Navigate
+          to={{ pathname: movieSeatsPath(canonicalId), search, hash: contactHash }}
+          replace
+        />
+      );
+    }
+    return <PreviewMovieBookingPage step={step} />;
+  }
   return <LiveShowtimeSeats key={slot} showtimeId={slot} />;
 }
 

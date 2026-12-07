@@ -47,3 +47,11 @@
 .auth-form__fields input[aria-invalid='true'] {
   border-color: #a32222;
 }
+
+.ticket-lookup-form input[aria-invalid='true'] {
+  border-color: #a32222;
+}
+
+.ticket-lookup-form .auth-form__field-error {
+  color: #a32222;
+}

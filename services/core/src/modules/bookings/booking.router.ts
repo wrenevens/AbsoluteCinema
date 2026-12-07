@@ -10,7 +10,6 @@ import {
   holdSchema,
   identifier,
   lookupSchema,
-  ownerLookupSchema,
   sessionSchema,
 } from './booking.schemas.js';
 import type { BookingService } from './booking.service.js';
@@ -59,21 +58,15 @@ export function createBookingsRouter(service: BookingService, authenticate: Requ
     if (result.replay) ok(res, result.data);
     else created(res, result.data, '/api/v1/bookings/' + result.data.bookingId);
   });
-  router.post('/bookings/lookup', optionalAuth, lookupLimit, async (req, res) => {
-    const body = parseOrThrow(z.union([ownerLookupSchema, lookupSchema]), req.body, 422);
-    if ('bookingCode' in body) {
-      if (!req.user) throw new ApiError(401, 'UNAUTHORIZED', 'Authentication required.');
-      ok(res, await service.lookupOwned(body.bookingCode, req.user.id));
-      return;
-    }
-    ok(res, await service.lookup(body.code, body.contactEmail));
+  router.post('/bookings/lookup', lookupLimit, async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    ok(res, await service.lookup(parseOrThrow(lookupSchema, req.body, 422)));
   });
   router.post('/bookings/lookup/cancel', lookupLimit, async (req, res) => {
     res.set('Cache-Control', 'no-store');
     const proof = parseOrThrow(lookupSchema, req.body, 422);
-    const booking = await service.cancel(null, proof);
-    const { bookingId: _id, ...summary } = booking;
-    ok(res, summary);
+    await service.cancel(null, proof);
+    ok(res, await service.lookup(proof));
   });
   router.post('/bookings/:bookingId/payment', optionalAuth, checkoutLimit, async (req, res) => {
     ok(

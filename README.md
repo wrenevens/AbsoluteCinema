@@ -237,9 +237,11 @@ for public showtimes and `/booking/<showtime UUID>` to hold or release seats. Th
 standard seed contains movies and cinema layouts. Real showtimes and bookings must
 be available in Core to exercise the customer flows.
 
-Sign in as the booking owner and open `/lookup` to search by booking code or
-`/account/bookings` to view history. The result route `/booking/result?bookingId=<UUID>`
-reads the booking directly from Core and works after reload. A Core-confirmed
+Open `/lookup` and enter the booking code, email and phone saved at checkout.
+This lookup is public. Signed-in users can view their history at `/account/bookings`.
+Bookings created without a contact phone remain accessible through the account
+or the original guest session. The result route `/booking/result?bookingId=<UUID>`
+reads the owned booking from Core and works after reload. A Core-confirmed
 paid ticket displays a text QR up to the scheduled end. The explicitly labeled
 preview is available at `/booking/result?preview=1`.
 

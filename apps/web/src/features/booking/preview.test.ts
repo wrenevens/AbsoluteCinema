@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   movieSeatsPath,
   previewCalendar,
+  previewShowtimeId,
   readPreviewShowtime,
   sampleMovie,
   selectedComboLines,
@@ -41,16 +42,37 @@ describe('room previews', () => {
       .cinemas[0].showtimes;
     expect(first.time).toBe(second.time);
     expect(first.id).not.toBe(second.id);
-    expect(
-      readPreviewShowtime(decodeURIComponent(movieSeatsPath(second.id).slice('/booking/'.length))),
-    ).toEqual({
+    const path = movieSeatsPath(second.id);
+    expect(path).toMatch(/^\/booking\/demo-[\w-]{22}-\d{12}$/);
+    expect(readPreviewShowtime(path.slice('/booking/'.length))).toEqual({
       movieId: sampleMovie.id,
       auditoriumId: rooms[1].id,
       date: second.date,
       time: second.time,
     });
-    expect(readPreviewShowtime(second.id.replace(second.date, '2026-02-31'))).toBeUndefined();
     expect(readPreviewShowtime(rooms[1].id)).toBeUndefined();
+  });
+
+  it('opens legacy links and preserves the movie UUID for custom previews', () => {
+    const reference = {
+      movieId: 'e2e7e1c9-23da-4825-a159-06561cace501',
+      auditoriumId: '00000000-0000-4000-8000-000000000020',
+      date: '2026-12-07',
+      time: '10:00',
+    };
+    const legacy = `preview|${reference.movieId}|${reference.auditoriumId}|${reference.date}|${reference.time}`;
+    const compact = previewShowtimeId(reference);
+
+    expect(readPreviewShowtime(legacy)).toEqual(reference);
+    expect(readPreviewShowtime(compact)).toEqual(reference);
+    expect(readPreviewShowtime(compact.replace('20261207', '20260231'))).toBeUndefined();
+    expect(readPreviewShowtime(compact.replace('202612071000', '202612070000'))).toBeUndefined();
+
+    const sample = readPreviewShowtime(legacy.replace(reference.movieId, sampleMovie.id));
+    expect(sample).toEqual({ ...reference, movieId: sampleMovie.id });
+    expect(sample && movieSeatsPath(previewShowtimeId(sample))).toBe(
+      '/booking/demo-AAAAAAAAQACAAAAAAAAAIA-202612071000',
+    );
   });
 
   it('labels API coordinates beyond row Z without changing the column', () => {

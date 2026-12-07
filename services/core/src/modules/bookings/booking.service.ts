@@ -2,8 +2,8 @@ import { randomBytes, randomInt } from 'node:crypto';
 import type { Knex } from 'knex';
 import { ApiError } from '../../http/errors.js';
 import { hashToken } from '../auth/auth.crypto.js';
-import { createBookingRepository } from './booking.repository.js';
-import type { Checkout } from './booking.schemas.js';
+import { bookingContactMatch, createBookingRepository } from './booking.repository.js';
+import type { BookingContactProof, Checkout } from './booking.schemas.js';
 import { simulatePayment } from './payment-client.js';
 import { cancellationDeadline, readBookingPolicy } from './policy.js';
 
@@ -11,7 +11,6 @@ const holdMinutes = 5;
 const codeAlphabet = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 
 type Owner = { userId: string | null; sessionHash: string };
-type GuestLookup = { code: string; contactEmail: string };
 type Booking = {
   id: string;
   code: string;
@@ -38,6 +37,14 @@ type Showtime = {
 
 function notFound() {
   return new ApiError(404, 'RESOURCE_NOT_FOUND', 'Booking or showtime not found.');
+}
+
+function contactNotFound() {
+  return new ApiError(
+    404,
+    'RESOURCE_NOT_FOUND',
+    'Không tìm thấy vé hoặc thông tin tra cứu không chính xác.',
+  );
 }
 function conflict(code: string, message: string) {
   return new ApiError(409, code, message);
@@ -266,6 +273,7 @@ export function createBookingService(db: Knex, payment = simulatePayment) {
             session_token_hash: owner.sessionHash,
             contact_name: input.contactName,
             contact_email: input.contactEmail,
+            contact_phone: input.contactPhone ?? null,
             status: 'pending',
             total_amount: total,
             hold_expires_at: held[0].expires_at,
@@ -353,19 +361,11 @@ export function createBookingService(db: Knex, payment = simulatePayment) {
       };
     },
 
-    async lookup(code: string, email: string) {
-      const booking: Booking | undefined = await db('core.bookings')
-        .where({ code, contact_email: email })
-        .first();
-      if (!booking) throw notFound();
-      const { bookingId: _id, ...summary } = bookingInfo(booking);
-      return summary;
-    },
-
-    async lookupOwned(code: string, userId: string) {
-      const receipt = await receipts.findByCode(userId, code);
-      if (!receipt) throw notFound();
-      return receipt;
+    async lookup(proof: BookingContactProof) {
+      const receipt = await receipts.findByContact(proof);
+      if (!receipt) throw contactNotFound();
+      const { id: _id, ...ticket } = receipt;
+      return ticket;
     },
 
     async history(userId: string, page: number, limit: number) {
@@ -383,20 +383,19 @@ export function createBookingService(db: Knex, payment = simulatePayment) {
       };
     },
 
-    async cancel(id: string | null, proof: Owner | GuestLookup) {
+    async cancel(id: string | null, proof: Owner | BookingContactProof) {
       return db.transaction(async (trx) => {
         const bookings = trx('core.bookings');
         const query =
           'code' in proof
-            ? bookings
-                .whereNull('user_id')
-                .where({ code: proof.code, contact_email: proof.contactEmail })
+            ? bookings.where(bookingContactMatch(proof))
             : owned(bookings.where({ id }), proof);
+        const missing = 'code' in proof ? contactNotFound : notFound;
         const ref = await query.clone().first<{ showtime_id: string }>('showtime_id');
-        if (!ref) throw notFound();
+        if (!ref) throw missing();
         const showtime = await lockShowtime(trx, ref.showtime_id);
         const current: Booking | undefined = await query.clone().forUpdate().first();
-        if (!current) throw notFound();
+        if (!current) throw missing();
         if (current.status === 'cancelled') return bookingInfo(current);
         if (
           showtime.start_time <= showtime.now ||

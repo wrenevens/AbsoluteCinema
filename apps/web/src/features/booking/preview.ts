@@ -59,6 +59,15 @@ export interface BookingShowtime {
 
 export type PreviewShowtime = BookingShowtime & { format: typeof previewFormat };
 
+interface PreviewShowtimeReference {
+  movieId: string;
+  auditoriumId: string;
+  date: string;
+  time: string;
+}
+
+export const bookingContactId = 'lien-he';
+
 export const cinemaDay = new Intl.DateTimeFormat('sv-SE', {
   timeZone: 'Asia/Ho_Chi_Minh',
   year: 'numeric',
@@ -79,12 +88,59 @@ function previewTimes(day: number) {
   return programs[(index + programs.length) % programs.length];
 }
 
-// Preview links carry the room ID until Core exposes a showtime lookup.
-export function readPreviewShowtime(id: string | null) {
+function compactUuid(uuid: string) {
+  const bytes = uuid
+    .replaceAll('-', '')
+    .replace(/../g, (pair) => String.fromCharCode(Number.parseInt(pair, 16)));
+  return btoa(bytes).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
+}
+
+function expandUuid(compact: string) {
+  const bytes = atob(compact.replaceAll('-', '+').replaceAll('_', '/'));
+  const hex = Array.from(bytes, (byte) => byte.charCodeAt(0).toString(16).padStart(2, '0')).join(
+    '',
+  );
+  return [
+    hex.slice(0, 8),
+    hex.slice(8, 12),
+    hex.slice(12, 16),
+    hex.slice(16, 20),
+    hex.slice(20),
+  ].join('-');
+}
+
+// Keep the preview link self-contained so it works when opened in a new tab.
+export function previewShowtimeId({ movieId, auditoriumId, date, time }: PreviewShowtimeReference) {
+  const room = compactUuid(auditoriumId);
+  const startsAt = `${date.replaceAll('-', '')}${time.replace(':', '')}`;
+  const movie = movieId === sampleMovie.id ? '' : `-${compactUuid(movieId)}`;
+  return `demo-${room}-${startsAt}${movie}`;
+}
+
+function previewShowtimeReference(id: string | null): PreviewShowtimeReference | undefined {
+  const compact = /^demo-([\w-]{22})-(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(?:-([\w-]{22}))?$/.exec(
+    id ?? '',
+  );
+  if (compact) {
+    const [, room, year, month, day, hours, minutes, movie] = compact;
+    return {
+      movieId: movie ? expandUuid(movie) : sampleMovie.id,
+      auditoriumId: expandUuid(room),
+      date: `${year}-${month}-${day}`,
+      time: `${hours}:${minutes}`,
+    };
+  }
+
   const [mode, movieId, auditoriumId, date, time, extra] = id?.split('|') ?? [];
+  if (mode !== 'preview' || extra !== undefined) return undefined;
+  return { movieId, auditoriumId, date, time };
+}
+
+export function readPreviewShowtime(id: string | null) {
+  const reference = previewShowtimeReference(id);
+  if (!reference) return undefined;
+  const { movieId, auditoriumId, date, time } = reference;
   if (
-    mode !== 'preview' ||
-    extra !== undefined ||
     (movieId !== sampleMovie.id && !uuidPattern.test(movieId ?? '')) ||
     !uuidPattern.test(auditoriumId ?? '') ||
     !/^\d{4}-\d{2}-\d{2}$/.test(date ?? '')
@@ -98,7 +154,7 @@ export function readPreviewShowtime(id: string | null) {
     !previewTimes(day).includes(time)
   )
     return undefined;
-  return { movieId, auditoriumId, date, time };
+  return reference;
 }
 
 export function previewShowtime(
@@ -110,7 +166,7 @@ export function previewShowtime(
 ): PreviewShowtime {
   const endsAt = Date.parse(`${date}T${time}:00+07:00`) + movie.durationMinutes * 60_000;
   return {
-    id: ['preview', movie.id, auditorium.id, date, time].join('|'),
+    id: previewShowtimeId({ movieId: movie.id, auditoriumId: auditorium.id, date, time }),
     date,
     time,
     endTime: localTime.format(endsAt),

@@ -42,6 +42,10 @@ const expired = randomUUID();
 const code = () => randomBytes(5).toString('hex').toUpperCase();
 const paidCode = code();
 const pendingCode = code();
+const expiredCode = code();
+const contactEmail = 'integration@example.test';
+const contactPhone = '0901234567';
+const notFoundMessage = 'Không tìm thấy vé hoặc thông tin tra cứu không chính xác.';
 const at = (minutes: number) => new Date(Date.now() + minutes * 60_000);
 const bearer = async (id: string) =>
   `Bearer ${await tokens.signAccessToken({ id, role: 'customer', cinemaId: null })}`;
@@ -108,7 +112,8 @@ try {
     user_id: owner,
     total_amount: 100_000,
     contact_name: 'Local integration',
-    contact_email: 'integration@example.test',
+    contact_email: contactEmail,
+    contact_phone: contactPhone,
     hold_expires_at: at(10),
   };
   await db('core.bookings').insert([
@@ -141,7 +146,8 @@ try {
     {
       ...booking,
       id: expired,
-      code: code(),
+      code: expiredCode,
+      contact_phone: null,
       showtime_id: sale,
       user_id: other,
       status: 'expired',
@@ -157,20 +163,39 @@ try {
   const auth = await bearer(owner);
   const outsider = await bearer(other);
   const book = (id: string) => api.get(`${root}/bookings/${id}`).set('Authorization', auth);
-  const lookup = (bookingCode: string, header = auth) =>
-    api.post(`${root}/bookings/lookup`).set('Authorization', header).send({ bookingCode });
-  await api.post(`${root}/bookings/lookup`).send({ bookingCode: paidCode }).expect(401);
-  await lookup('x').expect(422);
-  await lookup(paidCode, outsider).expect(404);
-  await lookup(code()).expect(404);
+  const lookupPath = `${root}/bookings/lookup`;
+  const proof = { code: paidCode, contactEmail, contactPhone };
+  const lookup = (body: Partial<typeof proof>) => api.post(lookupPath).send(body);
+  for (const field of ['code', 'contactEmail', 'contactPhone'] as const) {
+    const incomplete: Partial<typeof proof> = { ...proof };
+    delete incomplete[field];
+    await lookup(incomplete).expect(422);
+  }
+  for (const mismatch of [
+    { code: code() },
+    { contactEmail: 'someone-else@example.test' },
+    { contactPhone: '0901234568' },
+  ]) {
+    const response = await lookup({ ...proof, ...mismatch }).expect(404);
+    assert.equal(response.body.error.message, notFoundMessage);
+    assert.equal(response.body.error.details, null);
+  }
   const lookupData = (
-    await lookup(paidCode.toLowerCase()).expect('Cache-Control', 'no-store').expect(200)
+    await lookup({
+      code: paidCode.toLowerCase(),
+      contactEmail: contactEmail.toUpperCase(),
+      contactPhone: '090 123-4567',
+    })
+      .expect('Cache-Control', 'no-store')
+      .expect(200)
   ).body.data;
   assert.equal(lookupData.ticketStatus, 'valid');
   assert.equal(lookupData.paymentStatus, 'paid');
   assert.equal(lookupData.canCancel, false);
   assert.equal(lookupData.qrToken, undefined);
   assert.equal(lookupData.contactEmail, undefined);
+  assert.equal(lookupData.contactPhone, undefined);
+  assert.equal(lookupData.id, undefined);
   assert.deepEqual(lookupData.seats, [{ rowNo: 1, colNo: 1 }]);
   await api.get(`${root}/bookings/${paid}`).set('Authorization', outsider).expect(404);
   const history = await api
@@ -209,17 +234,35 @@ try {
   await cancel(paid).expect(409);
   await cancel(expired, outsider).expect(409);
   await cancel(pending, outsider).expect(404);
-  const cancelled = await Promise.all([cancel(pending).expect(200), cancel(pending).expect(200)]);
+  const cancelByContact = (body: typeof proof) => api.post(`${lookupPath}/cancel`).send(body);
+  const pendingProof = { ...proof, code: pendingCode };
+  const rejected = await cancelByContact({ ...pendingProof, contactPhone: '0901234568' }).expect(
+    404,
+  );
+  assert.equal(rejected.body.error.message, notFoundMessage);
+  assert.equal((await book(pending).expect(200)).body.data.ticketStatus, 'pending');
+  const cancelled = await Promise.all([
+    cancelByContact(pendingProof).expect(200),
+    cancelByContact(pendingProof).expect(200),
+  ]);
   for (const { body } of cancelled) {
     assert.equal(body.data.ticketStatus, 'cancelled');
     assert.equal(body.data.refundStatus, null);
     assert.deepEqual(body.data.seats, [{ rowNo: 1, colNo: 2 }]);
+    assert.equal(body.data.id, undefined);
   }
   assert.equal(
     (await db('core.booking_seats').where({ booking_id: pending }).first()).active,
     false,
   );
-  assert.equal((await lookup(pendingCode).expect(200)).body.data.canCancel, false);
+  assert.equal((await cancel(pending).expect(200)).body.data.canCancel, false);
+  await lookup(pendingProof).expect(429);
+  const legacyLookup = await request(createApp())
+    .post(lookupPath)
+    .send({ ...proof, code: expiredCode })
+    .expect(404);
+  assert.equal(legacyLookup.body.error.message, notFoundMessage);
+  await api.get(`${root}/bookings/${expired}`).set('Authorization', outsider).expect(200);
 
   const list = await api.get(`${root}/showtimes?movieId=${movie}&limit=2`).expect(200);
   assert.equal(list.body.meta.pagination.totalItems, 3);

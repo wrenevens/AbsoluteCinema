@@ -120,7 +120,7 @@ export function FeaturedMovies({
 
   useEffect(() => {
     if (movies.length < 2) return;
-    let remaining = 10_000;
+    let remaining = 5_000;
     let startedAt = 0;
     let timer: number | undefined;
 
@@ -235,9 +235,6 @@ export function FeaturedMovies({
         )}
       </div>
       <p className="cinema-sr-only">{centerMovie.title}</p>
-      {centerMovie.description && (
-        <p className="featured-movies__description">{centerMovie.description}</p>
-      )}
     </section>
   );
 }

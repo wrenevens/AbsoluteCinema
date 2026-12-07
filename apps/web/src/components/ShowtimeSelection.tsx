@@ -2,6 +2,8 @@ import { Link, useSearchParams } from 'react-router-dom';
 import {
   formatBookingDate,
   movieSeatsPath,
+  previewShowtimeId,
+  readPreviewShowtime,
   type BookingCalendar,
 } from '../features/booking/preview';
 import {
@@ -52,7 +54,9 @@ export function ShowtimeSelection({
     );
   }
 
-  const requestedId = params.get('showtime');
+  const showtimeId = params.get('showtime');
+  const reference = preview ? readPreviewShowtime(showtimeId) : undefined;
+  const requestedId = reference ? previewShowtimeId(reference) : showtimeId;
   const restoredDay = days.find((day) =>
     day.cinemas.some(({ showtimes }) => showtimes.some(({ id }) => id === requestedId)),
   );

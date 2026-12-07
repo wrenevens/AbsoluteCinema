@@ -21,16 +21,33 @@ export interface BookingTicket {
   combos: { name: string; quantity: number }[];
 }
 
+export type PublicBookingTicket = Omit<BookingTicket, 'id'>;
+
+export interface BookingContactProof {
+  code: string;
+  contactEmail: string;
+  contactPhone: string;
+}
+
 function authorized(token: string, signal?: AbortSignal): RequestInit {
   return { headers: { Authorization: `Bearer ${token}` }, signal };
 }
 
 export const customerBookingsApi = {
-  lookup(token: string, bookingCode: string, signal: AbortSignal) {
-    return readCoreData<BookingTicket>('/bookings/lookup', {
-      ...authorized(token, signal),
+  lookup(proof: BookingContactProof, signal: AbortSignal) {
+    return readCoreData<PublicBookingTicket>('/bookings/lookup', {
+      credentials: 'omit',
+      signal,
       method: 'POST',
-      body: JSON.stringify({ bookingCode }),
+      body: JSON.stringify(proof),
+    });
+  },
+
+  cancelByContact(proof: BookingContactProof) {
+    return readCoreData<PublicBookingTicket>('/bookings/lookup/cancel', {
+      credentials: 'omit',
+      method: 'POST',
+      body: JSON.stringify(proof),
     });
   },
 

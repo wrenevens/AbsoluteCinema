@@ -1,4 +1,5 @@
 import type { Knex } from 'knex';
+import type { BookingContactProof } from './booking.schemas.js';
 import { cancellationDeadline, readBookingPolicy } from './policy.js';
 
 type ReceiptRow = {
@@ -83,6 +84,10 @@ function bookingDetails(db: Knex) {
 
 type Policy = Awaited<ReturnType<typeof readBookingPolicy>>;
 
+export function bookingContactMatch(proof: BookingContactProof) {
+  return { code: proof.code, contact_email: proof.contactEmail, contact_phone: proof.contactPhone };
+}
+
 function toReceipt(row: ReceiptRow, policy: Policy) {
   const { status, showtimeStatus, holdExpiresAt, startsAt, endsAt, serverTime, ...details } = row;
   const deadline = cancellationDeadline(
@@ -102,8 +107,8 @@ function toReceipt(row: ReceiptRow, policy: Policy) {
 
 export function createBookingRepository(db: Knex) {
   return {
-    async findByCode(userId: string, code: string) {
-      const row = await bookingDetails(db).where({ 'b.user_id': userId, 'b.code': code }).first();
+    async findByContact(proof: BookingContactProof) {
+      const row = await bookingDetails(db).where(bookingContactMatch(proof)).first();
       return row ? toReceipt(row, await readBookingPolicy(db)) : undefined;
     },
     async forBookings(ids: string[]) {

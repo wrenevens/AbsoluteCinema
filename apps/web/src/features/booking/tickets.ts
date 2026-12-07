@@ -1,11 +1,16 @@
 import { queryOptions, type QueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { customerBookingsApi, type BookingTicket } from '../../customer/api/bookings';
+import {
+  customerBookingsApi,
+  type BookingTicket,
+  type PublicBookingTicket,
+} from '../../customer/api/bookings';
 import type { CorePage } from '../../customer/api/core';
 import { withAccessToken } from '../auth/session';
 import { paymentResultPath, formatReceiptShowtime } from './paymentResult';
 
 export const bookingCodePattern = /^[0-9A-HJKMNP-TV-Z]{10}$/;
+export const bookingLookupNotFound = 'Không tìm thấy vé hoặc thông tin tra cứu không chính xác.';
 export const ticketQueryKey = ['customer-bookings'] as const;
 export const paymentLabels = {
   pending: 'Đang chờ thanh toán',
@@ -18,14 +23,6 @@ export const ticketLabels = {
   expired: 'Vé đã hết hiệu lực',
   cancelled: 'Đã hủy vé',
 };
-
-export const bookingLookup = (owner: string, code: string) =>
-  queryOptions({
-    queryKey: [...ticketQueryKey, owner, 'lookup', code],
-    queryFn: ({ signal }) =>
-      withAccessToken((token) => customerBookingsApi.lookup(token, code, signal)),
-    retry: false,
-  });
 
 export const bookingDetail = (owner: string, id: string) =>
   queryOptions({
@@ -73,7 +70,7 @@ export function ticketQrText({
   bookingCode,
   startsAt,
   endsAt,
-}: Pick<BookingTicket, 'bookingCode' | 'startsAt' | 'endsAt'>) {
+}: Pick<PublicBookingTicket, 'bookingCode' | 'startsAt' | 'endsAt'>) {
   return [
     'ABSOLUTE CINEMA',
     `Mã đặt vé: ${bookingCode}`,
@@ -83,9 +80,9 @@ export function ticketQrText({
 }
 
 export function ticketStatusAt(
-  ticket: BookingTicket,
+  ticket: PublicBookingTicket,
   serverTime: number,
-): BookingTicket['ticketStatus'] {
+): PublicBookingTicket['ticketStatus'] {
   if (ticket.ticketStatus === 'valid' && serverTime >= Date.parse(ticket.endsAt)) return 'expired';
   return ticket.ticketStatus;
 }

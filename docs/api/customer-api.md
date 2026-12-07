@@ -11,7 +11,8 @@ Web gọi Core tại `VITE_CORE_API_URL`, mặc định là `http://localhost:30
 | Giá ghế và combo | `GET /seat-prices`, `GET /combos` |
 | Tài khoản | `GET /auth/me`, các route đăng ký, đăng nhập, refresh, đăng xuất, xác thực email, quên và đổi mật khẩu theo Core |
 | Suất chiếu và ghế | `GET /showtimes`, `GET /showtimes/:showtimeId/seats`, `PUT /showtimes/:showtimeId/hold`, `DELETE /showtimes/:showtimeId/hold` |
-| Đọc và hủy đơn của tài khoản | `POST /bookings/lookup`, `GET /bookings/:bookingId`, `GET /me/bookings`, `POST /bookings/:bookingId/cancel` |
+| Tra cứu và hủy vé công khai | `POST /bookings/lookup`, `POST /bookings/lookup/cancel` |
+| Đọc và hủy đơn theo tài khoản hoặc phiên đặt vé | `GET /bookings/:bookingId`, `GET /me/bookings`, `POST /bookings/:bookingId/cancel` |
 
 ## API lịch chiếu và ghế
 
@@ -22,14 +23,15 @@ Web gọi Core tại `VITE_CORE_API_URL`, mặc định là `http://localhost:30
 
 ## API tra cứu, lịch sử và hủy vé
 
-- `POST /bookings/lookup` nhận `{ "bookingCode": "AB3DE7K9P2" }`. Mã gồm 10 ký tự Crockford Base32, có thể nhập chữ thường. JWT phải thuộc đúng tài khoản sở hữu đơn. UUID của người dùng trong đơn là căn cứ xác minh quyền truy cập. Mã sai định dạng trả `422`. Đơn không có hoặc thuộc tài khoản khác cùng trả `404`.
-- Core tiếp tục hỗ trợ tra cứu bằng `{ code, contactEmail }` để trả tóm tắt và hủy đơn khách vãng lai qua `POST /bookings/lookup/cancel`.
+- `POST /bookings/lookup` và `POST /bookings/lookup/cancel` công khai, nhận `{ code, contactEmail, contactPhone }`. Ba giá trị phải cùng khớp với thông tin được lưu trên một đơn. Mã gồm 10 ký tự Crockford Base32, nhận chữ thường. Email được đổi thành chữ thường. Số điện thoại có 9–15 chữ số, chấp nhận dấu `+` đầu số và dấu cách, chấm, gạch ngang giữa các số. Core so khớp chuỗi chữ số đã lưu.
+- Thiếu trường hoặc sai định dạng trả `422`. Các trường hợp không xác minh được cùng trả `404` với thông báo “Không tìm thấy vé hoặc thông tin tra cứu không chính xác.” Hai route dùng chung giới hạn 10 yêu cầu mỗi phút trên mỗi IP. Kết quả công khai gồm dữ liệu vé và trạng thái, chỉ dùng mã đặt vé để nhận diện đơn.
+- `POST /bookings` nhận thêm `contactPhone` để lưu cùng email của đơn. Client checkout cũ vẫn có thể đặt và thanh toán. Đơn thiếu số điện thoại chỉ truy cập được qua tài khoản sở hữu hoặc phiên đặt vé gốc.
 - `GET /bookings/:bookingId` cấp dữ liệu cho `/booking/result?bookingId=<UUID>` và cho phép tải lại trang. `GET /me/bookings` trả lịch sử theo trang, mới nhất trước.
 - `POST /bookings/:bookingId/cancel` áp dụng chính sách hiện hành của Core, kể cả điều kiện hủy vé đã thanh toán và số tiền hoàn. Core đánh dấu ghế đã giải phóng nhưng giữ bản ghi cho lịch sử. Đơn không đủ điều kiện hủy trả `409 BOOKING_NOT_CANCELLABLE`. Gửi lại yêu cầu hủy trả trạng thái hiện tại.
 - Core trả `ticketStatus`, `paymentStatus`, `canCancel`, `cancelUntil`, `startsAt`, `endsAt`, `serverTime`, thông tin phim/rạp/phòng, ghế, combo, tiền và trạng thái hoàn tiền nếu đã có bản ghi. Đơn đã được Core xác nhận thanh toán có vé ở trạng thái `valid` đến sát `endsAt`, kể cả lúc phim đang chiếu. Đến `endsAt`, trạng thái vé chuyển sang `expired` và vẫn đọc được trong lịch sử. Frontend tạo QR văn bản từ mã và hai thời điểm. Nội dung ảnh QR đã lưu vẫn có thể đọc được sau khi vé hết hạn.
 
 ## Tích hợp giao diện còn lại
 
-Core đã có `POST /bookings`, thanh toán giả lập qua `POST /bookings/:bookingId/payment`, danh mục combo thật và tra cứu/hủy cho khách vãng lai. Giao diện khách hàng hiện dùng tra cứu theo tài khoản và hiển thị kết quả từ Core. Luồng chọn combo thật, tạo đơn, khởi tạo thanh toán và tra cứu khách vãng lai còn cần nối vào giao diện. Email vé còn phụ thuộc Notification.
+Core đã có `POST /bookings`, thanh toán giả lập qua `POST /bookings/:bookingId/payment` và danh mục combo thật. Giao diện đã nối tra cứu và hủy vé bằng thông tin liên hệ. Luồng chọn combo thật, tạo đơn và khởi tạo thanh toán còn cần nối vào giao diện chọn ghế. Email vé còn phụ thuộc Notification.
 
 [Đặc tả Payment](./payment-api.md) · [Đặc tả Notification](./notification-api.md) · [Migration nghiệp vụ đặt vé](../../services/core/migrations/20261202120009_booking_foundation.js)

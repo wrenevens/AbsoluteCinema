@@ -1,11 +1,16 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { QRCodeSVG } from 'qrcode.react';
 import { useRef } from 'react';
-import { customerBookingsApi, type BookingTicket } from '../customer/api/bookings';
+import {
+  customerBookingsApi,
+  type BookingTicket,
+  type PublicBookingTicket,
+} from '../customer/api/bookings';
 import { withAccessToken } from '../features/auth/session';
 import { formatReceiptShowtime } from '../features/booking/paymentResult';
 import { formatBookingPrice } from '../features/booking/preview';
 import {
+  bookingLookupNotFound,
   paymentLabels,
   recordCancellation,
   ticketLabels,
@@ -19,15 +24,13 @@ import { MoviePoster } from './MoviePoster';
 import { BookingCode } from './PaymentSuccess';
 import '../styles/payment-result.css';
 
-function CancelTicket({ id }: { id: string }) {
+function CancelTicket({ onCancel }: { onCancel: () => Promise<void> }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const submitting = useRef(false);
-  const client = useQueryClient();
   const cancel = useMutation({
-    mutationFn: () => withAccessToken((token) => customerBookingsApi.cancel(token, id)),
-    onSuccess: async (ticket) => {
+    mutationFn: onCancel,
+    onSuccess: () => {
       dialog.current?.close();
-      await recordCancellation(client, ticket);
     },
   });
 
@@ -70,7 +73,11 @@ function CancelTicket({ id }: { id: string }) {
           <p role="alert">
             {cancel.error instanceof ApiError && cancel.error.status === 409
               ? 'Đơn này hiện không đủ điều kiện hủy.'
-              : 'Không thể hủy vé. Vui lòng thử lại.'}
+              : cancel.error instanceof ApiError && cancel.error.status === 404
+                ? bookingLookupNotFound
+                : cancel.error instanceof ApiError && cancel.error.status === 429
+                  ? 'Bạn đã gửi quá nhiều yêu cầu. Vui lòng thử lại sau.'
+                  : 'Không thể hủy vé. Vui lòng thử lại.'}
           </p>
         )}
         <div className="ticket-actions">
@@ -99,10 +106,13 @@ function CancelTicket({ id }: { id: string }) {
 export function BookingTicketView({
   ticket,
   receivedAt,
+  onCancel,
 }: {
-  ticket: BookingTicket;
+  ticket: PublicBookingTicket | BookingTicket;
   receivedAt: number;
+  onCancel?: () => Promise<void>;
 }) {
+  const client = useQueryClient();
   const ticketElement = useRef<HTMLElement>(null);
   const end = Date.parse(ticket.endsAt);
   const ended = useTicketDeadline(end, receivedAt, ticket.serverTime);
@@ -113,6 +123,17 @@ export function BookingTicketView({
   );
   const status = ticketStatusAt(ticket, ended ? end : Date.parse(ticket.serverTime));
   const showQr = ticket.paymentStatus === 'paid' && status === 'valid';
+  const cancel =
+    onCancel ??
+    ('id' in ticket
+      ? async () => {
+          const cancelled = await withAccessToken((token) =>
+            customerBookingsApi.cancel(token, ticket.id),
+          );
+          await recordCancellation(client, cancelled);
+        }
+      : undefined);
+  const canCancel = ticket.canCancel && !cancelClosed && Boolean(cancel);
   const day = new Intl.DateTimeFormat('vi-VN', {
     timeZone: 'Asia/Ho_Chi_Minh',
     dateStyle: 'full',
@@ -216,9 +237,9 @@ export function BookingTicketView({
         <dt>Tổng tiền</dt>
         <dd>{formatBookingPrice(ticket.totalAmount)}</dd>
       </dl>
-      {((ticket.canCancel && !cancelClosed) || showQr) && (
+      {(canCancel || showQr) && (
         <div className="ticket-actions booking-ticket__actions">
-          {ticket.canCancel && !cancelClosed && <CancelTicket id={ticket.id} />}
+          {canCancel && cancel && <CancelTicket onCancel={cancel} />}
           {showQr && (
             <button type="button" className="cinema-control" onClick={print}>
               In vé

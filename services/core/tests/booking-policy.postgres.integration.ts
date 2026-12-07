@@ -5,6 +5,7 @@ import request from 'supertest';
 import { db } from '../src/db.js';
 import { db as paymentDb } from '../../payment/src/db.js';
 import { createSimulationRouter } from '../../payment/src/simulation.js';
+import { checkoutSchema, lookupSchema } from '../src/modules/bookings/booking.schemas.js';
 import { createBookingService } from '../src/modules/bookings/booking.service.js';
 import { createBookingPolicyRouter } from '../src/modules/bookings/policy.js';
 import { processRefunds } from '../src/modules/bookings/payment-client.js';
@@ -81,13 +82,14 @@ try {
       await assert.rejects(bookings.hold(showtime.id, other, seatIds), {
         code: 'SEATS_UNAVAILABLE',
       });
-      const input = {
+      const input = checkoutSchema.parse({
         showtimeId: showtime.id,
         seatIds,
         contactName: 'Test Buyer',
         contactEmail: 'tickets@example.test',
+        contactPhone: '+84 901-234-567',
         combos: [],
-      };
+      });
       const key = randomUUID();
       const { data } = await bookings.checkout(guest, input, key);
       assert.equal((await bookings.checkout(guest, input, key)).data.bookingId, data.bookingId);
@@ -99,10 +101,16 @@ try {
       assert.equal(paid.status, 'paid');
       assert.match(paid.qrToken ?? '', /^[a-f0-9]{64}$/);
       assert.equal((await bookings.pay(data.bookingId, guest)).qrToken, paid.qrToken);
-      assert.equal((await bookings.lookup(data.code, input.contactEmail)).status, 'paid');
+      const proof = lookupSchema.parse({
+        code: data.code,
+        contactEmail: input.contactEmail,
+        contactPhone: '+84.901.234.567',
+      });
+      const ticket = await bookings.lookup(proof);
+      assert.equal(ticket.paymentStatus, 'paid');
+      assert.equal(ticket.ticketStatus, 'valid');
 
       await updatePolicy(240, 50).expect(200);
-      const proof = { code: data.code, contactEmail: input.contactEmail };
       assert.equal((await bookings.get(data.bookingId, guest)).canCancel, false);
       await assert.rejects(bookings.cancel(null, proof), { code: 'BOOKING_NOT_CANCELLABLE' });
       await updatePolicy(120, 50).expect(200);
@@ -123,7 +131,12 @@ try {
       const layout = await createShowtimeRepository(trx).seats(showtime.id);
       assert.equal(layout?.seats.find((seat) => seat.seatId === room.seat_id)?.status, 'available');
       await bookings.hold(showtime.id, other, seatIds);
-      await bookings.checkout(other, input, randomUUID());
+      const { contactPhone: _phone, ...legacyInput } = input;
+      const { data: legacy } = await bookings.checkout(other, legacyInput, randomUUID());
+      assert.equal((await bookings.get(legacy.bookingId, other)).status, 'pending');
+      await assert.rejects(bookings.lookup({ ...proof, code: legacy.code }), {
+        code: 'RESOURCE_NOT_FOUND',
+      });
       throw rollback;
     });
   });
