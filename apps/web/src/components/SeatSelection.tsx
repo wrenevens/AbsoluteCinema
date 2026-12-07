@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
+  bookingContactId,
   formatBookingPrice,
   movieShowtimesPath,
   selectedComboLines,
@@ -122,7 +123,7 @@ export function SeatSelection({
         {seats.length > 0 ? (
           <a
             className="cinema-control cinema-control--primary seat-booking__next"
-            href="#booking-contact"
+            href={`#${bookingContactId}`}
           >
             Nhập thông tin nhận vé
           </a>

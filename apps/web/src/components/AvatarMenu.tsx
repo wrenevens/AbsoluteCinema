@@ -4,25 +4,21 @@ import { Link } from 'react-router-dom';
 import { profileQuery, useSignOut } from '../features/auth/session';
 import { AccountActions } from './AccountActions';
 import { AccountDetails } from './AccountDetails';
-import { BookingUnavailable } from './BookingUnavailable';
 import { CatalogStatus } from './CatalogStatus';
-import { TicketLookupForm } from './TicketLookupForm';
 import '../styles/avatar-menu.css';
 
-type View = 'menu' | 'lookup' | 'account' | 'history';
+type View = 'menu' | 'account';
 
 const titles: Record<View, string> = {
   menu: 'Menu tài khoản',
-  lookup: 'Tra cứu vé',
   account: 'Quản lý hồ sơ',
-  history: 'Lịch sử mua vé',
 };
 
 export function AvatarMenu() {
   const dialogId = useId();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const firstItemRef = useRef<HTMLButtonElement>(null);
+  const firstItemRef = useRef<HTMLAnchorElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
@@ -109,17 +105,17 @@ export function AvatarMenu() {
           <div className="avatar-panel__scroll" ref={scrollerRef}>
             {view === 'menu' && (
               <div className="avatar-panel__menu">
-                <button type="button" ref={firstItemRef} onClick={() => setView('lookup')}>
-                  {titles.lookup}
-                </button>
+                <Link to="/lookup" ref={firstItemRef} onClick={close}>
+                  Tra cứu vé
+                </Link>
                 {profile.data && (
                   <>
                     <button type="button" onClick={() => setView('account')}>
                       Quản lý tài khoản
                     </button>
-                    <button type="button" onClick={() => setView('history')}>
-                      {titles.history}
-                    </button>
+                    <Link to="/account/bookings" onClick={close}>
+                      Lịch sử mua vé
+                    </Link>
                     <button
                       type="button"
                       disabled={logout.isPending}
@@ -142,7 +138,6 @@ export function AvatarMenu() {
                 {logout.isError && <p role="alert">Không thể đăng xuất. Vui lòng thử lại.</p>}
               </div>
             )}
-            {view === 'lookup' && <TicketLookupForm />}
             {view === 'account' && (
               <>
                 {profile.isPending && <CatalogStatus message="Đang tải hồ sơ…" />}
@@ -168,13 +163,6 @@ export function AvatarMenu() {
                   </Link>
                 )}
               </>
-            )}
-            {view === 'history' && (
-              <BookingUnavailable message="Lịch sử mua vé chưa khả dụng.">
-                <button className="cinema-control" type="button" onClick={() => setView('lookup')}>
-                  {titles.lookup}
-                </button>
-              </BookingUnavailable>
             )}
           </div>
         </div>

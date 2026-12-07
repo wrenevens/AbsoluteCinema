@@ -263,8 +263,6 @@
   position: relative;
   isolation: isolate;
   display: grid;
-  grid-template-rows: auto 1fr auto;
-  min-height: min(650px, calc(100svh - var(--header-height) - 120px));
   color: #fff;
 }
 
@@ -525,8 +523,7 @@
   color: var(--foreground);
 }
 
-.carousel-arrow[aria-disabled='true'],
-.featured-movies__detail[aria-disabled='true'] {
+.carousel-arrow[aria-disabled='true'] {
   cursor: default;
 }
 
@@ -691,9 +688,6 @@
   }
   .cinema-search__field {
     height: 40px;
-  }
-  .featured-movies {
-    min-height: 0;
   }
   .featured-movies__viewport {
     --featured-center-width: min(60vw, calc(var(--featured-height) * 0.75));

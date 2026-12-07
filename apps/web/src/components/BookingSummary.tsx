@@ -3,7 +3,7 @@ import {
   formatBookingDate,
   formatBookingPrice,
   type BookingMovie,
-  type PreviewShowtime,
+  type BookingShowtime,
   type SelectedCombo,
 } from '../features/booking/preview';
 
@@ -13,17 +13,19 @@ export function BookingSummary({
   seatNames,
   seatTotal,
   combos,
+  preview = true,
 }: {
-  movie: BookingMovie;
-  showtime: PreviewShowtime;
+  movie: Pick<BookingMovie, 'title'>;
+  showtime: BookingShowtime;
   seatNames: readonly string[];
   seatTotal: number | null;
   combos: readonly SelectedCombo[];
+  preview?: boolean;
 }) {
   const titleId = useId();
   return (
     <section className="booking-summary" aria-labelledby={titleId}>
-      <h2 id={titleId}>Tóm tắt xem trước</h2>
+      <h2 id={titleId}>{preview ? 'Tóm tắt xem trước' : 'Tóm tắt ghế đang giữ'}</h2>
       <p className="booking-summary__movie">{movie.title}</p>
       <dl className="booking-summary__details">
         <dt>Ngày chiếu</dt>
@@ -42,7 +44,7 @@ export function BookingSummary({
       </dl>
       <div role="status" aria-atomic="true">
         <dl className="booking-summary__details booking-summary__selection">
-          <dt>Ghế chọn thử</dt>
+          <dt>{preview ? 'Ghế chọn thử' : 'Ghế đang chọn'}</dt>
           <dd>{seatNames.join(', ') || 'Chưa chọn ghế'}</dd>
           {seatNames.length > 0 && (
             <>

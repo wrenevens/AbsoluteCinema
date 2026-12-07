@@ -7,6 +7,7 @@ import { BookingPage } from '../pages/BookingPage';
 import { MovieBookingPage } from '../pages/MovieBookingPage';
 import { MovieDetailPage } from '../pages/MovieDetailPage';
 import { AccountPage } from '../pages/AccountPage';
+import { BookingHistoryPage } from '../pages/BookingHistoryPage';
 import { LoginPage } from '../pages/LoginPage';
 import { PaymentResultPage } from '../pages/PaymentResultPage';
 import { AuthPage } from '../components/AuthPage';
@@ -75,6 +76,7 @@ export const router = createBrowserRouter([
         },
       },
       { path: 'account', element: <AccountPage /> },
+      { path: 'account/bookings', element: <BookingHistoryPage /> },
       {
         path: 'account/change-password',
         hydrateFallbackElement: authLoading,

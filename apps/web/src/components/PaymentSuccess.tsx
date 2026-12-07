@@ -5,7 +5,7 @@ import { formatBookingPrice } from '../features/booking/preview';
 import { MoviePoster } from './MoviePoster';
 import '../styles/payment-result.css';
 
-function BookingCode({ code }: { code: string }) {
+export function BookingCode({ code }: { code: string }) {
   const codeElement = useRef<HTMLElement>(null);
   const [message, setMessage] = useState('');
 
@@ -23,7 +23,7 @@ function BookingCode({ code }: { code: string }) {
   return (
     <div className="payment-receipt__code">
       <div>
-        <p>Mã vé</p>
+        <p>Mã đặt vé</p>
         <code ref={codeElement}>{code}</code>
       </div>
       <button className="cinema-control" type="button" onClick={() => void copy()}>

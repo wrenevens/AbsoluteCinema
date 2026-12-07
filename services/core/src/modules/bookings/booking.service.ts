@@ -2,15 +2,15 @@ import { randomBytes, randomInt } from 'node:crypto';
 import type { Knex } from 'knex';
 import { ApiError } from '../../http/errors.js';
 import { hashToken } from '../auth/auth.crypto.js';
-import type { Checkout } from './booking.schemas.js';
+import { bookingContactMatch, createBookingRepository } from './booking.repository.js';
+import type { BookingContactProof, Checkout } from './booking.schemas.js';
 import { simulatePayment } from './payment-client.js';
-import { readBookingPolicy } from './policy.js';
+import { cancellationDeadline, readBookingPolicy } from './policy.js';
 
 const holdMinutes = 5;
 const codeAlphabet = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 
 type Owner = { userId: string | null; sessionHash: string };
-type GuestLookup = { code: string; contactEmail: string };
 type Booking = {
   id: string;
   code: string;
@@ -37,6 +37,14 @@ type Showtime = {
 
 function notFound() {
   return new ApiError(404, 'RESOURCE_NOT_FOUND', 'Booking or showtime not found.');
+}
+
+function contactNotFound() {
+  return new ApiError(
+    404,
+    'RESOURCE_NOT_FOUND',
+    'Không tìm thấy vé hoặc thông tin tra cứu không chính xác.',
+  );
 }
 function conflict(code: string, message: string) {
   return new ApiError(409, code, message);
@@ -103,6 +111,7 @@ function tickets(booking: Booking) {
 }
 
 export function createBookingService(db: Knex, payment = simulatePayment) {
+  const receipts = createBookingRepository(db);
   return {
     async hold(showtimeId: string, owner: Owner, seatIds: string[]) {
       return db.transaction(async (trx) => {
@@ -264,6 +273,7 @@ export function createBookingService(db: Knex, payment = simulatePayment) {
             session_token_hash: owner.sessionHash,
             contact_name: input.contactName,
             contact_email: input.contactEmail,
+            contact_phone: input.contactPhone ?? null,
             status: 'pending',
             total_amount: total,
             hold_expires_at: held[0].expires_at,
@@ -337,9 +347,11 @@ export function createBookingService(db: Knex, payment = simulatePayment) {
       const refund = await db('core.booking_refunds')
         .where({ booking_id: id })
         .first('amount', 'refunded_at');
+      const details = await receipts.forBookings([id]);
       return {
         ...bookingInfo(booking),
         ...tickets(booking),
+        ...details.get(id),
         refund: refund
           ? {
               amount: refund.amount,
@@ -349,13 +361,11 @@ export function createBookingService(db: Knex, payment = simulatePayment) {
       };
     },
 
-    async lookup(code: string, email: string) {
-      const booking: Booking | undefined = await db('core.bookings')
-        .where({ code, contact_email: email })
-        .first();
-      if (!booking) throw notFound();
-      const { bookingId: _id, ...summary } = bookingInfo(booking);
-      return summary;
+    async lookup(proof: BookingContactProof) {
+      const receipt = await receipts.findByContact(proof);
+      if (!receipt) throw contactNotFound();
+      const { id: _id, ...ticket } = receipt;
+      return ticket;
     },
 
     async history(userId: string, page: number, limit: number) {
@@ -366,23 +376,26 @@ export function createBookingService(db: Knex, payment = simulatePayment) {
         .orderBy('id')
         .limit(limit)
         .offset((page - 1) * limit);
-      return { data: rows.map(bookingInfo), totalItems: Number(count?.count ?? 0) };
+      const details = await receipts.forBookings(rows.map(({ id }) => id));
+      return {
+        data: rows.map((row) => ({ ...bookingInfo(row), ...details.get(row.id) })),
+        totalItems: Number(count?.count ?? 0),
+      };
     },
 
-    async cancel(id: string | null, proof: Owner | GuestLookup) {
+    async cancel(id: string | null, proof: Owner | BookingContactProof) {
       return db.transaction(async (trx) => {
         const bookings = trx('core.bookings');
         const query =
           'code' in proof
-            ? bookings
-                .whereNull('user_id')
-                .where({ code: proof.code, contact_email: proof.contactEmail })
+            ? bookings.where(bookingContactMatch(proof))
             : owned(bookings.where({ id }), proof);
+        const missing = 'code' in proof ? contactNotFound : notFound;
         const ref = await query.clone().first<{ showtime_id: string }>('showtime_id');
-        if (!ref) throw notFound();
+        if (!ref) throw missing();
         const showtime = await lockShowtime(trx, ref.showtime_id);
         const current: Booking | undefined = await query.clone().forUpdate().first();
-        if (!current) throw notFound();
+        if (!current) throw missing();
         if (current.status === 'cancelled') return bookingInfo(current);
         if (
           showtime.start_time <= showtime.now ||
@@ -394,19 +407,17 @@ export function createBookingService(db: Knex, payment = simulatePayment) {
           );
         }
         const policy = await readBookingPolicy(trx);
+        const deadline = cancellationDeadline(current, showtime, policy);
+        if (!deadline || showtime.now >= deadline) {
+          throw conflict(
+            'BOOKING_NOT_CANCELLABLE',
+            'This booking cannot be cancelled under the current policy.',
+          );
+        }
         if (current.status === 'paid') {
-          const cutoff = showtime.start_time.getTime() - policy.cancellationCutoffMinutes * 60_000;
-          if (!policy.paidCancellationEnabled || showtime.now.getTime() > cutoff) {
-            throw conflict(
-              'BOOKING_NOT_CANCELLABLE',
-              'Paid ticket cancellation is unavailable under the current policy.',
-            );
-          }
           const amount = Math.floor((current.total_amount * policy.refundPercent) / 100);
           if (amount > 0)
             await trx('core.booking_refunds').insert({ booking_id: current.id, amount });
-        } else if (current.status !== 'pending' || current.hold_expires_at <= showtime.now) {
-          throw conflict('BOOKING_NOT_CANCELLABLE', 'This booking cannot be cancelled.');
         }
         const [cancelled] = await trx<Booking>('core.bookings')
           .where({ id: current.id })

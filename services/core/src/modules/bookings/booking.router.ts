@@ -60,15 +60,13 @@ export function createBookingsRouter(service: BookingService, authenticate: Requ
   });
   router.post('/bookings/lookup', lookupLimit, async (req, res) => {
     res.set('Cache-Control', 'no-store');
-    const { code, contactEmail } = parseOrThrow(lookupSchema, req.body, 422);
-    ok(res, await service.lookup(code, contactEmail));
+    ok(res, await service.lookup(parseOrThrow(lookupSchema, req.body, 422)));
   });
   router.post('/bookings/lookup/cancel', lookupLimit, async (req, res) => {
     res.set('Cache-Control', 'no-store');
     const proof = parseOrThrow(lookupSchema, req.body, 422);
-    const booking = await service.cancel(null, proof);
-    const { bookingId: _id, ...summary } = booking;
-    ok(res, summary);
+    await service.cancel(null, proof);
+    ok(res, await service.lookup(proof));
   });
   router.post('/bookings/:bookingId/payment', optionalAuth, checkoutLimit, async (req, res) => {
     ok(
@@ -86,10 +84,10 @@ export function createBookingsRouter(service: BookingService, authenticate: Requ
     if (req.body !== undefined && Object.keys(req.body ?? {}).length) {
       throw new ApiError(422, 'VALIDATION_ERROR', 'No body is expected.');
     }
-    ok(
-      res,
-      await service.cancel(parseOrThrow(identifier, req.params.bookingId, 400), owner(req, false)),
-    );
+    const id = parseOrThrow(identifier, req.params.bookingId, 400);
+    const proof = owner(req, false);
+    await service.cancel(id, proof);
+    ok(res, await service.get(id, proof));
   });
   router.get('/me/bookings', authenticate, async (req, res) => {
     res.set('Cache-Control', 'no-store');

@@ -3,6 +3,7 @@ import { useId, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { profileQuery } from '../features/auth/session';
 import { paymentResultPath } from '../features/booking/paymentResult';
+import { bookingContactId } from '../features/booking/preview';
 import { BookingUnavailable } from './BookingUnavailable';
 import { TicketContactFields } from './TicketContactFields';
 
@@ -12,7 +13,7 @@ export function BookingContactPreview() {
   const [name, setName] = useState<string>();
   const [reviewed, setReviewed] = useState(false);
   return (
-    <section id="booking-contact" className="booking-summary booking-contact" aria-labelledby={id}>
+    <section id={bookingContactId} className="booking-summary booking-contact" aria-labelledby={id}>
       <h2 id={id}>Thông tin liên hệ</h2>
       <p>Khách có thể đặt vé bằng email và số điện thoại. Đây là bước xem trước.</p>
       <form
