@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { Ticket } from 'lucide-react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { BookingTicketView } from '../components/BookingTicketView';
 import { CatalogStatus } from '../components/CatalogStatus';
@@ -19,6 +20,35 @@ const sampleReceipt: PaymentReceipt = {
   totalAmount: 240_000,
 };
 
+function GuestBookingResult({ returnTo }: { returnTo?: string }) {
+  return (
+    <section className="catalog-page payment-result" aria-labelledby="payment-result-title">
+      <article className="payment-receipt guest-result">
+        <Ticket size={28} className="guest-result__icon" aria-hidden="true" />
+        <h1 className="cinema-title" id="payment-result-title">
+          Kết quả đặt vé
+        </h1>
+        <p>Chưa có thông tin vé trên trang này.</p>
+        <p>Nếu đã đặt vé, hãy dùng mã đặt vé, email và số điện thoại để tra cứu.</p>
+        <div className="ticket-actions">
+          <Link className="cinema-control cinema-control--primary" to="/lookup">
+            Tra cứu vé
+          </Link>
+          {returnTo ? (
+            <Link className="cinema-control" to="/login" state={{ returnTo }}>
+              Đăng nhập để xem đơn đặt vé
+            </Link>
+          ) : (
+            <Link className="cinema-control" to="/showtimes">
+              Xem lịch chiếu
+            </Link>
+          )}
+        </div>
+      </article>
+    </section>
+  );
+}
+
 function BookingResult({ id }: { id: string }) {
   const profile = useQuery(profileQuery);
   const location = useLocation();
@@ -33,6 +63,10 @@ function BookingResult({ id }: { id: string }) {
   });
   const ticket = profile.data && result.isSuccess ? result.data : undefined;
 
+  if (profile.data === null) {
+    return <GuestBookingResult returnTo={location.pathname + location.search} />;
+  }
+
   return (
     <section className="catalog-page payment-result" aria-labelledby="payment-result-title">
       <h1 className="cinema-title" id="payment-result-title">
@@ -41,15 +75,6 @@ function BookingResult({ id }: { id: string }) {
       {profile.isPending && <CatalogStatus message="Đang kiểm tra tài khoản…" />}
       {profile.isError && (
         <CatalogStatus message="Không tải được tài khoản." retry={() => void profile.refetch()} />
-      )}
-      {profile.data === null && (
-        <Link
-          className="cinema-control"
-          to="/login"
-          state={{ returnTo: location.pathname + location.search }}
-        >
-          Đăng nhập để xem đơn đặt vé
-        </Link>
       )}
       {profile.data && result.isPending && <CatalogStatus message="Đang tải kết quả thanh toán…" />}
       {profile.data && result.isError && (
@@ -84,14 +109,5 @@ export function PaymentResultPage() {
     return <PaymentSuccess receipt={{ ...sampleReceipt, posterUrl }} preview />;
   }
 
-  return (
-    <section className="catalog-page movie-message" aria-labelledby="payment-result-title">
-      <h1 className="cinema-title" id="payment-result-title">
-        Chưa có kết quả thanh toán
-      </h1>
-      <Link className="cinema-control" to="/lookup">
-        Tra cứu vé
-      </Link>
-    </section>
-  );
+  return <GuestBookingResult />;
 }

@@ -2,25 +2,6 @@ import { uuidPattern } from '../movies/queries';
 import type { Auditorium, BookingVenue, Cinema } from './venues';
 import type { ShowtimeFormat } from '../../customer/api/showtimes';
 
-export const previewCombos = [
-  { id: 'CB01', name: 'Combo bắp nước', unitPrice: 99_000 },
-  { id: 'CB02', name: 'Combo gia đình', unitPrice: 189_000 },
-  { id: 'CB03', name: 'Combo bắp đôi', unitPrice: 129_000 },
-  { id: 'CB04', name: 'Combo bắp caramel', unitPrice: 159_000 },
-] as const;
-
-type ComboId = (typeof previewCombos)[number]['id'];
-export type ComboQuantities = Partial<Record<ComboId, number>>;
-
-export function selectedComboLines(quantities: ComboQuantities) {
-  return previewCombos.flatMap((combo) => {
-    const quantity = quantities[combo.id] ?? 0;
-    return quantity > 0 ? [{ ...combo, quantity, subtotal: combo.unitPrice * quantity }] : [];
-  });
-}
-
-export type SelectedCombo = ReturnType<typeof selectedComboLines>[number];
-
 export interface BookingMovie {
   id: string;
   title: string;

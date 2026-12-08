@@ -100,9 +100,16 @@ export function PaymentSuccess({
           </dl>
         </article>
       </div>
-      <Link className="cinema-control cinema-control--primary payment-result__home" to="/">
-        Về trang chủ
-      </Link>
+      <div className="ticket-actions payment-result__home">
+        {preview && (
+          <Link className="cinema-control cinema-control--primary" to="/lookup">
+            Tra cứu vé
+          </Link>
+        )}
+        <Link className={`cinema-control${preview ? '' : ' cinema-control--primary'}`} to="/">
+          Về trang chủ
+        </Link>
+      </div>
     </section>
   );
 }

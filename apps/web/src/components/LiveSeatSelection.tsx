@@ -1,16 +1,26 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useRef } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { customerShowtimesApi, type ShowtimeLayout } from '../customer/api/showtimes';
+import { profileQuery } from '../features/auth/session';
+import { bookingCombosQuery, useComboSelection } from '../features/booking/combos';
 import { formatBookingPrice, movieShowtimesPath } from '../features/booking/preview';
 import { showtimeSeats, toBookingShowtime } from '../features/booking/showtimes';
 import { seatLabel } from '../features/booking/venues';
 import { ApiError } from '../services/apiClient';
+import { BookingCombos } from './BookingCombos';
+import { BookingContact, bookingContactFormId } from './BookingContact';
 import { BookingSummary } from './BookingSummary';
+import { CatalogStatus } from './CatalogStatus';
 import { SeatGrid } from './SeatGrid';
 
 export function LiveSeatSelection({ layout }: { layout: ShowtimeLayout }) {
   const client = useQueryClient();
+  const profile = useQuery({ ...profileQuery, enabled: layout.canSelect });
+  const [paymentRequested, setPaymentRequested] = useState(false);
+  const catalogQuery = useQuery({ ...bookingCombosQuery, enabled: layout.canSelect });
+  const catalog = catalogQuery.data ?? [];
+  const combos = useComboSelection(catalog);
   const queryKey = showtimeSeats(layout.id).queryKey;
   const changing = useRef(false);
   const selectedSeats = layout.seats.filter(({ status }) => status === 'selected');
@@ -31,10 +41,17 @@ export function LiveSeatSelection({ layout }: { layout: ShowtimeLayout }) {
     },
     onError: () => client.invalidateQueries({ queryKey }),
   });
+  const canPay =
+    layout.canSelect &&
+    ids.length > 0 &&
+    seatTotal !== null &&
+    !hold.isPending &&
+    profile.isSuccess;
 
   async function change(seatIds: string[]) {
     if (changing.current) return;
     changing.current = true;
+    setPaymentRequested(false);
     try {
       await hold.mutateAsync(seatIds);
     } catch {
@@ -59,8 +76,7 @@ export function LiveSeatSelection({ layout }: { layout: ShowtimeLayout }) {
   return (
     <>
       <p className="seat-booking__availability" role="status">
-        {layout.canSelect ? 'Chọn ghế để giữ chỗ tạm thời.' : 'Suất này hiện chưa mở chọn ghế.'}{' '}
-        Thanh toán trên trang khách hàng đang chờ tích hợp.
+        {layout.canSelect ? 'Chọn ghế để giữ chỗ tạm thời.' : 'Suất này hiện chưa mở chọn ghế.'}
       </p>
       {hold.isError && (
         <p role="alert">
@@ -87,7 +103,7 @@ export function LiveSeatSelection({ layout }: { layout: ShowtimeLayout }) {
             showtime={toBookingShowtime(layout)}
             seatNames={names}
             seatTotal={seatTotal}
-            combos={[]}
+            combos={combos.selected}
             preview={false}
           />
           {nextExpiry && (
@@ -117,15 +133,56 @@ export function LiveSeatSelection({ layout }: { layout: ShowtimeLayout }) {
           >
             Đổi suất chiếu
           </Link>
+          {layout.canSelect && (
+            <>
+              <BookingCombos
+                catalog={catalog}
+                quantities={combos.quantities}
+                onChange={combos.changeQuantity}
+              >
+                {catalogQuery.isPending && <CatalogStatus message="Đang tải combo…" />}
+                {catalogQuery.isError && (
+                  <CatalogStatus
+                    message="Không tải được combo."
+                    retry={() => void catalogQuery.refetch()}
+                  />
+                )}
+                {catalogQuery.isSuccess && catalog.length === 0 && (
+                  <CatalogStatus message="Hiện chưa có combo." />
+                )}
+              </BookingCombos>
+              <BookingContact
+                profile={profile}
+                onPaymentSubmit={() => {
+                  if (canPay) setPaymentRequested(true);
+                }}
+              />
+            </>
+          )}
         </div>
       </div>
       <div className="seat-booking__footer">
         <p className="seat-booking__total" aria-live="polite" aria-atomic="true">
           <span>Tạm tính · {ids.length} ghế</span>
           <strong>
-            {seatTotal === null ? 'Chưa đủ dữ liệu giá' : formatBookingPrice(seatTotal)}
+            {seatTotal === null
+              ? 'Chưa đủ dữ liệu giá'
+              : formatBookingPrice(seatTotal + combos.total)}
           </strong>
         </p>
+        <button
+          className="cinema-control cinema-control--primary seat-booking__next"
+          type="submit"
+          form={bookingContactFormId}
+          disabled={!canPay}
+        >
+          Thanh toán
+        </button>
+        {paymentRequested && canPay && (
+          <p className="seat-booking__payment-notice" role="status">
+            Thanh toán đang chờ tích hợp.
+          </p>
+        )}
       </div>
     </>
   );

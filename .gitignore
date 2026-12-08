@@ -26,3 +26,4 @@ build/
 
 # Docker data is in a named volume; keep any bind-mount leftovers out of git.
 infrastructure/postgres/data/
+apps/web/public/images/demo/seats/combo-1.png
