@@ -3,6 +3,7 @@ import { RequireBranchScope, RequirePermission, useAuth } from '@/admin/app/auth
 import { PERMISSIONS } from '@/admin/app/permissions';
 import { AdminLayout } from '@/admin/components/layout/admin-layout';
 import DashboardPage from '@/admin/pages/admin/dashboard-page';
+import { ErrorPage, RouteErrorPage } from '@/pages/ErrorPage';
 import {
   BookingDetailPage,
   BranchDetailPage,
@@ -56,6 +57,8 @@ const guard = (permission, element) => (
 const scopedGuard = (permission, resource, element) =>
   guard(permission, <RequireBranchScope resource={resource}>{element}</RequireBranchScope>);
 
+const adminHome = { to: '/admin', label: 'Về trang quản trị' };
+
 function RoleHome() {
   const { defaultPath } = useAuth();
   return <Navigate to={defaultPath} replace />;
@@ -65,6 +68,7 @@ export const adminRoutes = [
   {
     path: '/admin',
     element: <AdminLayout />,
+    errorElement: <RouteErrorPage action={adminHome} />,
     children: [
       { index: true, element: <RoleHome /> },
 
@@ -287,6 +291,7 @@ export const adminRoutes = [
         path: 'settings',
         element: guard(PERMISSIONS.SETTINGS_READ, <SettingsPage />),
       },
+      { path: '*', element: <ErrorPage status={404} action={adminHome} /> },
     ],
   },
 ];

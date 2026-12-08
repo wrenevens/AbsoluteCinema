@@ -2,11 +2,12 @@ import { createBrowserRouter, Navigate, useLocation } from 'react-router-dom';
 import { adminRoutes } from '@/admin/router';
 import { CustomerLayout } from '../layouts/CustomerLayout';
 import { HomePage } from '../pages/HomePage';
-import { PlaceholderPage } from '../pages/PlaceholderPage';
+import { ErrorPage, RouteErrorPage } from '../pages/ErrorPage';
 import { BookingPage } from '../pages/BookingPage';
 import { MovieBookingPage } from '../pages/MovieBookingPage';
 import { MovieDetailPage } from '../pages/MovieDetailPage';
 import { AccountPage } from '../pages/AccountPage';
+import { BookingHistoryPage } from '../pages/BookingHistoryPage';
 import { LoginPage } from '../pages/LoginPage';
 import { PaymentResultPage } from '../pages/PaymentResultPage';
 import { LiveCheckoutPage } from '../pages/LiveCheckoutPage';
@@ -14,9 +15,6 @@ import { AuthPage } from '../components/AuthPage';
 import { CatalogStatus } from '../components/CatalogStatus';
 import { paymentResultPath } from '../features/booking/paymentResult';
 
-const placeholder = (title: string, description: string) => (
-  <PlaceholderPage title={title} description={description} />
-);
 const authLoading = (
   <AuthPage title="Tài khoản">
     <CatalogStatus message="Đang tải trang…" />
@@ -32,6 +30,7 @@ export const router = createBrowserRouter([
   {
     path: '/',
     element: <CustomerLayout />,
+    errorElement: <RouteErrorPage />,
     children: [
       { index: true, element: <HomePage /> },
       { path: 'demo', element: <HomePage /> },
@@ -77,6 +76,14 @@ export const router = createBrowserRouter([
         },
       },
       { path: 'account', element: <AccountPage /> },
+      { path: 'account/bookings', element: <BookingHistoryPage /> },
+      {
+        path: 'account/edit',
+        hydrateFallbackElement: authLoading,
+        lazy: async () => ({
+          Component: (await import('../pages/EditProfilePage')).EditProfilePage,
+        }),
+      },
       {
         path: 'account/change-password',
         hydrateFallbackElement: authLoading,
@@ -84,11 +91,13 @@ export const router = createBrowserRouter([
           Component: (await import('../pages/ChangePasswordPage')).ChangePasswordPage,
         }),
       },
+      { path: '401', element: <ErrorPage status={401} /> },
+      { path: '403', element: <ErrorPage status={403} /> },
+      { path: '404', element: <ErrorPage status={404} /> },
+      { path: '500', element: <ErrorPage status={500} /> },
+      { path: '503', element: <ErrorPage status={503} /> },
+      { path: '*', element: <ErrorPage status={404} /> },
     ],
   },
   ...adminRoutes,
-  {
-    path: '*',
-    element: placeholder('Không tìm thấy trang', 'Đường dẫn bạn yêu cầu không tồn tại.'),
-  },
 ]);

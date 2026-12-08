@@ -14,6 +14,15 @@ export type ShowtimeRow = {
 };
 
 const timeZone = 'Asia/Ho_Chi_Minh';
+type PublicShowtimeRow = ShowtimeRow & {
+  cinema_name: string;
+  city: string | null;
+  movie_title: string;
+  auditorium_name: string;
+  width: number;
+  height: number;
+};
+type SeatViewer = { sessionHash: string; userId: string | null };
 
 export function showtimeDto(row: ShowtimeRow) {
   return {
@@ -28,18 +37,44 @@ export function showtimeDto(row: ShowtimeRow) {
   };
 }
 
+function publicShowtimeDto(row: PublicShowtimeRow) {
+  return {
+    ...showtimeDto(row),
+    movieTitle: row.movie_title,
+    cinemaName: row.cinema_name,
+    city: row.city,
+    auditoriumName: row.auditorium_name,
+    width: row.width,
+    height: row.height,
+    canSelect: true,
+  };
+}
+
 export function createShowtimeRepository(db: Knex) {
-  const onSale = () =>
-    db<ShowtimeRow>('core.showtimes')
-      .where('status', 'on_sale')
-      .where('start_time', '>', db.fn.now());
+  const onSale = (connection: Knex = db) =>
+    connection('core.showtimes as st')
+      .join('core.cinemas as c', 'c.id', 'st.cinema_id')
+      .leftJoin('core.cinema_details as cd', 'cd.cinema_id', 'c.id')
+      .join('core.movies as m', 'm.id', 'st.movie_id')
+      .join('core.auditoriums as a', 'a.id', 'st.auditorium_id')
+      .where('st.status', 'on_sale')
+      .where('st.start_time', '>', connection.fn.now());
+  const publicColumns = [
+    'st.*',
+    'c.name as cinema_name',
+    'cd.city',
+    'm.title as movie_title',
+    'a.name as auditorium_name',
+    'a.width',
+    'a.height',
+  ];
 
   return {
     async list(query: ShowtimeQuery) {
       const base = onSale();
-      if (query.cinemaId) base.where('cinema_id', query.cinemaId);
-      if (query.movieId) base.where('movie_id', query.movieId);
-      if (query.format) base.where('format', query.format);
+      if (query.cinemaId) base.where('st.cinema_id', query.cinemaId);
+      if (query.movieId) base.where('st.movie_id', query.movieId);
+      if (query.format) base.where('st.format', query.format);
       if (query.from)
         base.whereRaw('start_time >= (?::date::timestamp AT TIME ZONE ?)', [query.from, timeZone]);
       if (query.to)
@@ -56,31 +91,22 @@ export function createShowtimeRepository(db: Knex) {
         ]);
       const count = await base.clone().count<{ count: string }[]>({ count: '*' }).first();
       const rows = await base
-        .select('*')
-        .orderBy('start_time')
-        .orderBy('id')
+        .select<PublicShowtimeRow[]>(publicColumns)
+        .orderBy('st.start_time')
+        .orderBy('st.id')
         .limit(query.limit)
         .offset((query.page - 1) * query.limit);
-      return { items: rows.map(showtimeDto), totalItems: Number(count?.count ?? 0) };
+      return { items: rows.map(publicShowtimeDto), totalItems: Number(count?.count ?? 0) };
     },
     async findById(id: string) {
-      const row = await onSale().where({ id }).first();
-      return row ? showtimeDto(row) : null;
+      const row = await onSale().where('st.id', id).first<PublicShowtimeRow>(publicColumns);
+      return row ? publicShowtimeDto(row) : null;
     },
-    async seats(id: string) {
+    async seats(id: string, viewer?: SeatViewer) {
       return db.transaction(
         async (trx) => {
-          const room = await trx('core.showtimes as st')
-            .join('core.auditoriums as a', 'a.id', 'st.auditorium_id')
-            .where('st.id', id)
-            .where('st.status', 'on_sale')
-            .where('st.start_time', '>', trx.fn.now())
-            .first<{ auditoriumId: string; width: number; height: number }>(
-              'a.id as auditoriumId',
-              'a.width',
-              'a.height',
-            );
-          if (!room) return null;
+          const room = await onSale(trx).where('st.id', id).first<PublicShowtimeRow>(publicColumns);
+          if (!room?.auditorium_id) return null;
 
           const seats = await trx('core.seats as s')
             .leftJoin('core.seat_holds as h', function () {
@@ -92,13 +118,23 @@ export function createShowtimeRepository(db: Knex) {
                 .andOnVal('bs.active', '=', true);
             })
             .leftJoin('core.bookings as b', 'b.id', 'bs.booking_id')
-            .where('s.auditorium_id', room.auditoriumId)
+            .leftJoin('core.seat_prices as p', function () {
+              this.on('p.seat_type', '=', 's.type').andOnVal('p.format', '=', room.format);
+            })
+            .where('s.auditorium_id', room.auditorium_id)
             .whereNull('s.archived_at')
             .select(
               's.id as seatId',
               's.row_no as rowNo',
               's.col_no as colNo',
               's.type',
+              'p.price',
+              trx.raw(
+                `CASE WHEN b.id IS NULL AND h.expires_at > now()
+                AND h.session_token_hash = ? AND h.user_id IS NOT DISTINCT FROM ?::uuid
+                THEN h.expires_at ELSE NULL END AS "heldUntil"`,
+                [viewer?.sessionHash ?? null, viewer?.userId ?? null],
+              ),
               trx.raw(`CASE
               WHEN b.status IN ('paid', 'checked_in') THEN 'sold'
               WHEN h.expires_at > now() OR (b.status = 'pending' AND (b.hold_expires_at > now() OR EXISTS (
@@ -109,7 +145,7 @@ export function createShowtimeRepository(db: Knex) {
             )
             .orderBy('s.row_no')
             .orderBy('s.col_no');
-          return { ...room, seats };
+          return { ...publicShowtimeDto(room), auditoriumId: room.auditorium_id, seats };
         },
         { isolationLevel: 'repeatable read', readOnly: true },
       );

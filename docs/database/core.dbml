@@ -368,6 +368,7 @@ Table core.bookings {
   user_id uuid [ref: >? core.users.id, note: 'Owner account; NULL = guest checkout. Kept for lazy email update: ownership and history follow this immutable id, so an account email change does NOT rewrite bookings, and contact_email stays the address the ticket was actually sent to.']
   contact_name varchar(100) [not null, note: 'tên người đặt; entered at checkout']
   contact_email varchar(254) [not null, note: 'Ticket delivery address; entered at checkout']
+  contact_phone varchar(15) [note: 'Normalized checkout phone digits used alongside code and email for public lookup. NULL when checkout did not capture a phone.']
   total_amount int [not null, note: 'VND snapshot of what is charged (core cannot read the payment DB). A refund is always this full amount.']
   status core.booking_status [not null, default: 'pending']
   hold_expires_at timestamptz [not null, note: 'Payment deadline while pending; sweeper sets expired and deletes the booking_seats rows. Pushed back when a payment starts so the booking outlives it.']
@@ -419,15 +420,16 @@ Table core.booking_seats {
   seat_id uuid [not null, ref: > core.seats.id]
   booking_id uuid [not null]
   price int [not null, note: 'VND snapshot of core.seat_prices at checkout']
+  active boolean [not null, default: true]
 
   indexes {
-    (showtime_id, seat_id) [pk, note: 'A seat is held or sold at most once per showtime (booking_seats_pkey -> 409 seat taken)']
+    (booking_id, seat_id) [pk]
     booking_id
   }
   checks {
     `price >= 0` [name: 'ck_booking_seats_price_nonnegative']
   }
-  Note: 'Live seat claims from checkout on. Rows are deleted when the booking becomes cancelled or expired.'
+  Note: 'Seat claims from checkout on. A unique partial index on (showtime_id, seat_id) WHERE active protects live claims. Cancellation and expiry deactivate seat claims while preserving booking history.'
 }
 
 Ref fk_booking_seats_booking: core.booking_seats.(booking_id, showtime_id) > core.bookings.(id, showtime_id) [delete: cascade]

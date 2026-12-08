@@ -271,31 +271,6 @@ h3 {
   justify-content: space-between;
   font-size: 12px;
 }
-.placeholder-page {
-  max-width: 900px;
-  min-height: 650px;
-  margin: auto;
-  padding: 120px 32px;
-}
-.placeholder-page h1 {
-  font: 600 clamp(42px, 6vw, 70px) 'Space Grotesk';
-  letter-spacing: -0.05em;
-  margin: 0 0 22px;
-}
-.placeholder-page > p:not(.eyebrow) {
-  max-width: 500px;
-  color: var(--muted);
-  line-height: 1.7;
-  font-size: 17px;
-}
-.placeholder-note {
-  display: inline-block;
-  margin: 25px 0 35px;
-  padding: 12px 15px;
-  border: 1px dashed var(--line);
-  color: var(--muted);
-  font-size: 12px;
-}
 .stepper {
   display: flex;
   gap: 18px;
@@ -459,8 +434,5 @@ h3 {
   }
   .admin-topbar {
     padding: 0 20px;
-  }
-  .placeholder-page {
-    padding: 80px 0;
   }
 }

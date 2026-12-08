@@ -155,6 +155,122 @@
   justify-self: end;
 }
 
+.guest-result {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+  padding: var(--receipt-padding);
+}
+
+.guest-result p {
+  color: var(--muted-ink);
+}
+
+.guest-result__icon {
+  box-sizing: content-box;
+  padding: 10px;
+  border-radius: var(--control-radius);
+  background: var(--surface);
+}
+
+.booking-ticket__intro {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.booking-ticket__poster {
+  flex: 0 0 72px;
+  aspect-ratio: 3 / 4;
+  overflow: hidden;
+  border-radius: var(--poster-radius);
+}
+
+.booking-ticket__poster img {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+
+.booking-ticket__qr {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: var(--receipt-padding);
+}
+
+.booking-ticket__qr svg {
+  max-inline-size: 100%;
+  block-size: auto;
+}
+
+.ticket-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.booking-ticket__actions {
+  padding: 12px var(--receipt-padding);
+}
+
+.ticket-cancel {
+  margin: auto;
+  padding: 20px;
+  max-inline-size: min(420px, 90vw);
+  border: 1px solid var(--border);
+  border-radius: var(--control-radius);
+  background: var(--paper);
+  color: var(--foreground);
+}
+
+.ticket-cancel::backdrop {
+  background: rgb(0 0 0 / 55%);
+}
+
+.ticket-cancel .ticket-actions {
+  margin-block-start: 14px;
+}
+
+.booking-history__item {
+  border: 1px solid var(--border);
+  border-radius: var(--control-radius);
+  padding: 12px;
+}
+
+.booking-history__item summary {
+  cursor: pointer;
+  font-weight: 650;
+}
+
+.booking-history__item[open] > :not(summary) {
+  margin-block-start: 12px;
+}
+
+@media print {
+  body:has(.booking-ticket[data-printing]) * {
+    visibility: hidden;
+  }
+
+  body .booking-ticket[data-printing] {
+    position: absolute;
+    inset: 0;
+    color: #000;
+    print-color-adjust: exact;
+  }
+
+  body .booking-ticket[data-printing],
+  body .booking-ticket[data-printing] * {
+    visibility: visible;
+  }
+
+  .booking-ticket[data-printing] :is(.ticket-actions, .payment-receipt__code button) {
+    display: none;
+  }
+}
+
 @media (width >= 720px) {
   .payment-result[data-with-poster] .payment-result__layout {
     grid-template-columns: minmax(0, clamp(220px, 27vw, 320px)) minmax(0, 1fr);

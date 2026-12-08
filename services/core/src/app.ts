@@ -74,6 +74,9 @@ export function createApp(): express.Express {
         'req.body.newPassword',
         'req.body.token',
         'req.body.qrToken',
+        'req.body.code',
+        'req.body.contactEmail',
+        'req.body.contactPhone',
       ],
       censor: '[REDACTED]',
     },
@@ -149,7 +152,7 @@ export function createApp(): express.Express {
   app.use('/api/v1', createBookingsRouter(createBookingService(db, undefined, paymentCoordinator), authenticate));
   app.use('/api/v1', createBookingPolicyRouter(db, authenticate));
   app.use('/api/v1', createCombosRouter(createComboRepository(db), authenticate));
-  app.use('/api/v1', createShowtimesRouter(createShowtimeRepository(db)));
+  app.use('/api/v1', createShowtimesRouter(createShowtimeRepository(db), authenticate));
   app.use('/api/v1', createShowtimeOperationsRouter(createShowtimeOperations(db), authenticate));
   app.use('/api/v1', createCheckInRouter(db, authenticate));
   app.use('/api/v1', createUsersRouter(createUserRepository(db), authenticate));

@@ -1,10 +1,10 @@
 import { Fragment, useId } from 'react';
+import type { SelectedCombo } from '../features/booking/combos';
 import {
   formatBookingDate,
   formatBookingPrice,
   type BookingMovie,
-  type PreviewShowtime,
-  type SelectedCombo,
+  type BookingShowtime,
 } from '../features/booking/preview';
 
 export function BookingSummary({
@@ -13,17 +13,19 @@ export function BookingSummary({
   seatNames,
   seatTotal,
   combos,
+  preview = true,
 }: {
-  movie: BookingMovie;
-  showtime: PreviewShowtime;
+  movie: Pick<BookingMovie, 'title'>;
+  showtime: BookingShowtime;
   seatNames: readonly string[];
   seatTotal: number | null;
   combos: readonly SelectedCombo[];
+  preview?: boolean;
 }) {
   const titleId = useId();
   return (
     <section className="booking-summary" aria-labelledby={titleId}>
-      <h2 id={titleId}>Tóm tắt xem trước</h2>
+      <h2 id={titleId}>{preview ? 'Tóm tắt xem trước' : 'Tóm tắt đặt vé'}</h2>
       <p className="booking-summary__movie">{movie.title}</p>
       <dl className="booking-summary__details">
         <dt>Ngày chiếu</dt>
@@ -42,7 +44,7 @@ export function BookingSummary({
       </dl>
       <div role="status" aria-atomic="true">
         <dl className="booking-summary__details booking-summary__selection">
-          <dt>Ghế chọn thử</dt>
+          <dt>{preview ? 'Ghế chọn thử' : 'Ghế đang chọn'}</dt>
           <dd>{seatNames.join(', ') || 'Chưa chọn ghế'}</dd>
           {seatNames.length > 0 && (
             <>
@@ -52,9 +54,7 @@ export function BookingSummary({
           )}
           {combos.map(({ id, name, unitPrice, quantity, subtotal }) => (
             <Fragment key={id}>
-              <dt>
-                {name} · {id}
-              </dt>
+              <dt>{name}</dt>
               <dd className="booking-summary__combo-price">
                 <span>
                   {quantity} × {formatBookingPrice(unitPrice)}

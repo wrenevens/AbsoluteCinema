@@ -162,7 +162,7 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 4px 12px;
-  margin-block-end: clamp(12px, 2.8vw, 36px);
+  margin-block-end: clamp(12px, 2vw, 24px);
   font-weight: 700;
   line-height: 1.3;
 }
@@ -173,6 +173,23 @@
 
 .cinema-showtimes__heading p {
   font-size: clamp(14px, 1.8vw, 22px);
+}
+
+.cinema-showtimes__formats {
+  display: grid;
+  gap: clamp(14px, 2vw, 24px);
+}
+
+.cinema-showtimes__format + .cinema-showtimes__format {
+  padding-block-start: clamp(12px, 1.5vw, 18px);
+  border-block-start: 1px solid var(--border);
+}
+
+.cinema-showtimes__format h4 {
+  margin: 0 0 8px;
+  font-size: clamp(14px, 1.4vw, 17px);
+  font-weight: 650;
+  color: var(--muted-ink);
 }
 
 .cinema-showtimes__grid {

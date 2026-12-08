@@ -1,12 +1,23 @@
+import { Clock3, X, type LucideIcon } from 'lucide-react';
 import type { CSSProperties } from 'react';
+import type { SeatStatus } from '../customer/api/showtimes';
 import { seatLabel, seatLabels, type SeatLayout } from '../features/booking/venues';
+
+const statuses = {
+  available: { label: 'Ghế trống', icon: null },
+  booked: { label: 'Ghế đã được đặt', icon: X },
+  selected: { label: 'Ghế đang được chọn', icon: null },
+  held: { label: 'Ghế đang được giữ', icon: Clock3 },
+} satisfies Record<SeatStatus, { label: string; icon: LucideIcon | null }>;
 
 export function SeatGrid({
   layout,
   selection,
+  status,
 }: {
   layout: SeatLayout;
-  selection?: { ids: readonly string[]; onToggle: (id: string) => void };
+  selection?: { ids: readonly string[]; onToggle: (id: string) => void; disabled?: boolean };
+  status?: ReadonlyMap<string, SeatStatus>;
 }) {
   const { width, height, seats } = layout;
   const Seat = selection ? 'button' : 'span';
@@ -17,7 +28,7 @@ export function SeatGrid({
           className="seat-map__room"
           style={{ '--seat-columns': width, '--seat-rows': height } as CSSProperties}
         >
-          <p className="seat-map__screen">Màn hình</p>
+          <div className="seat-map__screen" role="img" aria-label="Màn chiếu" />
           <p className="seat-map__dimensions">
             {height} hàng × {width} cột
           </p>
@@ -25,22 +36,33 @@ export function SeatGrid({
             <div className="seat-map__grid">
               {seats.map(({ id, rowNo, colNo, type }) => {
                 const position = seatLabel(rowNo, colNo);
+                const selected = selection?.ids.includes(id);
+                const state = status?.get(id) ?? (selected ? 'selected' : 'available');
+                const { icon: StatusIcon, label } = statuses[state];
+                const unavailable = state === 'booked' || state === 'held';
                 return (
                   <Seat
                     key={id}
                     className="seat-map__seat"
                     type={selection ? 'button' : undefined}
-                    aria-pressed={selection?.ids.includes(id)}
+                    aria-pressed={selection ? selected : undefined}
+                    disabled={selection ? unavailable || selection.disabled : undefined}
                     onClick={selection ? () => selection.onToggle(id) : undefined}
                     style={{
                       gridRow: rowNo,
                       gridColumn: `${colNo} / span ${type === 'couple' ? 2 : 1}`,
                     }}
                     data-seat-type={type}
-                    title={`${position} · ${seatLabels[type]}`}
+                    data-seat-status={state}
+                    title={`${position} · ${seatLabels[type]}${status ? ` · ${label}` : ''}`}
                   >
-                    {position}
-                    <span className="cinema-sr-only"> · {seatLabels[type]}</span>
+                    <span className="seat-map__label" aria-hidden="true">
+                      {StatusIcon ? <StatusIcon size="1em" /> : position}
+                    </span>
+                    <span className="cinema-sr-only">
+                      {position} · {seatLabels[type]}
+                      {status && ` · ${label}`}
+                    </span>
                   </Seat>
                 );
               })}
@@ -58,6 +80,20 @@ export function SeatGrid({
           </li>
         ))}
       </ul>
+      {status && (
+        <ul className="seat-legend" aria-label="Trạng thái ghế">
+          {Object.entries(statuses)
+            .filter(([state]) => state !== 'available')
+            .map(([state, { label, icon: StatusIcon }]) => (
+              <li key={state}>
+                <span className="seat-legend__swatch" data-seat-status={state} aria-hidden="true">
+                  {StatusIcon && <StatusIcon size="1em" />}
+                </span>
+                {label}
+              </li>
+            ))}
+        </ul>
+      )}
     </section>
   );
 }

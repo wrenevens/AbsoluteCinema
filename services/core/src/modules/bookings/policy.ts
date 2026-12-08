@@ -28,6 +28,24 @@ export async function readBookingPolicy(db: Knex): Promise<BookingPolicy> {
   return policy;
 }
 
+export function cancellationDeadline(
+  booking: { status: string; hold_expires_at: Date },
+  showtime: { status: string; start_time: Date },
+  policy: BookingPolicy,
+): Date | null {
+  if (!['on_sale', 'scheduled'].includes(showtime.status)) return null;
+  const startsAt = showtime.start_time.getTime();
+  if (booking.status === 'pending') {
+    return new Date(Math.min(startsAt, booking.hold_expires_at.getTime()));
+  }
+  if (booking.status === 'paid' && policy.paidCancellationEnabled) {
+    const cutoff = startsAt - policy.cancellationCutoffMinutes * 60_000;
+    // The existing paid cutoff includes the cutoff millisecond and excludes show start.
+    return new Date(Math.min(startsAt, cutoff + 1));
+  }
+  return null;
+}
+
 export function createBookingPolicyRouter(db: Knex, authenticate: RequestHandler) {
   const router = Router();
   const admin = [authenticate, authorize('booking-policy:manage')];

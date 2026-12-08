@@ -226,12 +226,10 @@ export async function seed(knex) {
       {
         combo_id: IDS.combo1,
         description: 'Large popcorn + 2 soft drinks',
-        image_url: 'https://example.local/combos/popcorn.jpg',
       },
       {
         combo_id: IDS.combo2,
         description: '2 large popcorn + 4 soft drinks',
-        image_url: 'https://example.local/combos/family.jpg',
       },
     ]);
   });
