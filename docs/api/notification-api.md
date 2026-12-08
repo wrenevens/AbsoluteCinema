@@ -1,48 +1,29 @@
-# Notification Service API — Draft Contract
+# Notification Service API
 
-| Property | Value |
-|---|---|
-| Service | Notification (`@cinema/notification`) |
-| Base URL | `http://localhost:3002/api/v1` |
-| Status | Draft — not frozen |
-| Prerequisite | [conventions.md](./conventions.md) |
+Notification nhận dữ liệu vé từ Core, tạo ảnh QR và gửi qua SMTP. Dịch vụ không sở hữu bảng dữ liệu.
 
-Notification owns **no database tables** (see the note in
-[core.dbml](../database/core.dbml)). The service skeleton currently exposes only
-`/health` and `/ready`.
+## Gửi vé điện tử
 
-## 1. Planned endpoints (unfrozen)
+`POST /api/v1/notifications/email` nhận header `X-Service-Key` và body JSON chứa
+`bookingId`, `to`, `bookingCode`, `movieTitle`, `cinemaName`, `auditoriumName`,
+`startsAt`, `seats` (danh sách `{ rowNo, colNo }`) và `qrToken` của Core. Xem schema
+trong [OpenAPI Notification](../../services/notification/openai.yaml).
 
-| Method | Path | Access | Notes |
-|---|---|---|---|
-| POST | `/notifications/email` | Service token | Send a ticket email to a Core-provided address. |
-| GET | `/notifications/:notificationId` | Service token | Delivery status for diagnostics. |
+SMTP chấp nhận thư trả `200` với `data.status = "sent"`. Sai khóa trả `401`, dữ liệu
+không hợp lệ trả `422`, sự cố tạo hoặc gửi thư trả `503`. QR chứa trực tiếp
+`qrToken` để gọi API soát vé. Nội dung thư hiển thị giờ Việt Nam.
 
-Envisioned request:
+Core tìm các đơn còn hiệu lực đã thanh toán hoặc soát vé mà chưa có `ticket_sent_at`.
+Worker khóa theo đơn, chạy mỗi 10 giây và thử lại sau 1 phút khi gặp lỗi. Core cập nhật
+`ticket_sent_at` khi Notification xác nhận. SMTP và PostgreSQL xác nhận riêng, nên một
+lần ngắt kết nối đúng lúc có thể dẫn tới thư trùng. Mỗi đơn dùng cùng một `Message-ID`.
 
-```json
-{
-  "to": "customer@example.com",
-  "template": "ticket-issued",
-  "data": {
-    "bookingCode": "AB3DE7K9P2",
-    "movieTitle": "Interstellar",
-    "showtime": "2026-12-01T12:00:00Z",
-    "seats": ["A1", "A2"],
-    "qrPayload": "https://example.local/t/AB3DE7K9P2"
-  }
-}
-```
+## Chạy local
 
-## 2. Constraints
+Compose khởi động Mailpit cùng backend. Mở hộp thư tại `http://localhost:8025`. Nếu chạy
+dịch vụ Node trực tiếp, trỏ `SMTP_HOST` và `SMTP_PORT` của Notification đến máy chủ SMTP
+local. Hai dịch vụ phải dùng cùng `NOTIFICATION_API_KEY`. Local có thể dùng
+`SERVICE_API_KEY` làm giá trị dự phòng.
 
-- Local development uses Mailpit (SMTP `localhost:1025`, UI `http://localhost:8025`).
-- Email content must escape user-supplied values (ticket delivery is HTML).
-- Never log email bodies, addresses beyond what is required for diagnostics, or SMTP credentials.
-- Notification does not read Core or Payment databases; all data arrives in the request.
-
-## 3. Blocking decisions before freeze
-
-- Event triggers (ticket issued, booking cancelled, payment failed).
-- Retry/backoff policy and delivery history storage (if any).
-- Template ownership and Vietnamese locale formatting.
+Kiểm thử bằng `npm test`, bao gồm xác thực, kiểm chứng body, tạo QR PNG, escape HTML
+và xử lý lỗi SMTP.

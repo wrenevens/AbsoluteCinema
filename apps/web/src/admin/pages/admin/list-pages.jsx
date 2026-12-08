@@ -27,6 +27,7 @@ import {
   tickets,
 } from '@/admin/api/dataset';
 import { formatCurrency, formatDate, formatTime } from '@/admin/lib/format';
+import { canEditShowtime, showtimeSalesLabel } from '@/admin/lib/showtimes';
 import { paginate } from '@/admin/lib/pagination';
 import { ListTemplate } from '@/admin/templates';
 
@@ -117,6 +118,9 @@ function createListPage(config) {
         (config.filters ?? [])
           .filter((filter) => !(isBranchScoped && filter.name === 'branch'))
           .map((filter) => {
+            if (typeof filter.options === 'function') {
+              return { ...filter, options: filter.options() };
+            }
             if (adminApi.source !== 'http') return filter;
             if (filter.name === 'city' && config.rows === branches)
               return {
@@ -432,13 +436,13 @@ export const ShowtimesPage = createListPage({
   title: 'Suất chiếu',
   description: 'Lập lịch chiếu, mở bán vé và theo dõi trạng thái từng suất chiếu.',
   rows: showtimes,
+  label: (row) => row.movie,
   searchKeys: ['movie', 'branch', 'room'],
   searchPlaceholder: 'Tìm phim, cụm rạp, phòng chiếu...',
   createTo: '/admin/showtimes/create',
   createLabel: 'Tạo suất chiếu',
   createPermission: PERMISSIONS.SHOWTIME_CREATE,
   detailPath: showtimeDetailPath,
-  editPath: showtimeEditPath,
   editPermission: PERMISSIONS.SHOWTIME_UPDATE,
   headerActions: (
     <Link
@@ -453,18 +457,25 @@ export const ShowtimesPage = createListPage({
     {
       name: 'branch',
       label: 'Cụm rạp',
-      field: 'branch',
-      options: valueOptions([...new Set(showtimes.map((item) => item.branch))], 'Tất cả cụm rạp'),
+      field: 'branchId',
+      options: () => [
+        { value: 'all', label: 'Tất cả cụm rạp' },
+        ...branches.map(({ id, name }) => ({ value: id, label: name })),
+      ],
     },
     {
       name: 'format',
       label: 'Định dạng',
-      options: valueOptions([...new Set(showtimes.map((item) => item.format))], 'Tất cả định dạng'),
+      options: valueOptions(['2D', '3D', 'IMAX'], 'Tất cả định dạng'),
     },
     {
       name: 'status',
       label: 'Trạng thái',
-      options: statusOptions(['draft', 'on-sale', 'paused', 'started', 'completed', 'cancelled']),
+      options: statusOptions(
+        adminApi.source === 'http'
+          ? ['draft', 'scheduled', 'on-sale', 'started', 'completed', 'cancelled']
+          : ['draft', 'scheduled', 'on-sale', 'paused', 'started', 'completed', 'cancelled'],
+      ),
     },
   ],
   columns: ({ label }) => [
@@ -493,7 +504,7 @@ export const ShowtimesPage = createListPage({
       header: 'Cụm rạp',
       cell: (row) => <span className="text-neutral-500">{row.branch}</span>,
     },
-    { key: 'sold', header: 'Đã bán', cell: (row) => `${row.sold}/${row.capacity}` },
+    { key: 'sold', header: 'Đã bán', cell: showtimeSalesLabel },
     { key: 'status', header: 'Trạng thái', cell: (row) => <StatusBadge status={row.status} /> },
     {
       key: 'actions',
@@ -503,7 +514,9 @@ export const ShowtimesPage = createListPage({
         <RowActions
           row={row}
           detailPath={showtimeDetailPath}
-          editPath={showtimeEditPath}
+          editPath={
+            adminApi.source !== 'http' || canEditShowtime(row.status) ? showtimeEditPath : undefined
+          }
           editPermission={PERMISSIONS.SHOWTIME_UPDATE}
           label={label}
         />

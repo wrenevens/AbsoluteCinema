@@ -23,14 +23,25 @@ export function createShowtimeOperationsRouter(
   const collection = '/cinemas/:cinemaId/showtimes';
   const resource = collection + '/:showtimeId';
 
-  router.get(collection, ...manage, async (req, res) => {
-    const { cinemaId } = parseOrThrow(cinemaParam, req.params, 400);
-    const { page, limit } = parseOrThrow(pagination, req.query, 400);
-    const { items, totalItems } = await ops.list(cinemaId, page, limit);
-    ok(res, items, {
-      pagination: { page, limit, totalItems, totalPages: Math.ceil(totalItems / limit) },
-    });
-  });
+  router.get(
+    collection,
+    authenticate,
+    authorize('showtimes:manage', 'tickets:roster'),
+    scopeToCinema(),
+    async (req, res) => {
+      const { cinemaId } = parseOrThrow(cinemaParam, req.params, 400);
+      const { page, limit } = parseOrThrow(pagination, req.query, 400);
+      const { items, totalItems } = await ops.list(
+        cinemaId,
+        page,
+        limit,
+        req.user!.role === 'staff',
+      );
+      ok(res, items, {
+        pagination: { page, limit, totalItems, totalPages: Math.ceil(totalItems / limit) },
+      });
+    },
+  );
   router.post(collection, ...manage, async (req, res) => {
     const { cinemaId } = parseOrThrow(cinemaParam, req.params, 400);
     const input = parseOrThrow(showtimeScheduleSchema, req.body, 422);

@@ -1,6 +1,5 @@
-// Deterministic demo data for the frozen modules only.
+// Demo catalog and upcoming showtimes for local walkthroughs.
 // Safe to re-run: rows are deleted in foreign-key-safe order first.
-// Showtimes, bookings and payments are intentionally not seeded yet.
 
 import bcrypt from 'bcryptjs';
 import dotenv from 'dotenv';
@@ -178,6 +177,7 @@ export async function seed(knex) {
         director: 'Christopher Nolan',
         actors: 'Matthew McConaughey, Anne Hathaway',
         language: 'English',
+        poster_url: 'https://image.tmdb.org/t/p/w500/gEU2QniE6E77NI6lCU6MxlNBvIx.jpg',
       },
       {
         movie_id: IDS.movie2,
@@ -188,6 +188,7 @@ export async function seed(knex) {
         director: 'Christopher Nolan',
         actors: 'Leonardo DiCaprio, Joseph Gordon-Levitt',
         language: 'English',
+        poster_url: 'https://image.tmdb.org/t/p/w500/oYuLEt3zVCKq57qu2F8dT7NIa6f.jpg',
       },
       {
         movie_id: IDS.movie3,
@@ -198,6 +199,7 @@ export async function seed(knex) {
         director: 'Joaquim Dos Santos',
         actors: 'Shameik Moore, Hailee Steinfeld',
         language: 'English',
+        poster_url: 'https://image.tmdb.org/t/p/w500/8Vt6mWEReuy4Of61Lnj5Xj704m8.jpg',
       },
     ]);
     await trx('core.movie_genres').insert([
@@ -225,11 +227,63 @@ export async function seed(knex) {
       {
         combo_id: IDS.combo1,
         description: 'Large popcorn + 2 soft drinks',
+        image_url:
+          'https://images.pexels.com/photos/5332073/pexels-photo-5332073.jpeg?auto=compress&cs=tinysrgb&w=480',
       },
       {
         combo_id: IDS.combo2,
         description: '2 large popcorn + 4 soft drinks',
+        image_url:
+          'https://images.pexels.com/photos/7234394/pexels-photo-7234394.jpeg?auto=compress&cs=tinysrgb&w=480',
       },
     ]);
+    const shows = [
+      {
+        auditoriumId: IDS.auditoriumA1,
+        cinemaId: IDS.cinemaA,
+        movieId: IDS.movie1,
+        format: '2D',
+        hour: 19,
+        duration: 169,
+      },
+      {
+        auditoriumId: IDS.auditoriumA2,
+        cinemaId: IDS.cinemaA,
+        movieId: IDS.movie2,
+        format: '3D',
+        hour: 18,
+        duration: 148,
+      },
+      {
+        auditoriumId: IDS.auditoriumB1,
+        cinemaId: IDS.cinemaB,
+        movieId: IDS.movie3,
+        format: 'IMAX',
+        hour: 20,
+        duration: 140,
+      },
+    ];
+    const {
+      rows: [clock],
+    } = await trx.raw("SELECT (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date::text AS today");
+    const tomorrow = Date.parse(clock.today) + 86_400_000;
+    for (const show of shows) {
+      const count = await trx('core.seats')
+        .where('auditorium_id', show.auditoriumId)
+        .count('id as count')
+        .first();
+      const startsAt = new Date(tomorrow + (show.hour - 7) * 3_600_000);
+      await trx('core.showtimes').insert({
+        cinema_id: show.cinemaId,
+        auditorium_id: show.auditoriumId,
+        movie_id: show.movieId,
+        created_by: IDS.adminUser,
+        status: 'on_sale',
+        format: show.format,
+        start_time: startsAt,
+        end_time: new Date(startsAt.getTime() + show.duration * 60_000),
+        sales_capacity: Number(count.count),
+      });
+    }
   });
 }

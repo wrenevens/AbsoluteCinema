@@ -2,7 +2,7 @@ import { adminApi } from '@/admin/api';
 import { useAdminData } from '@/admin/api/provider';
 const httpMode = adminApi.source === 'http';
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -26,6 +26,7 @@ import {
   saveRoomLayout,
 } from '@/admin/api/dataset';
 import { FormTemplate, PageShell } from '@/admin/templates';
+import { canEditShowtime, showtimeSaveError, toCinemaDateTime } from '@/admin/lib/showtimes';
 import {
   branches,
   cities,
@@ -717,59 +718,123 @@ export function RoomFormPage() {
   );
 }
 
-const showtimeSchema = z.object({
-  movie: z.string().min(1, 'Vui lòng chọn phim.'),
-  branch: z.string().min(1, 'Vui lòng chọn cụm rạp.'),
-  room: z.string().min(1, 'Vui lòng chọn phòng chiếu.'),
-  start: z.string().min(1, 'Vui lòng chọn thời gian bắt đầu.'),
-  format: z.enum(['2D', '3D', 'IMAX']),
-  status: z.enum(['draft', 'on-sale', 'paused', 'cancelled']),
-  price: z.coerce.number({ error: 'Giá vé phải là số.' }).min(0, 'Giá vé không được âm.'),
-});
+const localMinute = z.iso.datetime({ local: true, precision: -1 });
+const showtimeSchema = z
+  .object({
+    movieId: z.string().min(1, 'Vui lòng chọn phim.'),
+    branchId: z.string().min(1, 'Vui lòng chọn cụm rạp.'),
+    roomId: z.string().min(1, 'Vui lòng chọn phòng chiếu.'),
+    start: localMinute,
+    end: z.union([localMinute, z.literal('')]),
+    format: z.enum(['2D', '3D', 'IMAX']),
+  })
+  .refine(({ start, end }) => !end || end > start, {
+    path: ['end'],
+    message: 'Giờ kết thúc phải sau giờ bắt đầu.',
+  });
 
 export function ShowtimeFormPage() {
   const { id } = useParams();
+  const [search] = useSearchParams();
   const navigate = useNavigate();
   const { push } = useToast();
+  const { saveShowtime } = useAdminData();
   const { branchId, isBranchScoped } = useAuth();
-  const isEdit = Boolean(id);
   const record = showtimes.find((showtime) => showtime.id === id);
-  const branchOptions = isBranchScoped
-    ? branches.filter((branch) => branch.id === branchId).map((branch) => branch.name)
-    : [...new Set(showtimes.map((showtime) => showtime.branch))];
-  const visibleRooms = isBranchScoped ? rooms.filter((room) => room.branchId === branchId) : rooms;
+  const branchOptions = branches.filter((branch) => !isBranchScoped || branch.id === branchId);
+  const initialBranch =
+    record?.branchId ??
+    branchOptions.find(({ id }) => id === search.get('cinemaId'))?.id ??
+    branchOptions[0]?.id ??
+    '';
+  const initialRoom = rooms.find(
+    (room) =>
+      room.branchId === initialBranch &&
+      (!record || room.id === record.roomId || room.name === record.room),
+  );
 
   const {
     register,
+    watch,
+    setValue,
+    setError,
     handleSubmit,
     formState: { errors, isSubmitting },
   } = useForm({
     resolver: zodResolver(showtimeSchema),
     defaultValues: {
-      movie: record?.movie ?? movies[0]?.title ?? '',
-      branch: record?.branch ?? branchOptions[0],
-      room: record?.room ?? visibleRooms[0]?.name ?? rooms[0]?.name ?? '',
-      start: record?.start?.slice(0, 16) ?? '2026-11-28T18:30',
+      movieId: record?.movieId ?? movies[0]?.id ?? '',
+      branchId: initialBranch,
+      roomId: initialRoom?.id ?? '',
+      start: record ? toCinemaDateTime(record.start) : '',
+      end: record?.end ? toCinemaDateTime(record.end) : '',
       format: record?.format ?? '2D',
-      status: record?.status ?? 'draft',
-      price: record?.price ?? 75000,
     },
   });
+  const selectedBranchId = watch('branchId');
+  const selectedRoomId = watch('roomId');
+  const availableRooms = rooms.filter((room) => room.branchId === selectedBranchId);
 
-  if (isEdit && !record) return <MissingRecord label="suất chiếu" backTo="/admin/showtimes" />;
+  if (id && !record) return <MissingRecord label="suất chiếu" backTo="/admin/showtimes" />;
+  if (httpMode && record && !canEditShowtime(record.status)) {
+    return (
+      <PageShell>
+        <p className="mb-4 text-sm text-neutral-700">
+          Chỉ sửa được suất chiếu ở trạng thái bản nháp hoặc đã lên lịch.
+        </p>
+        <CancelLink to={'/admin/showtimes/' + id} />
+      </PageShell>
+    );
+  }
 
-  const onSubmit = () => {
-    push(isEdit ? 'Đã cập nhật suất chiếu.' : 'Đã tạo suất chiếu mới.');
-    navigate('/admin/showtimes');
-  };
+  async function submit(values) {
+    const branch = branchOptions.find(({ id }) => id === values.branchId);
+    const movie = movies.find(({ id }) => id === values.movieId);
+    const room = availableRooms.find(({ id }) => id === values.roomId);
+    if (!branch || !movie || !room) {
+      setError('root', { message: 'Vui lòng chọn phim và phòng thuộc cụm rạp đang chọn.' });
+      return;
+    }
+    const start = new Date(values.start + ':00+07:00');
+    const end = values.end
+      ? new Date(values.end + ':00+07:00')
+      : new Date(start.getTime() + movie.duration * 60_000);
+    const input = {
+      branchId: branch.id,
+      branch: branch.name,
+      roomId: room.id,
+      room: room.name,
+      movieId: movie.id,
+      movie: movie.title,
+      format: values.format,
+      start: start.toISOString(),
+      end: end.toISOString(),
+    };
+    try {
+      const saved = id
+        ? await adminApi.showtimes.update(id, input)
+        : await adminApi.showtimes.create({
+            ...input,
+            status: 'draft',
+            sold: httpMode ? null : 0,
+            capacity: httpMode ? null : room.capacity,
+            price: null,
+          });
+      saveShowtime(saved);
+      push(id ? 'Đã cập nhật suất chiếu.' : 'Đã tạo suất chiếu ở trạng thái bản nháp.');
+      navigate('/admin/showtimes/' + saved.id);
+    } catch (error) {
+      setError('root', { message: showtimeSaveError(error) });
+    }
+  }
 
   return (
     <FormTemplate
-      title={isEdit ? 'Chỉnh sửa suất chiếu' : 'Tạo suất chiếu mới'}
-      description="Gán phim, phòng chiếu và thiết lập thời gian mở bán vé."
+      title={id ? 'Chỉnh sửa suất chiếu' : 'Tạo suất chiếu mới'}
+      description="Chọn cụm rạp, phòng chiếu và giờ chiếu theo giờ Việt Nam."
       backTo="/admin/showtimes"
-      onSubmit={handleSubmit(onSubmit)}
-      submitLabel={isEdit ? 'Lưu thay đổi' : 'Tạo suất chiếu'}
+      onSubmit={handleSubmit(submit)}
+      submitLabel={id ? 'Lưu thay đổi' : 'Tạo suất chiếu'}
       isSubmitting={isSubmitting}
       secondaryActions={<CancelLink to="/admin/showtimes" />}
       sections={[
@@ -781,11 +846,14 @@ export function ShowtimeFormPage() {
                 label="Phim"
                 htmlFor="showtime-movie"
                 required
-                error={errors.movie?.message}
+                error={errors.movieId?.message}
               >
-                <Select id="showtime-movie" {...register('movie')}>
+                <Select id="showtime-movie" {...register('movieId')}>
+                  <option value="" disabled>
+                    Chọn phim
+                  </option>
                   {movies.map((movie) => (
-                    <option key={movie.id} value={movie.title}>
+                    <option key={movie.id} value={movie.id}>
                       {movie.title}
                     </option>
                   ))}
@@ -795,12 +863,25 @@ export function ShowtimeFormPage() {
                 label="Cụm rạp"
                 htmlFor="showtime-branch"
                 required
-                error={errors.branch?.message}
+                error={errors.branchId?.message}
               >
-                <Select id="showtime-branch" {...register('branch')}>
+                <Select
+                  id="showtime-branch"
+                  {...register('branchId', {
+                    onChange: (event) =>
+                      setValue(
+                        'roomId',
+                        rooms.find((room) => room.branchId === event.target.value)?.id ?? '',
+                      ),
+                  })}
+                  disabled={Boolean(record && httpMode)}
+                >
+                  <option value="" disabled>
+                    Chọn cụm rạp
+                  </option>
                   {branchOptions.map((branch) => (
-                    <option key={branch} value={branch}>
-                      {branch}
+                    <option key={branch.id} value={branch.id}>
+                      {branch.name}
                     </option>
                   ))}
                 </Select>
@@ -809,23 +890,23 @@ export function ShowtimeFormPage() {
                 label="Phòng chiếu"
                 htmlFor="showtime-room"
                 required
-                error={errors.room?.message}
+                error={errors.roomId?.message}
               >
-                <Select id="showtime-room" {...register('room')}>
-                  {visibleRooms.map((room) => (
-                    <option key={room.id} value={room.name}>
+                <Select
+                  id="showtime-room"
+                  {...register('roomId')}
+                  value={selectedRoomId}
+                  disabled={availableRooms.length === 0}
+                >
+                  <option value="" disabled>
+                    {availableRooms.length ? 'Chọn phòng' : 'Cụm rạp chưa có phòng chiếu'}
+                  </option>
+                  {availableRooms.map((room) => (
+                    <option key={room.id} value={room.id}>
                       {room.name}
                     </option>
                   ))}
                 </Select>
-              </FormField>
-              <FormField
-                label="Thời gian bắt đầu"
-                htmlFor="showtime-start"
-                required
-                error={errors.start?.message}
-              >
-                <Input id="showtime-start" type="datetime-local" {...register('start')} />
               </FormField>
               <FormField
                 label="Định dạng"
@@ -834,38 +915,32 @@ export function ShowtimeFormPage() {
                 error={errors.format?.message}
               >
                 <Select id="showtime-format" {...register('format')}>
-                  <option value="2D">2D</option>
-                  <option value="3D">3D</option>
-                  <option value="IMAX">IMAX</option>
+                  {['2D', '3D', 'IMAX'].map((format) => (
+                    <option key={format}>{format}</option>
+                  ))}
                 </Select>
               </FormField>
               <FormField
-                label="Giá vé cơ bản"
-                htmlFor="showtime-price"
+                label="Thời gian bắt đầu"
+                htmlFor="showtime-start"
                 required
-                error={errors.price?.message}
+                error={errors.start && 'Vui lòng nhập giờ bắt đầu hợp lệ.'}
               >
-                <Input
-                  id="showtime-price"
-                  type="number"
-                  min={0}
-                  step={1000}
-                  {...register('price')}
-                />
+                <Input id="showtime-start" type="datetime-local" {...register('start')} />
               </FormField>
               <FormField
-                label="Trạng thái"
-                htmlFor="showtime-status"
-                required
-                error={errors.status?.message}
+                label="Thời gian kết thúc"
+                htmlFor="showtime-end"
+                error={errors.end?.message}
               >
-                <Select id="showtime-status" {...register('status')}>
-                  <option value="draft">Bản nháp</option>
-                  <option value="on-sale">Đang mở bán</option>
-                  <option value="paused">Tạm dừng bán</option>
-                  <option value="cancelled">Đã hủy</option>
-                </Select>
+                <Input id="showtime-end" type="datetime-local" {...register('end')} />
+                <p className="text-xs text-neutral-500">Để trống để tính theo thời lượng phim.</p>
               </FormField>
+              {errors.root?.message && (
+                <p className="text-sm text-red-700" role="alert">
+                  {errors.root.message}
+                </p>
+              )}
             </>
           ),
         },

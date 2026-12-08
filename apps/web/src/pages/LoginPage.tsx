@@ -44,7 +44,7 @@ export function LoginPage() {
     try {
       const profile = await signIn(email, String(form.get('password')));
       client.setQueryData(profileQuery.queryKey, profile);
-      void navigate(returnTo, { replace: true });
+      void navigate(profile.role === 'admin' ? '/admin' : returnTo, { replace: true });
     } catch (err) {
       setError(loginError(err));
       if (err instanceof ApiError && err.code === 'EMAIL_NOT_VERIFIED') {

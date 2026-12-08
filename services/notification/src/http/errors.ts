@@ -41,7 +41,11 @@ export function errorHandler(
     message = err.message;
   } else {
     const error = (err ?? {}) as RequestError;
-    if (error.status === 400 || error.type === 'entity.parse.failed') {
+    if (error.status === 413) {
+      status = 413;
+      code = 'PAYLOAD_TOO_LARGE';
+      message = 'Request body too large.';
+    } else if (error.status === 400 || error.type === 'entity.parse.failed') {
       status = 400;
       code = 'VALIDATION_ERROR';
       message = 'Malformed request body.';

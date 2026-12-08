@@ -1,0 +1,67 @@
+import express from 'express';
+import type { SendMailOptions } from 'nodemailer';
+import request from 'supertest';
+import { describe, expect, it, vi } from 'vitest';
+import { errorHandler } from '../src/http/errors.js';
+import { createTicketEmailRouter } from '../src/ticket-email.js';
+
+const key = 'test-notification-key';
+const payload = {
+  bookingId: 'a66f256a-4b16-4c4e-bdb7-3ff53a5a9339',
+  to: 'guest@example.com',
+  bookingCode: '1234567890',
+  movieTitle: '<Movie>',
+  cinemaName: 'Central',
+  auditoriumName: 'Room 1',
+  startsAt: '2041-06-04T12:00:00.000Z',
+  seats: [{ rowNo: 1, colNo: 2 }],
+  qrToken: 'a'.repeat(64),
+};
+
+function setup() {
+  const sendMail = vi
+    .fn<(mail: SendMailOptions) => Promise<{ accepted: string[] }>>()
+    .mockResolvedValue({ accepted: [payload.to] });
+  const app = express();
+  app.use(express.json());
+  app.use('/api/v1', createTicketEmailRouter({ sendMail }, 'no-reply@cinema.local', key));
+  app.use(errorHandler);
+  return { api: request(app), sendMail };
+}
+
+const endpoint = '/api/v1/notifications/email';
+describe('Ticket email', () => {
+  it('sends a Vietnamese message with escaped HTML and an inline PNG QR', async () => {
+    const { api, sendMail } = setup();
+    const response = await api.post(endpoint).set('X-Service-Key', key).send(payload).expect(200);
+    expect(response.body.data.status).toBe('sent');
+    const [mail] = sendMail.mock.calls[0];
+    expect(mail.html).toContain('&lt;Movie&gt;');
+    expect(mail.text).toContain('Hàng 1, ghế 2');
+    expect(mail.messageId).toContain(payload.bookingId);
+    expect(mail.attachments?.[0]?.cid).toBe('cinema-ticket-qr');
+    expect((mail.attachments?.[0]?.content as Buffer).subarray(0, 8).toString('hex')).toBe(
+      '89504e470d0a1a0a',
+    );
+  });
+
+  it('rejects unauthenticated and malformed requests before sending', async () => {
+    const { api, sendMail } = setup();
+    await api.post(endpoint).send(payload).expect(401);
+    await api.post(endpoint).set('X-Service-Key', 'invalid').send(payload).expect(401);
+    await api
+      .post(endpoint)
+      .set('X-Service-Key', key)
+      .send({ ...payload, qrToken: 'invalid' })
+      .expect(422);
+    expect(sendMail).not.toHaveBeenCalled();
+  });
+
+  it('returns a retryable error when SMTP fails without disclosing the cause', async () => {
+    const { api, sendMail } = setup();
+    sendMail.mockRejectedValue(new Error('private infrastructure detail'));
+    const response = await api.post(endpoint).set('X-Service-Key', key).send(payload).expect(503);
+    expect(response.body.error.code).toBe('SERVICE_UNAVAILABLE');
+    expect(response.text).not.toContain('private infrastructure');
+  });
+});

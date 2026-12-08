@@ -8,7 +8,7 @@ info:
     follows the shared API conventions in `docs/api/conventions.md` and the contracts
     in `docs/api/core-api.md`.
 
-    **Authentication.** Read endpoints are public. Every write endpoint requires a JWT
+    **Authentication.** Protected endpoints require a JWT
     access token (`Authorization: Bearer <token>`, 15 minutes) obtained from
     `POST /auth/login` or `POST /auth/refresh`. The refresh token is an HttpOnly
     `refreshToken` cookie scoped to `/api/v1/auth`; `/auth/refresh` and `/auth/logout`
@@ -40,6 +40,155 @@ tags:
   - name: Showtimes
 
 paths:
+  /reports/analytics:
+    get:
+      tags: [Reports]
+      summary: Aggregate sales and capacity by cinema, movie, format, status and showtime date
+      description: Admin sees all cinemas. Managers are restricted to their assigned cinema.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: query, name: from, schema: { type: string, format: date } }
+        - { in: query, name: to, schema: { type: string, format: date } }
+        - { in: query, name: branchId, schema: { type: string } }
+        - { in: query, name: movieId, schema: { type: string } }
+        - in: query
+          name: range
+          schema: { type: string, enum: [today, 7d, 30d, month, year, custom], default: 30d }
+        - in: query
+          name: format
+          schema: { type: string, enum: [all, 2D, 3D, IMAX] }
+        - in: query
+          name: status
+          schema:
+            { type: string, enum: [all, draft, scheduled, on_sale, started, completed, cancelled] }
+        - in: query
+          name: granularity
+          schema: { type: string, enum: [auto, day, week, month], default: auto }
+        - { in: query, name: page, schema: { type: integer, minimum: 1, default: 1 } }
+        - {
+            in: query,
+            name: limit,
+            schema: { type: integer, minimum: 1, maximum: 100, default: 100 },
+          }
+      responses:
+        '200':
+          description: Report with paginated showtime records and aggregates across all matching records.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AnalyticsResponse' }
+        '400': { description: Invalid filters or date range }
+        '401': { description: Login required }
+        '403': { description: Missing reporting permission or cinema assignment }
+        '404': { description: Cinema outside assigned scope }
+  /admin/bookings:
+    get:
+      tags: [Bookings]
+      summary: List bookings for admin or the manager's own cinema
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: query, name: cinemaId, schema: { type: string, format: uuid } }
+        - { in: query, name: showtimeId, schema: { type: string, format: uuid } }
+        - { in: query, name: code, schema: { type: string, minLength: 10, maxLength: 10 } }
+        - in: query
+          name: status
+          schema: { type: string, enum: [pending, paid, checked_in, cancelled, expired] }
+        - { in: query, name: page, schema: { type: integer, minimum: 1, default: 1 } }
+        - {
+            in: query,
+            name: limit,
+            schema: { type: integer, minimum: 1, maximum: 100, default: 20 },
+          }
+      responses:
+        '200':
+          description: Paginated booking list
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OperationalBookingsResponse' }
+        '400': { description: Invalid filters }
+        '401': { description: Login required }
+        '403': { description: Missing booking permission or cinema assignment }
+        '404': { description: Cinema outside assigned scope }
+  /admin/bookings/{bookingId}:
+    get:
+      tags: [Bookings]
+      summary: Read an operational booking and its concessions
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: bookingId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Booking details
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { const: true }
+                  data:
+                    allOf:
+                      - { $ref: '#/components/schemas/OperationalBooking' }
+                      - type: object
+                        properties:
+                          combos:
+                            type: array
+                            items:
+                              type: object
+                              properties:
+                                name: { type: string }
+                                quantity: { type: integer }
+                                unitPrice: { type: integer }
+                  meta: { type: 'null' }
+        '400': { description: Invalid booking ID }
+        '401': { description: Login required }
+        '403': { description: Missing booking permission or cinema assignment }
+        '404': { description: Booking not found in assigned cinema }
+  /admin/bookings/{bookingId}/cancel:
+    post:
+      tags: [Bookings]
+      summary: Cancel a booking as admin using the booking cancellation and refund policy
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: bookingId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Booking cancelled or already cancelled
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { const: true }
+                  data: { $ref: '#/components/schemas/BookingSummary' }
+                  meta: { type: 'null' }
+        '400': { description: Invalid booking ID }
+        '401': { description: Login required }
+        '403': { description: Admin role required }
+        '404': { description: Booking not found }
+        '409': { description: Current booking or showtime state disallows cancellation }
+  /cinemas/{cinemaId}/showtimes/{showtimeId}/attendees:
+    get:
+      tags: [Tickets]
+      summary: List paid and checked-in bookings for a showtime
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: cinemaId, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: showtimeId, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: page, schema: { type: integer, minimum: 1, default: 1 } }
+        - {
+            in: query,
+            name: limit,
+            schema: { type: integer, minimum: 1, maximum: 100, default: 20 },
+          }
+      responses:
+        '200':
+          description: Paginated attendee list without email, phone or QR token
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AttendeesResponse' }
+        '400': { description: Invalid path or pagination }
+        '401': { description: Login required }
+        '403': { description: Missing attendee permission or cinema assignment }
+        '404': { description: Showtime not found in assigned cinema }
   /admin/booking-policy:
     get:
       tags:
@@ -574,7 +723,7 @@ paths:
     get:
       tags: [Showtimes]
       summary: List showtimes for a cinema
-      description: Requires an admin or a manager assigned to this cinema.
+      description: Admin and assigned managers see all statuses. Assigned staff see on-sale, started and completed showtimes.
       security: [{ bearerAuth: [] }]
       parameters:
         - { $ref: '#/components/parameters/Page' }
@@ -2729,6 +2878,121 @@ components:
         default: 20
 
   schemas:
+    AnalyticsSummary:
+      type: object
+      properties:
+        showtimes: { type: integer }
+        capacity: { type: integer }
+        sold: { type: integer }
+        tickets: { type: integer }
+        confirmed: { type: integer }
+        gross: { type: integer }
+        refunded: { type: integer }
+        revenue: { type: integer }
+        occupancy: { type: number }
+    AnalyticsGroups:
+      type: array
+      items:
+        allOf:
+          - { $ref: '#/components/schemas/AnalyticsSummary' }
+          - type: object
+            properties:
+              key: { type: string }
+              label: { type: string }
+    AnalyticsResponse:
+      type: object
+      properties:
+        success: { const: true }
+        data:
+          type: object
+          properties:
+            bounds:
+              type: object
+              properties:
+                from: { type: string, format: date }
+                to: { type: string, format: date }
+            totals: { $ref: '#/components/schemas/AnalyticsSummary' }
+            timeSeries: { $ref: '#/components/schemas/AnalyticsGroups' }
+            byBranch: { $ref: '#/components/schemas/AnalyticsGroups' }
+            byMovie: { $ref: '#/components/schemas/AnalyticsGroups' }
+            byFormat: { $ref: '#/components/schemas/AnalyticsGroups' }
+            byStatus: { $ref: '#/components/schemas/AnalyticsGroups' }
+            records:
+              type: array
+              items:
+                type: object
+                properties:
+                  id: { type: string, format: uuid }
+                  date: { type: string, format: date }
+                  branchId: { type: string, format: uuid }
+                  branch: { type: string }
+                  movieId: { type: string, format: uuid }
+                  movie: { type: string }
+                  format: { type: string }
+                  status: { type: string }
+                  capacity: { type: integer }
+                  sold: { type: integer }
+                  issued: { type: integer }
+                  confirmed: { type: integer }
+                  gross: { type: integer }
+                  refunded: { type: integer }
+                  revenue: { type: integer }
+        meta: { $ref: '#/components/schemas/OperationsPaginationMeta' }
+    OperationsPaginationMeta:
+      type: object
+      properties:
+        pagination:
+          type: object
+          properties:
+            page: { type: integer }
+            limit: { type: integer }
+            totalItems: { type: integer }
+            totalPages: { type: integer }
+    Attendee:
+      type: object
+      properties:
+        bookingId: { type: string, format: uuid }
+        bookingCode: { type: string }
+        contactName: { type: string }
+        status: { type: string }
+        checkedInAt: { type: [string, 'null'], format: date-time }
+        seats:
+          type: array
+          items:
+            type: object
+            properties:
+              rowNo: { type: integer }
+              colNo: { type: integer }
+    AttendeesResponse:
+      type: object
+      properties:
+        success: { const: true }
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/Attendee' }
+        meta: { $ref: '#/components/schemas/OperationsPaginationMeta' }
+    OperationalBooking:
+      allOf:
+        - { $ref: '#/components/schemas/Attendee' }
+        - type: object
+          properties:
+            cinemaId: { type: string, format: uuid }
+            showtimeId: { type: string, format: uuid }
+            movieTitle: { type: string }
+            startsAt: { type: string, format: date-time }
+            createdAt: { type: string, format: date-time }
+            paidAt: { type: [string, 'null'], format: date-time }
+            totalAmount: { type: integer }
+            refundAmount: { type: [integer, 'null'] }
+            refundedAt: { type: [string, 'null'], format: date-time }
+    OperationalBookingsResponse:
+      type: object
+      properties:
+        success: { const: true }
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/OperationalBooking' }
+        meta: { $ref: '#/components/schemas/OperationsPaginationMeta' }
     BookingContactPhone:
       type: string
       description: A phone number with 9–15 digits. An initial plus sign and single spaces, dots or hyphens between digits are accepted.

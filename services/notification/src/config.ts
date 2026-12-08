@@ -11,6 +11,11 @@ const schema = z.object({
   LOG_LEVEL: z.string().default('info'),
   NOTIFICATION_PORT: z.coerce.number().int().positive().default(3002),
   CORS_ORIGIN: z.string().min(1),
+  NOTIFICATION_API_KEY: z.string().min(1).optional(),
+  SERVICE_API_KEY: z.string().min(1).optional(),
+  SMTP_HOST: z.string().min(1).default('localhost'),
+  SMTP_PORT: z.coerce.number().int().positive().default(1025),
+  MAIL_FROM: z.email().default('no-reply@cinema.local'),
 });
 
 const parsed = schema.safeParse(process.env);
@@ -26,4 +31,6 @@ export const config = {
   port: env.NOTIFICATION_PORT,
   logLevel: env.LOG_LEVEL,
   corsOrigin: env.CORS_ORIGIN,
+  serviceKey: env.NOTIFICATION_API_KEY ?? env.SERVICE_API_KEY,
+  smtp: { host: env.SMTP_HOST, port: env.SMTP_PORT, from: env.MAIL_FROM },
 };
