@@ -5,16 +5,53 @@ import {
   previewShowtimeId,
   readPreviewShowtime,
   type BookingCalendar,
+  type BookingShowtime,
 } from '../features/booking/preview';
 import {
   cinemaCities,
   limitShowtimeCalendar,
   readShowtimeFilters,
+  showtimeFormats,
 } from '../features/booking/showtimeFilters';
 import { CatalogStatus } from './CatalogStatus';
+import { ShowtimeSeatCount } from './ShowtimeSeatCount';
 import { ShowtimeVenueFilters, type ShowtimeVenueFilter } from './ShowtimeVenueFilters';
 
 const weekdays = ['CN', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'];
+
+function ShowtimeOption({
+  slot,
+  selected,
+  preview,
+  showMovies,
+  onSelect,
+}: {
+  slot: BookingShowtime;
+  selected: boolean;
+  preview: boolean;
+  showMovies: boolean;
+  onSelect: () => void;
+}) {
+  const { id, time, endTime, endsNextDay, cinema, format, movieTitle } = slot;
+  const countId = `showtime-seats-${id}`;
+
+  return (
+    <button
+      className="showtime-option showtime-option--slot"
+      type="button"
+      aria-pressed={selected}
+      aria-label={`${showMovies && movieTitle ? `${movieTitle}, ` : ''}${time} đến ${endTime}${endsNextDay ? ' ngày hôm sau' : ''}, ${cinema.name}, ${format}`}
+      aria-describedby={countId}
+      onClick={onSelect}
+    >
+      <span>
+        {time}–{endTime}
+      </span>
+      <ShowtimeSeatCount id={countId} slot={slot} preview={preview} />
+      {showMovies && movieTitle && <span>{movieTitle}</span>}
+    </button>
+  );
+}
 
 export function ShowtimeSelection({
   calendar,
@@ -164,27 +201,29 @@ export function ShowtimeSelection({
                 <h3>{cinema.name}</h3>
                 <p>{cinema.city}</p>
               </header>
-              <div className="cinema-showtimes__grid">
-                {visible.map(
-                  ({ id, time, endTime, endsNextDay, auditorium, format, movieTitle }) => (
-                    <button
-                      key={id}
-                      className="showtime-option showtime-option--slot"
-                      type="button"
-                      aria-pressed={id === selected?.id}
-                      aria-label={`${showMovies ? `${movieTitle}, ` : ''}${time} đến ${endTime}${endsNextDay ? ' ngày hôm sau' : ''}, ${cinema.name}, ${auditorium.name}, ${format}`}
-                      onClick={() => choose(day.date, timeFilter, id)}
-                    >
-                      <span>
-                        {time}–{endTime}
-                      </span>
-                      <span className="showtime-option__seats">
-                        {auditorium.name} · {format}
-                      </span>
-                      {showMovies && <span>{movieTitle}</span>}
-                    </button>
-                  ),
-                )}
+              <div className="cinema-showtimes__formats">
+                {showtimeFormats.map((format) => {
+                  const formatSlots = visible.filter((slot) => slot.format === format);
+                  if (!formatSlots.length) return null;
+
+                  return (
+                    <div key={format} className="cinema-showtimes__format">
+                      <h4>{format}</h4>
+                      <div className="cinema-showtimes__grid">
+                        {formatSlots.map((slot) => (
+                          <ShowtimeOption
+                            key={slot.id}
+                            slot={slot}
+                            selected={slot.id === selected?.id}
+                            preview={preview}
+                            showMovies={showMovies}
+                            onSelect={() => choose(day.date, timeFilter, slot.id)}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             </article>
           );
@@ -197,7 +236,7 @@ export function ShowtimeSelection({
             <strong>Suất chiếu đã chọn</strong>
             <span>
               {selected.time} · {formatBookingDate(selected.date)} · {selected.cinema.name} ·{' '}
-              {selected.auditorium.name} · {selected.format}
+              {selected.format}
             </span>
           </div>
           {selected.canSelect === false ? (

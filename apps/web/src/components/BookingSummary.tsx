@@ -1,10 +1,10 @@
 import { Fragment, useId } from 'react';
+import type { SelectedCombo } from '../features/booking/combos';
 import {
   formatBookingDate,
   formatBookingPrice,
   type BookingMovie,
   type BookingShowtime,
-  type SelectedCombo,
 } from '../features/booking/preview';
 
 export function BookingSummary({
@@ -25,7 +25,7 @@ export function BookingSummary({
   const titleId = useId();
   return (
     <section className="booking-summary" aria-labelledby={titleId}>
-      <h2 id={titleId}>{preview ? 'Tóm tắt xem trước' : 'Tóm tắt ghế đang giữ'}</h2>
+      <h2 id={titleId}>{preview ? 'Tóm tắt xem trước' : 'Tóm tắt đặt vé'}</h2>
       <p className="booking-summary__movie">{movie.title}</p>
       <dl className="booking-summary__details">
         <dt>Ngày chiếu</dt>
@@ -54,9 +54,7 @@ export function BookingSummary({
           )}
           {combos.map(({ id, name, unitPrice, quantity, subtotal }) => (
             <Fragment key={id}>
-              <dt>
-                {name} · {id}
-              </dt>
+              <dt>{name}</dt>
               <dd className="booking-summary__combo-price">
                 <span>
                   {quantity} × {formatBookingPrice(unitPrice)}

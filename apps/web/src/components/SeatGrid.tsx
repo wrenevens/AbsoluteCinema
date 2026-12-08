@@ -1,13 +1,14 @@
+import { Clock3, X, type LucideIcon } from 'lucide-react';
 import type { CSSProperties } from 'react';
 import type { SeatStatus } from '../customer/api/showtimes';
 import { seatLabel, seatLabels, type SeatLayout } from '../features/booking/venues';
 
 const statuses = {
-  available: { label: 'Ghế trống', mark: '' },
-  booked: { label: 'Ghế đã được đặt', mark: '×' },
-  selected: { label: 'Ghế đang được chọn', mark: '✓' },
-  held: { label: 'Ghế đang được giữ', mark: '◷' },
-} satisfies Record<SeatStatus, { label: string; mark: string }>;
+  available: { label: 'Ghế trống', icon: null },
+  booked: { label: 'Ghế đã được đặt', icon: X },
+  selected: { label: 'Ghế đang được chọn', icon: null },
+  held: { label: 'Ghế đang được giữ', icon: Clock3 },
+} satisfies Record<SeatStatus, { label: string; icon: LucideIcon | null }>;
 
 export function SeatGrid({
   layout,
@@ -27,7 +28,7 @@ export function SeatGrid({
           className="seat-map__room"
           style={{ '--seat-columns': width, '--seat-rows': height } as CSSProperties}
         >
-          <p className="seat-map__screen">Màn hình</p>
+          <div className="seat-map__screen" role="img" aria-label="Màn chiếu" />
           <p className="seat-map__dimensions">
             {height} hàng × {width} cột
           </p>
@@ -37,7 +38,7 @@ export function SeatGrid({
                 const position = seatLabel(rowNo, colNo);
                 const selected = selection?.ids.includes(id);
                 const state = status?.get(id) ?? (selected ? 'selected' : 'available');
-                const { mark, label } = statuses[state];
+                const { icon: StatusIcon, label } = statuses[state];
                 const unavailable = state === 'booked' || state === 'held';
                 return (
                   <Seat
@@ -55,13 +56,11 @@ export function SeatGrid({
                     data-seat-status={state}
                     title={`${position} · ${seatLabels[type]}${status ? ` · ${label}` : ''}`}
                   >
-                    <span className="seat-map__label">
-                      {position}
-                      {status && mark && <span aria-hidden="true"> {mark}</span>}
+                    <span className="seat-map__label" aria-hidden="true">
+                      {StatusIcon ? <StatusIcon size="1em" /> : position}
                     </span>
                     <span className="cinema-sr-only">
-                      {' '}
-                      · {seatLabels[type]}
+                      {position} · {seatLabels[type]}
                       {status && ` · ${label}`}
                     </span>
                   </Seat>
@@ -83,14 +82,16 @@ export function SeatGrid({
       </ul>
       {status && (
         <ul className="seat-legend" aria-label="Trạng thái ghế">
-          {Object.entries(statuses).map(([state, { label, mark }]) => (
-            <li key={state}>
-              <span className="seat-legend__swatch" data-seat-status={state} aria-hidden="true">
-                {mark}
-              </span>
-              {label}
-            </li>
-          ))}
+          {Object.entries(statuses)
+            .filter(([state]) => state !== 'available')
+            .map(([state, { label, icon: StatusIcon }]) => (
+              <li key={state}>
+                <span className="seat-legend__swatch" data-seat-status={state} aria-hidden="true">
+                  {StatusIcon && <StatusIcon size="1em" />}
+                </span>
+                {label}
+              </li>
+            ))}
         </ul>
       )}
     </section>

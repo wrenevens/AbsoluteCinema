@@ -252,11 +252,6 @@
   margin-block: 12px;
 }
 
-.account-actions p {
-  color: var(--muted-ink);
-  font-size: 14px;
-}
-
 .featured-movies {
   --featured-height: clamp(280px, 46.2svh, 411px);
   --focus: #a6c8ff;

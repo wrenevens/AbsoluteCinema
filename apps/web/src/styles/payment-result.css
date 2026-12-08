@@ -155,6 +155,24 @@
   justify-self: end;
 }
 
+.guest-result {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+  padding: var(--receipt-padding);
+}
+
+.guest-result p {
+  color: var(--muted-ink);
+}
+
+.guest-result__icon {
+  box-sizing: content-box;
+  padding: 10px;
+  border-radius: var(--control-radius);
+  background: var(--surface);
+}
+
 .booking-ticket__intro {
   display: flex;
   align-items: center;

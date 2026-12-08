@@ -18,6 +18,7 @@ import { auditoriumDetail, bookingVenues, cinemaDetail } from '../features/booki
 import { liveCalendar, showtimesList, showtimeSeats } from '../features/booking/showtimes';
 import { movieDetail, uuidPattern } from '../features/movies/queries';
 import { ApiError } from '../services/apiClient';
+import { ErrorPage } from './ErrorPage';
 import '../styles/showtime-page.css';
 import '../styles/seat-selection.css';
 
@@ -78,6 +79,16 @@ function LiveShowtimeSeats({ showtimeId }: { showtimeId: string | null }) {
   const valid = Boolean(showtimeId && uuidPattern.test(showtimeId));
   const layout = useQuery(showtimeSeats(valid ? showtimeId! : undefined));
   const notFound = !valid || (layout.error instanceof ApiError && layout.error.status === 404);
+  if (notFound) {
+    return (
+      <ErrorPage
+        status={404}
+        title="Không tìm thấy suất chiếu"
+        description="Suất chiếu này có thể đã thay đổi hoặc đường dẫn không chính xác."
+        action={{ to: '/showtimes', label: 'Xem lịch chiếu' }}
+      />
+    );
+  }
   return (
     <section className="seat-booking" aria-labelledby="booking-title">
       <header className="showtime-heading">
@@ -92,9 +103,8 @@ function LiveShowtimeSeats({ showtimeId }: { showtimeId: string | null }) {
           {layout.data && <p>{layout.data.movieTitle}</p>}
         </div>
       </header>
-      {notFound && <CatalogStatus message="Không tìm thấy suất chiếu có sơ đồ ghế." />}
-      {!notFound && layout.isPending && <CatalogStatus message="Đang tải sơ đồ ghế…" />}
-      {!notFound && layout.isError && (
+      {layout.isPending && <CatalogStatus message="Đang tải sơ đồ ghế…" />}
+      {layout.isError && (
         <CatalogStatus
           message="Không tải được trạng thái ghế."
           retry={() => void layout.refetch()}

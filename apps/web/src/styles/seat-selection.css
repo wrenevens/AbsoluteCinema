@@ -53,9 +53,14 @@
 }
 
 .seat-map .seat-map__screen {
-  font-size: clamp(16px, 1.65vw, 24px);
-  font-weight: 600;
-  text-align: center;
+  inline-size: min(82%, 520px);
+  block-size: clamp(28px, 4.8vw, 56px);
+  margin: 4px auto 12px;
+  border: 2px solid #5a6470;
+  border-block-end-width: 4px;
+  border-radius: 50% 50% 4px 4px / 40% 40% 4px 4px;
+  background: linear-gradient(#fff, #e2eaf3);
+  box-shadow: 0 6px 15px rgb(42 73 102 / 16%);
 }
 
 .seat-map .seat-map__dimensions {
@@ -132,6 +137,12 @@
   position: relative;
 }
 
+.seat-map__label svg,
+.seat-legend__swatch svg {
+  inline-size: clamp(12px, 1.35vw, 19px);
+  block-size: clamp(12px, 1.35vw, 19px);
+}
+
 .seat-price-list .booking-summary__details {
   margin-block-start: 8px;
 }
@@ -158,6 +169,10 @@
 .booking-contact label {
   font-size: 14px;
   font-weight: 600;
+}
+
+.booking-contact .booking-contact__account {
+  margin-block: 10px 12px;
 }
 
 .seat-map .seat-legend {
@@ -267,11 +282,18 @@
   gap: 3px;
 }
 
-.booking-combos__grid img {
+.booking-combos__image {
   inline-size: clamp(56px, 4.5vw, 66px);
-  block-size: auto;
   aspect-ratio: 1;
+  overflow: hidden;
   border-radius: var(--poster-radius);
+  background-position: center;
+  background-size: cover;
+}
+
+.booking-combos__image img {
+  inline-size: 100%;
+  block-size: 100%;
   object-fit: cover;
 }
 
@@ -283,11 +305,6 @@
 
 .booking-combos__caption :is(strong, b) {
   font-weight: 600;
-}
-
-.booking-combos__caption span {
-  color: #666;
-  font-size: 12px;
 }
 
 .booking-combos__counter {
@@ -367,6 +384,13 @@
   color: #646464;
   background: var(--border);
   cursor: not-allowed;
+}
+
+.seat-booking__payment-notice {
+  flex-basis: 100%;
+  color: var(--muted-ink);
+  font-size: 14px;
+  text-align: end;
 }
 
 @media (width >= 900px) {

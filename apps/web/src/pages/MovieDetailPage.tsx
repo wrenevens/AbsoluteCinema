@@ -5,11 +5,13 @@ import { MoviePoster } from '../components/MoviePoster';
 import { movieShowtimesPath } from '../features/booking/preview';
 import { movieDetail, movieGenres, uuidPattern } from '../features/movies/queries';
 import { ApiError, mediaUrl } from '../services/apiClient';
+import { ErrorPage } from './ErrorPage';
 
 const releaseDateFormat = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeZone: 'UTC' });
 
 export function MovieDetailPage() {
   const { movieId = '' } = useParams();
+  const validId = uuidPattern.test(movieId);
   const movie = useQuery(movieDetail(movieId));
   const genres = useQuery({ ...movieGenres, enabled: Boolean(movie.data?.genreIds.length) });
   const backLink = (
@@ -18,15 +20,13 @@ export function MovieDetailPage() {
     </Link>
   );
 
-  if (
-    !uuidPattern.test(movieId) ||
-    (movie.error instanceof ApiError && [400, 404].includes(movie.error.status))
-  ) {
+  if (!validId || (movie.error instanceof ApiError && [400, 404].includes(movie.error.status))) {
     return (
-      <section className="catalog-page movie-message">
-        {backLink}
-        <h1 className="cinema-title">Không tìm thấy phim</h1>
-      </section>
+      <ErrorPage
+        status={404}
+        title="Không tìm thấy phim"
+        description="Phim này có thể đã được gỡ khỏi danh mục hoặc đường dẫn không chính xác."
+      />
     );
   }
 

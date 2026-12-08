@@ -1,17 +1,17 @@
 import { describe, expect, it } from 'vitest';
+import { previewCombos, selectedComboLines } from './combos';
 import {
   movieSeatsPath,
   previewCalendar,
   previewShowtimeId,
   readPreviewShowtime,
   sampleMovie,
-  selectedComboLines,
 } from './preview';
 import { seatLabel } from './venues';
 
 describe('booking preview combo lines', () => {
   it('keeps quantities and subtotals separate for different combo codes', () => {
-    const lines = selectedComboLines({ CB02: 1, CB01: 2 });
+    const lines = selectedComboLines({ CB02: 1, CB01: 2 }, previewCombos);
 
     expect(lines).toMatchObject([
       { id: 'CB01', unitPrice: 99_000, quantity: 2, subtotal: 198_000 },
@@ -21,7 +21,7 @@ describe('booking preview combo lines', () => {
   });
 
   it('omits any combo whose quantity returns to zero', () => {
-    expect(selectedComboLines({ CB01: 0, CB02: 2 })).toMatchObject([
+    expect(selectedComboLines({ CB01: 0, CB02: 2 }, previewCombos)).toMatchObject([
       { id: 'CB02', quantity: 2, subtotal: 378_000 },
     ]);
   });
