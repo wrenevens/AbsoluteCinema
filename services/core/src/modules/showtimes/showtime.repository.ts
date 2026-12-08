@@ -101,7 +101,9 @@ export function createShowtimeRepository(db: Knex) {
               's.type',
               trx.raw(`CASE
               WHEN b.status IN ('paid', 'checked_in') THEN 'sold'
-              WHEN h.expires_at > now() OR (b.status = 'pending' AND b.hold_expires_at > now()) THEN 'held'
+              WHEN h.expires_at > now() OR (b.status = 'pending' AND (b.hold_expires_at > now() OR EXISTS (
+                SELECT 1 FROM core.booking_payments bp WHERE bp.booking_id=b.id AND bp.status IN ('requested','pending','reconciliation_pending')
+              ))) THEN 'held'
               ELSE 'available'
             END AS status`),
             )

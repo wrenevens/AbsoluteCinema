@@ -1,6 +1,7 @@
 import { Link, useSearchParams } from 'react-router-dom';
 import { BookingUnavailable } from '../components/BookingUnavailable';
 import { PaymentSuccess } from '../components/PaymentSuccess';
+import { LivePaymentResult } from '../components/LivePaymentResult';
 import type { PaymentReceipt } from '../features/booking/paymentResult';
 
 const sampleReceipt: PaymentReceipt = {
@@ -15,6 +16,7 @@ const sampleReceipt: PaymentReceipt = {
 
 export function PaymentResultPage() {
   const [params] = useSearchParams();
+  if (params.get('bookingId')) return <LivePaymentResult bookingId={params.get('bookingId')!} />;
   if (params.get('preview') === '1') {
     const posterUrl = new URL(
       `${import.meta.env.BASE_URL}images/demo/train-to-busan.png`,

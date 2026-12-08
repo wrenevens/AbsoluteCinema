@@ -69,6 +69,7 @@ export async function seed(knex) {
     // Children before parents. Development seed resets data.
     for (const table of [
       'booking_refunds',
+      'booking_payments',
       'booking_combos',
       'booking_seats',
       'bookings',

@@ -25,6 +25,9 @@ import { createAuditoriumRepository } from './modules/auditoriums/auditorium.rep
 import { createAuditoriumsRouter } from './modules/auditoriums/auditorium.router.js';
 import { createBookingsRouter } from './modules/bookings/booking.router.js';
 import { createBookingService } from './modules/bookings/booking.service.js';
+import { createBankPaymentClient } from './modules/bookings/bank-payment-client.js';
+import { createPaymentCoordinator } from './modules/bookings/payment-coordinator.js';
+import { createPaymentWebhook } from './modules/bookings/payment-webhook.js';
 import { createBookingPolicyRouter } from './modules/bookings/policy.js';
 import { createCinemaRepository } from './modules/cinemas/cinema.repository.js';
 import { createCinemasRouter } from './modules/cinemas/cinema.router.js';
@@ -115,6 +118,7 @@ export function createApp(): express.Express {
   app.use(cors({ origin: config.corsOrigins, credentials: true }));
   // Global per-IP limit; sensitive auth routes add stricter limits of their own.
   app.use(createRateLimiter({ windowMs: 60 * 1000, limit: 300 }));
+  app.use(createPaymentWebhook(db, config.payment.webhookSecret));
   app.use(express.json({ limit: '1mb' }));
 
   app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(openapiSpec));
@@ -140,7 +144,9 @@ export function createApp(): express.Express {
       secureCookie: config.auth.secureCookie,
     }),
   );
-  app.use('/api/v1', createBookingsRouter(createBookingService(db), authenticate));
+  const paymentCoordinator = config.payment.mode === 'ap-bank'
+    ? createPaymentCoordinator(db, createBankPaymentClient({url: config.payment.apiUrl, privateJwk: config.payment.privateJwk})) : undefined;
+  app.use('/api/v1', createBookingsRouter(createBookingService(db, undefined, paymentCoordinator), authenticate));
   app.use('/api/v1', createBookingPolicyRouter(db, authenticate));
   app.use('/api/v1', createCombosRouter(createComboRepository(db), authenticate));
   app.use('/api/v1', createShowtimesRouter(createShowtimeRepository(db)));

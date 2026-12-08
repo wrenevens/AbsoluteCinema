@@ -3,6 +3,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { BookingUnavailable } from '../components/BookingUnavailable';
 import { CatalogStatus } from '../components/CatalogStatus';
 import { SeatSelection } from '../components/SeatSelection';
+import { LiveShowtimes } from '../components/LiveShowtimes';
 import { ShowtimeSelection } from '../components/ShowtimeSelection';
 import {
   movieShowtimesPath,
@@ -111,13 +112,7 @@ export function MovieBookingPage({ step }: { step: 'showtimes' | 'seats' }) {
         </div>
         {preview && <p className="booking-preview-label">Lịch chiếu mẫu · Rạp và phòng từ Core</p>}
       </header>
-      {!preview && (
-        <BookingUnavailable message="Lịch chiếu thật chưa khả dụng. Bạn có thể xem lịch mẫu và thử chọn ghế để tham khảo giá.">
-          <Link className="cinema-control" to={movieShowtimesPath(movie.id, { preview: true })}>
-            Xem lịch chiếu mẫu
-          </Link>
-        </BookingUnavailable>
-      )}
+      {!preview && step==='showtimes' && <LiveShowtimes movieId={movie.id} />}
       {preview && step === 'showtimes' && venues.isPending && (
         <CatalogStatus message="Đang tải rạp và phòng…" />
       )}

@@ -16,6 +16,10 @@ const schema = z.object({
   SERVICE_API_KEY: z.string().min(1).optional(),
   PAYMENT_INTERNAL_URL: z.url().optional(),
   PAYMENT_PORT: z.coerce.number().int().positive().default(3001),
+  PAYMENT_MODE: z.enum(['ap-bank', 'simulated']).default('ap-bank'),
+  PAYMENT_API_URL: z.url().optional(),
+  PAYMENT_SERVICE_PRIVATE_JWK: z.string().optional(),
+  PAYMENT_WEBHOOK_SECRET: z.string().min(32).optional(),
   CORS_ORIGIN: z.string().min(1),
   /** Number of reverse proxies in front of the service (for client IPs in rate limits). */
   TRUST_PROXY: z.coerce.number().int().min(0).default(0),
@@ -61,6 +65,10 @@ export const config = {
   logLevel: env.LOG_LEVEL,
   corsOrigins,
   payment: {
+    mode: env.PAYMENT_MODE,
+    apiUrl: env.PAYMENT_API_URL ?? 'http://localhost:3001/api/v1',
+    privateJwk: env.PAYMENT_SERVICE_PRIVATE_JWK,
+    webhookSecret: env.PAYMENT_WEBHOOK_SECRET,
     serviceKey: env.SERVICE_API_KEY,
     url: env.PAYMENT_INTERNAL_URL ?? 'http://localhost:' + env.PAYMENT_PORT,
   },
