@@ -383,13 +383,15 @@ export function createBookingService(db: Knex, payment = simulatePayment) {
       };
     },
 
-    async cancel(id: string | null, proof: Owner | BookingContactProof) {
+    async cancel(id: string | null, proof: Owner | BookingContactProof | { adminUserId: string }) {
       return db.transaction(async (trx) => {
         const bookings = trx('core.bookings');
         const query =
           'code' in proof
             ? bookings.where(bookingContactMatch(proof))
-            : owned(bookings.where({ id }), proof);
+            : 'adminUserId' in proof
+              ? bookings.where({ id })
+              : owned(bookings.where({ id }), proof);
         const missing = 'code' in proof ? contactNotFound : notFound;
         const ref = await query.clone().first<{ showtime_id: string }>('showtime_id');
         if (!ref) throw missing();
@@ -424,8 +426,9 @@ export function createBookingService(db: Knex, payment = simulatePayment) {
           .update({
             status: 'cancelled',
             cancelled_at: showtime.now,
-            cancelled_by: 'userId' in proof ? proof.userId : null,
-            cancel_reason: 'customer',
+            cancelled_by:
+              'adminUserId' in proof ? proof.adminUserId : 'userId' in proof ? proof.userId : null,
+            cancel_reason: 'adminUserId' in proof ? 'staff' : 'customer',
           } as Knex.DbRecord<Booking>)
           .returning('*');
         await trx('core.booking_seats').where({ booking_id: current.id }).update({ active: false });

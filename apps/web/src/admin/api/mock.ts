@@ -149,6 +149,7 @@ function createCrud<T extends { id: string }>(
 export function createMockAdminApi(): AdminApi {
   const bookingResource: CrudResource<Booking> = createCrud(bookings, 'BK');
   const ticketResource: CrudResource<Ticket> = createCrud(tickets, 'TK');
+  const showtimeResource = createCrud(showtimes, 'ST', { searchKeys: ['movie', 'branch', 'room'] });
 
   return {
     source: 'mock',
@@ -157,7 +158,10 @@ export function createMockAdminApi(): AdminApi {
     genres: createCrud(genres, 'TL', { searchKeys: ['name', 'description'] }),
     movies: createCrud(movies, 'MV', { searchKeys: ['title', 'director', 'cast'] }),
     rooms: createCrud(rooms, 'PH', { searchKeys: ['name', 'branch', 'format'] }),
-    showtimes: createCrud(showtimes, 'ST', { searchKeys: ['movie', 'branch', 'room'] }),
+    showtimes: {
+      ...showtimeResource,
+      transition: (id, status) => showtimeResource.update(id, { status }),
+    },
     pricingRules: createCrud(pricingRules, 'PR', { searchKeys: ['name', 'seatType', 'format'] }),
     surcharges: createCrud(surcharges, 'PC', { searchKeys: ['name', 'type'] }),
     concessions: createCrud(concessions, 'CB', { searchKeys: ['name', 'category'] }),

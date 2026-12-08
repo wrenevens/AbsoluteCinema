@@ -19,6 +19,7 @@ import type {
   PricingRule,
   Room,
   Showtime,
+  ShowtimeTransition,
   Surcharge,
   SystemSettings,
   Ticket,
@@ -63,7 +64,9 @@ export interface AdminApi {
   genres: CrudResource<Genre>;
   movies: CrudResource<Movie>;
   rooms: CrudResource<Room>;
-  showtimes: CrudResource<Showtime>;
+  showtimes: CrudResource<Showtime> & {
+    transition(id: string, status: ShowtimeTransition): Promise<Showtime>;
+  };
   pricingRules: CrudResource<PricingRule>;
   surcharges: CrudResource<Surcharge>;
   concessions: CrudResource<Concession>;

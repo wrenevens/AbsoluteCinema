@@ -99,7 +99,7 @@ such as `city`, `genreId`, and `ageRating`.
 | Audit logs | `auditLogs` | ✅ | ⛔ not implemented |
 | Calendar | `calendar` | ✅ | ⛔ not implemented |
 | Settings | `settings` | ✅ | ⛔ not implemented |
-| Reports | `analytics` | ✅ | ⛔ not implemented |
+| Reports | `analytics` | ✅ | Core API available. Web HTTP adapter pending. |
 
 Non-CRUD operations are modeled explicitly:
 

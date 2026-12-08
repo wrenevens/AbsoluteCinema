@@ -4,9 +4,8 @@ SOA-based cinema ticket booking system: one React SPA (added later) and three
 Express services — **Core**, **Payment**, **Notification** — on PostgreSQL 17 with
 Knex 3.
 
-This repository currently contains the **development infrastructure, frozen core
-database migrations, demo seed data and API contracts**. Application endpoints are
-implemented by service owners against those contracts.
+The backend includes the Core booking and operations APIs, a local payment simulator,
+and SMTP delivery of QR tickets via Notification.
 
 ---
 
@@ -15,18 +14,20 @@ implemented by service owners against those contracts.
 Requirements: Node.js **≥22**, npm, Docker with Compose.
 
 ```bash
-cp .env.example .env          # then review/change the dev passwords
-docker compose up -d --wait         # PostgreSQL 17 + Mailpit
-
-#Mở tab terminal thứ 2
-npm ci
-npm run db:migrate
-npm run db:seed
-npm run dev
+cp -n .env.example .env      # use Copy-Item on PowerShell if .env does not already exist
+docker compose up -d --build --wait
 
 # In a second terminal, start the React SPA
+npm ci
 npm run dev:web
 ```
+
+Compose starts PostgreSQL, prepares both schemas, populates demo data on an empty
+Core database, and starts Core, Payment, Notification and Mailpit. For Node services
+on the host, use `docker compose up -d postgres mailpit`, then run `npm ci`,
+`npm run db:migrate`, `npm run db:seed:local -w services/core` and `npm run dev`.
+`npm run db:seed` explicitly resets the demo Core data. See
+[frontend handoff](./docs/local-backend-handoff.md) for integration details.
 
 The SPA uses the local Core API by default. To use a different Core instance, copy
 `apps/web/.env.example` to `apps/web/.env.local`, set `VITE_CORE_API_URL` to the
@@ -35,19 +36,19 @@ Core URL ending in `/api/v1`, and restart Vite. Include the SPA origin in Core's
 
 Verify:
 
-| URL                              | Expected                        |
-| -------------------------------- | ------------------------------- |
-| `http://localhost:3000/health`   | `core-service` alive            |
-| `http://localhost:3001/health`   | `payment-service` alive         |
-| `http://localhost:3002/health`   | `notification-service` alive    |
-| `http://localhost:3000/api-docs` | Core Swagger UI                 |
-| `http://localhost:3001/api-docs` | Payment Swagger UI (draft)      |
-| `http://localhost:3002/api-docs` | Notification Swagger UI (draft) |
-| `http://localhost:8025`          | Mailpit inbox                   |
-| `http://localhost:5173`          | React SPA                       |
+| URL                              | Expected                     |
+| -------------------------------- | ---------------------------- |
+| `http://localhost:3000/health`   | `core-service` alive         |
+| `http://localhost:3001/health`   | `payment-service` alive      |
+| `http://localhost:3002/health`   | `notification-service` alive |
+| `http://localhost:3000/api-docs` | Core Swagger UI              |
+| `http://localhost:3001/api-docs` | Payment Swagger UI (draft)   |
+| `http://localhost:3002/api-docs` | Notification Swagger UI      |
+| `http://localhost:8025`          | Mailpit inbox                |
+| `http://localhost:5173`          | React SPA                    |
 
-`docker compose ps` should show both containers healthy. `npm run dev` runs all
-three Node services with `node --watch`.
+`docker compose ps -a` shows the two completed migration containers and the running
+services. `npm run dev` starts the three Node services with `tsx watch`.
 
 ---
 
@@ -186,9 +187,9 @@ assignments for booking history and prevents duplicate active assignments.
 ### Demo data
 
 `npm run db:seed` loads 2 cinemas, 3 auditoriums, 213 seats (including one couple
-seat per room), 6 genres, 3 movies, 3 seat prices, 2 combos and one verified
-account per role. It is safe to re-run: rows are deleted in foreign-key-safe order
-first.
+seat per room), 6 genres, 3 movies, 3 formats of seat prices, 2 combos, 3 upcoming
+showtimes and one verified account per role. Use `db:seed:local` for the
+non-destructive first-time setup.
 
 | Role     | Email                                        | Password                          | Scope          |
 | -------- | -------------------------------------------- | --------------------------------- | -------------- |
@@ -234,8 +235,8 @@ The script rolls back its fixtures and requires a migrated local development DB.
 
 Run `npm run db:migrate` before starting the updated Core service. Visit `/showtimes`
 for public showtimes and `/booking/<showtime UUID>` to hold or release seats. The
-standard seed contains movies and cinema layouts. Real showtimes and bookings must
-be available in Core to exercise the customer flows.
+standard seed includes three bookable showtimes starting tomorrow in Vietnam time.
+When those have passed, schedule new showtimes through Core.
 
 Open `/lookup` and enter the booking code, email and phone saved at checkout.
 This lookup is public. Signed-in users can view their history at `/account/bookings`.

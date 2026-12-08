@@ -9,6 +9,7 @@
     "db:migrate": "knex migrate:latest",
     "db:rollback": "knex migrate:rollback",
     "db:seed": "knex seed:run",
+    "db:seed:local": "node scripts/seed-local-if-empty.js",
     "openapi:movies": "tsx scripts/generate-movie-openapi.ts",
     "test": "vitest run --passWithNoTests"
   },

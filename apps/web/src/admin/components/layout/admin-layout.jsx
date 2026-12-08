@@ -7,6 +7,7 @@ import {
   ChevronsUpDown,
   Clapperboard,
   LayoutDashboard,
+  LogOut,
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
@@ -225,15 +226,13 @@ function Sidebar({ collapsed, mobileOpen, onCloseMobile }) {
 
 export function AdminLayout() {
   return adminApi.source === 'http' ? (
-    <HttpAdminGate>
-      <AdminContent />
-    </HttpAdminGate>
+    <HttpAdminGate>{(session) => <AdminContent session={session} />}</HttpAdminGate>
   ) : (
     <AdminContent />
   );
 }
 
-function AdminContent() {
+function AdminContent({ session }) {
   // Re-render route pages after the HTTP adapter hydrates the local dataset.
   const dataVersion = useAdminDataVersion();
   const [collapsed, setCollapsed] = useState(false);
@@ -281,15 +280,36 @@ function AdminContent() {
             <span className="hidden text-neutral-300 md:inline">/</span>
             <span className="truncate font-medium text-neutral-900">{title}</span>
           </div>
-          <div className="ml-auto hidden items-center gap-2 text-xs text-neutral-500 lg:flex">
-            <span className="rounded-full bg-primary-50 px-2 py-1 font-medium text-primary-700">
-              {roleLabel}
-            </span>
-            <span className="hidden xl:inline">{roleDescription}</span>
+          <div className="ml-auto flex shrink-0 items-center gap-3">
+            <div className="hidden items-center gap-2 text-xs text-neutral-500 lg:flex">
+              <span className="rounded-full bg-primary-50 px-2 py-1 font-medium text-primary-700">
+                {roleLabel}
+              </span>
+              <span className="hidden xl:inline">{roleDescription}</span>
+            </div>
+            {session && (
+              <button
+                type="button"
+                className="inline-flex items-center gap-2 rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-sm font-medium text-neutral-700 transition-colors hover:bg-neutral-100 disabled:opacity-60"
+                disabled={session.signingOut}
+                onClick={session.logout}
+              >
+                <LogOut size={16} aria-hidden="true" />
+                {session.signingOut ? 'Đang đăng xuất…' : 'Đăng xuất'}
+              </button>
+            )}
           </div>
         </header>
 
         <main className="flex-1">
+          {session?.error && (
+            <p
+              role="alert"
+              className="mx-4 mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800 lg:mx-6"
+            >
+              {session.error}
+            </p>
+          )}
           <Outlet key={dataVersion} />
         </main>
       </div>

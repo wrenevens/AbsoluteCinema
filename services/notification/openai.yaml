@@ -1,10 +1,8 @@
 openapi: 3.1.0
 info:
   title: AbsoluteCinema Notification Service
-  version: 0.1.0-draft
-  description: |
-    Draft OpenAPI spec for the Notification service.
-    Current implementation exposes health endpoints only; notification endpoints are planned in `docs/api/notification-api.md`.
+  version: 0.2.0
+  description: Sends SMTP ticket emails from a Core-provided payload and owns no database.
 servers:
   - url: http://localhost:3002
     description: Local development
@@ -12,9 +10,36 @@ tags:
   - name: Health
     description: Service health endpoints
   - name: Notifications
-    description: Planned notification endpoints (draft)
+    description: Internal ticket email delivery
 
 paths:
+  /api/v1/notifications/email:
+    post:
+      tags: [Notifications]
+      summary: Send an electronic ticket with an inline QR image
+      security: [{ serviceKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TicketEmail' }
+      responses:
+        '200':
+          description: SMTP accepted the message
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { const: true }
+                  data:
+                    type: object
+                    properties:
+                      status: { const: sent }
+                  meta: { type: 'null' }
+        '401': { description: Missing or invalid service key }
+        '422': { description: Invalid ticket payload }
+        '503': { description: Email could not be sent or delivery is disabled }
   /health:
     get:
       tags: [Health]
@@ -39,7 +64,47 @@ paths:
                 $ref: '#/components/schemas/HealthResponse'
 
 components:
+  securitySchemes:
+    serviceKey:
+      type: apiKey
+      in: header
+      name: X-Service-Key
   schemas:
+    TicketEmail:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          bookingId,
+          to,
+          bookingCode,
+          movieTitle,
+          cinemaName,
+          auditoriumName,
+          startsAt,
+          seats,
+          qrToken,
+        ]
+      properties:
+        bookingId: { type: string, format: uuid }
+        to: { type: string, format: email, maxLength: 254 }
+        bookingCode: { type: string, pattern: '^[0-9A-HJKMNP-TV-Z]{10}$' }
+        movieTitle: { type: string, minLength: 1, maxLength: 300 }
+        cinemaName: { type: string, minLength: 1, maxLength: 300 }
+        auditoriumName: { type: string, minLength: 1, maxLength: 300 }
+        startsAt: { type: string, format: date-time }
+        qrToken: { type: string, pattern: '^[a-f0-9]{64}$' }
+        seats:
+          type: array
+          minItems: 1
+          maxItems: 8
+          items:
+            type: object
+            additionalProperties: false
+            required: [rowNo, colNo]
+            properties:
+              rowNo: { type: integer, minimum: 1 }
+              colNo: { type: integer, minimum: 1 }
     HealthResponse:
       type: object
       additionalProperties: false

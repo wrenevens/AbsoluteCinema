@@ -9,6 +9,11 @@ x-backend-env: &backend-env
   LOG_LEVEL: ${LOG_LEVEL:-info}
   CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:5173}
 
+x-backend-health: &backend-health
+  interval: 5s
+  timeout: 3s
+  retries: 12
+
 services:
   postgres:
     image: postgres:17-alpine
@@ -36,12 +41,23 @@ services:
       timeout: 5s
       retries: 20
 
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - '127.0.0.1:${MAILPIT_SMTP_PORT:-1025}:1025'
+      - '127.0.0.1:${MAILPIT_UI_PORT:-8025}:8025'
+
   core-migrate:
     build:
       <<: *backend-build
       args:
         SERVICE_NAME: core
-    command: ['npm', 'run', 'db:migrate', '--workspace=services/core']
+    command:
+      [
+        'sh',
+        '-ec',
+        'npm run db:migrate --workspace=services/core && npm run db:seed:local --workspace=services/core',
+      ]
     environment:
       <<: *backend-env
       CORE_DB_HOST: postgres
@@ -49,6 +65,9 @@ services:
       CORE_DB_NAME: ${CORE_DB_NAME:-cinema_core_db}
       CORE_DB_USER: ${CORE_DB_USER:-core_app}
       CORE_DB_PASSWORD: ${CORE_DB_PASSWORD:-core_dev_password}
+      SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-admin@cinema.local}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-Admin@123456}
+      SEED_DEMO_PASSWORD: ${SEED_DEMO_PASSWORD:-Demo@123456}
     depends_on:
       postgres:
         condition: service_healthy
@@ -84,6 +103,14 @@ services:
       CORE_PORT: 3000
       PAYMENT_INTERNAL_URL: http://payment:3001
       SERVICE_API_KEY: ${SERVICE_API_KEY}
+      NOTIFICATION_INTERNAL_URL: http://notification:3002
+      NOTIFICATION_API_KEY: ${NOTIFICATION_API_KEY:-${SERVICE_API_KEY}}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      APP_BASE_URL: ${APP_BASE_URL:-http://localhost:5173}
+      MAIL_DRIVER: ${MAIL_DRIVER:-smtp}
+      SMTP_HOST: mailpit
+      SMTP_PORT: 1025
+      MAIL_FROM: ${MAIL_FROM:-no-reply@cinema.local}
       CORE_DB_HOST: postgres
       CORE_DB_PORT: 5432
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET}
@@ -95,6 +122,19 @@ services:
     depends_on:
       core-migrate:
         condition: service_completed_successfully
+      payment:
+        condition: service_healthy
+      notification:
+        condition: service_healthy
+    healthcheck:
+      <<: *backend-health
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3000/ready').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))",
+        ]
 
   payment:
     build:
@@ -117,6 +157,15 @@ services:
     depends_on:
       payment-migrate:
         condition: service_completed_successfully
+    healthcheck:
+      <<: *backend-health
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3001/ready').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))",
+        ]
 
   notification:
     build:
@@ -128,8 +177,24 @@ services:
     environment:
       <<: *backend-env
       NOTIFICATION_PORT: 3002
+      NOTIFICATION_API_KEY: ${NOTIFICATION_API_KEY:-${SERVICE_API_KEY}}
+      SMTP_HOST: mailpit
+      SMTP_PORT: 1025
+      MAIL_FROM: ${MAIL_FROM:-no-reply@cinema.local}
     ports:
       - '${NOTIFICATION_PORT:-3002}:3002'
+    depends_on:
+      mailpit:
+        condition: service_started
+    healthcheck:
+      <<: *backend-health
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3002/ready').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))",
+        ]
 
 volumes:
   pgdata:

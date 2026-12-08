@@ -18,6 +18,7 @@ export interface Profile {
   email: string;
   fullName: string | null;
   phoneNumber: string | null;
+  role: 'admin' | 'manager' | 'staff' | 'customer';
 }
 
 export const customerAuthApi = {

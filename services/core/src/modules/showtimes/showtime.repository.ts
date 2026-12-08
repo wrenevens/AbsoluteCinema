@@ -11,6 +11,7 @@ export type ShowtimeRow = {
   end_time: Date;
   format: '2D' | '3D' | 'IMAX';
   status: 'draft' | 'scheduled' | 'on_sale' | 'started' | 'completed' | 'cancelled';
+  sales_capacity: number | null;
 };
 
 const timeZone = 'Asia/Ho_Chi_Minh';

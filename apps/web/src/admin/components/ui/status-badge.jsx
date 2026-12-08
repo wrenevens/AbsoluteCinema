@@ -9,6 +9,7 @@ const STATUS_META = {
   upcoming: { label: 'Sắp chiếu', variant: 'primary', dot: 'bg-primary-600' },
   ended: { label: 'Đã kết thúc', variant: 'neutral', dot: 'bg-neutral-400' },
   draft: { label: 'Bản nháp', variant: 'neutral', dot: 'bg-neutral-400' },
+  scheduled: { label: 'Đã lên lịch', variant: 'primary', dot: 'bg-primary-600' },
   'on-sale': { label: 'Đang mở bán', variant: 'success', dot: 'bg-success' },
   cancelled: { label: 'Đã hủy', variant: 'error', dot: 'bg-error' },
   started: { label: 'Đang diễn ra', variant: 'primary', dot: 'bg-primary-600' },
