@@ -69,10 +69,10 @@ The React app uses one responsive layout for desktop and mobile web. Phone width
 
 An active integration obtains its own AP Bank key through the Merchant workspace after an owner approves the application. Send requests to `POST /rest/v1/rpc/ap_bank_partner` using the project's public publishable key in `apikey` and JSON with `bank_key`, `command`, and `input`. Application access is scoped to its merchant receiving account. The `bank_key` is an AP Bank credential. Keep it in the calling Payment Service's server environment.
 
-| Command | Input |
-|---|---|
+| Command          | Input                                                          |
+| ---------------- | -------------------------------------------------------------- |
 | `create_payment` | `reference` (UUID), `amount` (whole VND string), `description` |
-| `payment_status` | `reference` (UUID) |
-| `submit_payment` | `attempt_id` and stable `request_key` (UUIDs) |
+| `payment_status` | `reference` (UUID)                                             |
+| `submit_payment` | `attempt_id` and stable `request_key` (UUIDs)                  |
 
 The first release exposes the integration contract through one credential-verifying RPC. That contract can sit behind an Edge adapter later. Receipts are generated from the authorized journal read and can be printed or saved as PDF. A complete separate Payment Service application, callback delivery, and the optional ATM simulator are future extensions. The outbox records posted events for later consumers.

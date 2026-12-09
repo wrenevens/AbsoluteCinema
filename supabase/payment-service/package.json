@@ -8,6 +8,10 @@
     "dev": "node dev/server.mjs",
     "bundle": "node scripts/bundle.mjs"
   },
-  "dependencies": { "postgres": "^3.4.7" },
-  "devDependencies": { "esbuild": "^0.27.0" }
+  "dependencies": {
+    "postgres": "^3.4.7"
+  },
+  "devDependencies": {
+    "esbuild": "^0.27.0"
+  }
 }

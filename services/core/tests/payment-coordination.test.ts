@@ -1,103 +1,261 @@
-import {randomUUID,createHmac} from 'node:crypto';
-import {afterAll,beforeAll,beforeEach,describe,expect,it,vi} from 'vitest';
+import { randomUUID, createHmac } from 'node:crypto';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import express from 'express';
 import request from 'supertest';
-import type {Knex} from 'knex';
-import {createCoreDatabase} from './helpers/pglite.mjs';
-import {createBookingService} from '../src/modules/bookings/booking.service.js';
-import {createPaymentCoordinator} from '../src/modules/bookings/payment-coordinator.js';
-import {createPaymentWebhook} from '../src/modules/bookings/payment-webhook.js';
-import {createShowtimeRepository} from '../src/modules/showtimes/showtime.repository.js';
-import {errorHandler} from '../src/http/errors.js';
-import type {BankPayment,BankPaymentClient} from '../src/modules/bookings/bank-payment-client.js';
+import type { Knex } from 'knex';
+import { createCoreDatabase } from './helpers/pglite.mjs';
+import { createBookingService } from '../src/modules/bookings/booking.service.js';
+import { createPaymentCoordinator } from '../src/modules/bookings/payment-coordinator.js';
+import { createPaymentWebhook } from '../src/modules/bookings/payment-webhook.js';
+import { createShowtimeRepository } from '../src/modules/showtimes/showtime.repository.js';
+import { errorHandler } from '../src/http/errors.js';
+import type {
+  BankPayment,
+  BankPaymentClient,
+} from '../src/modules/bookings/bank-payment-client.js';
 
-vi.mock('../src/config.js',()=>({config:{payment:{url:'http://simulator',serviceKey:'test'}}}));
-let fixture:Awaited<ReturnType<typeof createCoreDatabase>>,db:Knex,cinema:string,room:string,movie:string,user:string,showtime:string,seats:string[];
-const owner={userId:null,sessionHash:'a'.repeat(64)},other={userId:null,sessionHash:'b'.repeat(64)};
-let coordinator:ReturnType<typeof createPaymentCoordinator>,service:ReturnType<typeof createBookingService>,state:BankPayment|undefined;
-let captureOnCancel=false,refundComplete=false;
-const assertOutsideTransaction=()=>expect(db.client.pool.numUsed()).toBe(0);
-beforeAll(async()=>{
-  fixture=await createCoreDatabase();db=fixture.db;
-  user=randomUUID();cinema=randomUUID();room=randomUUID();movie=randomUUID();showtime=randomUUID();seats=[randomUUID(),randomUUID()];
-  await db('core.users').insert({id:user});await db('core.cinemas').insert({id:cinema,name:'Test Cinema'});
-  await db('core.auditoriums').insert({id:room,cinema_id:cinema,name:'Room 1',width:10,height:5});
-  await db('core.movies').insert({id:movie,title:'Payment testing'});
-  await db('core.seats').insert(seats.map((id,index)=>({id,auditorium_id:room,row_no:1,col_no:index+1,type:'regular'})));
-  await db('core.seat_prices').insert({seat_type:'regular',format:'2D',price:100000});
-  await db('core.showtimes').insert({id:showtime,cinema_id:cinema,auditorium_id:room,movie_id:movie,created_by:user,format:'2D',status:'on_sale',start_time:new Date(Date.now()+86400000),end_time:new Date(Date.now()+90000000)});
-},30000);
-afterAll(async()=>fixture?.close());
-beforeEach(async()=>{
-  for(const table of ['webhook_events','booking_refunds','booking_payments','booking_combos','booking_seats','bookings','seat_holds'])await db('core.'+table).del();
-  state=undefined;captureOnCancel=false;refundComplete=false;
-  const client:BankPaymentClient={
-    async create(input){assertOutsideTransaction();state??={id:randomUUID(),...input,status:'pending',qr:{payload:'apbank:pay:test',bankUrl:'http://bank/?pay=test'}};return state;},
-    async sync(){assertOutsideTransaction();return state!;},
-    async cancel(){assertOutsideTransaction();state={...state!,status:captureOnCancel?'succeeded':'cancelled'};return state;},
-    async refund(_id,amount){assertOutsideTransaction();return{id:randomUUID(),paymentId:state!.id,bookingId:state!.bookingId,amount,status:'pending'};},
-    async refundStatus(id){assertOutsideTransaction();return{id,paymentId:state!.id,bookingId:state!.bookingId,amount:100000,status:refundComplete?'succeeded':'pending'};},
+vi.mock('../src/config.js', () => ({
+  config: { payment: { url: 'http://simulator', serviceKey: 'test' } },
+}));
+let fixture: Awaited<ReturnType<typeof createCoreDatabase>>,
+  db: Knex,
+  cinema: string,
+  room: string,
+  movie: string,
+  user: string,
+  showtime: string,
+  seats: string[];
+const owner = { userId: null, sessionHash: 'a'.repeat(64) },
+  other = { userId: null, sessionHash: 'b'.repeat(64) };
+let coordinator: ReturnType<typeof createPaymentCoordinator>,
+  service: ReturnType<typeof createBookingService>,
+  state: BankPayment | undefined;
+let captureOnCancel = false,
+  refundComplete = false;
+const assertOutsideTransaction = () => expect(db.client.pool.numUsed()).toBe(0);
+beforeAll(async () => {
+  fixture = await createCoreDatabase();
+  db = fixture.db;
+  user = randomUUID();
+  cinema = randomUUID();
+  room = randomUUID();
+  movie = randomUUID();
+  showtime = randomUUID();
+  seats = [randomUUID(), randomUUID()];
+  await db('core.users').insert({ id: user });
+  await db('core.cinemas').insert({ id: cinema, name: 'Test Cinema' });
+  await db('core.auditoriums').insert({
+    id: room,
+    cinema_id: cinema,
+    name: 'Room 1',
+    width: 10,
+    height: 5,
+  });
+  await db('core.movies').insert({ id: movie, title: 'Payment testing' });
+  await db('core.seats').insert(
+    seats.map((id, index) => ({
+      id,
+      auditorium_id: room,
+      row_no: 1,
+      col_no: index + 1,
+      type: 'regular',
+    })),
+  );
+  await db('core.seat_prices').insert({ seat_type: 'regular', format: '2D', price: 100000 });
+  await db('core.showtimes').insert({
+    id: showtime,
+    cinema_id: cinema,
+    auditorium_id: room,
+    movie_id: movie,
+    created_by: user,
+    format: '2D',
+    status: 'on_sale',
+    start_time: new Date(Date.now() + 86400000),
+    end_time: new Date(Date.now() + 90000000),
+  });
+}, 30000);
+afterAll(async () => fixture?.close());
+beforeEach(async () => {
+  for (const table of [
+    'webhook_events',
+    'booking_refunds',
+    'booking_payments',
+    'booking_combos',
+    'booking_seats',
+    'bookings',
+    'seat_holds',
+  ])
+    await db('core.' + table).del();
+  state = undefined;
+  captureOnCancel = false;
+  refundComplete = false;
+  const client: BankPaymentClient = {
+    async create(input) {
+      assertOutsideTransaction();
+      state ??= {
+        id: randomUUID(),
+        ...input,
+        status: 'pending',
+        qr: { payload: 'apbank:pay:test', bankUrl: 'http://bank/?pay=test' },
+      };
+      return state;
+    },
+    async sync() {
+      assertOutsideTransaction();
+      return state!;
+    },
+    async cancel() {
+      assertOutsideTransaction();
+      state = { ...state!, status: captureOnCancel ? 'succeeded' : 'cancelled' };
+      return state;
+    },
+    async refund(_id, amount) {
+      assertOutsideTransaction();
+      return {
+        id: randomUUID(),
+        paymentId: state!.id,
+        bookingId: state!.bookingId,
+        amount,
+        status: 'pending',
+      };
+    },
+    async refundStatus(id) {
+      assertOutsideTransaction();
+      return {
+        id,
+        paymentId: state!.id,
+        bookingId: state!.bookingId,
+        amount: 100000,
+        status: refundComplete ? 'succeeded' : 'pending',
+      };
+    },
   };
-  coordinator=createPaymentCoordinator(db,client);service=createBookingService(db,undefined,coordinator);
+  coordinator = createPaymentCoordinator(db, client);
+  service = createBookingService(db, undefined, coordinator);
 });
-async function booking(identity=owner) {
-  await service.hold(showtime,identity,[seats[0]]);
-  return(await service.checkout(identity,{showtimeId:showtime,seatIds:[seats[0]],combos:[],contactName:'School customer',contactEmail:'customer@example.test'},randomUUID())).data.bookingId;
+async function booking(identity = owner) {
+  await service.hold(showtime, identity, [seats[0]]);
+  return (
+    await service.checkout(
+      identity,
+      {
+        showtimeId: showtime,
+        seatIds: [seats[0]],
+        combos: [],
+        contactName: 'School customer',
+        contactEmail: 'customer@example.test',
+      },
+      randomUUID(),
+    )
+  ).data.bookingId;
 }
 
-describe('Core payment coordination with production SQL',()=>{
-  it('creates an asynchronous guest payment outside locks and withholds ticket until confirmation',async()=>{
-    const id=await booking();const pending=await service.pay(id,owner);
-    expect(pending.status).toBe('pending');expect(pending).not.toHaveProperty('qrToken');
-    state={...state!,status:'succeeded'};await coordinator.reconcile(id);
-    const paid=await service.get(id,owner);expect(paid.status).toBe('paid');expect(paid.qrToken).toHaveLength(64);
-    await coordinator.apply(state);expect((await db('core.bookings').where({id}).first()).status).toBe('paid');
+describe('Core payment coordination with production SQL', () => {
+  it('creates an asynchronous guest payment outside locks and withholds ticket until confirmation', async () => {
+    const id = await booking();
+    const pending = await service.pay(id, owner);
+    expect(pending.status).toBe('pending');
+    expect(pending).not.toHaveProperty('qrToken');
+    state = { ...state!, status: 'succeeded' };
+    await coordinator.reconcile(id);
+    const paid = await service.get(id, owner);
+    expect(paid.status).toBe('paid');
+    expect(paid.qrToken).toHaveLength(64);
+    await coordinator.apply(state);
+    expect((await db('core.bookings').where({ id }).first()).status).toBe('paid');
   });
-  it('preserves ownership for both guests and signed-in customers',async()=>{
-    const identity={userId:user,sessionHash:'c'.repeat(64)},id=await booking(identity);
-    await expect(service.pay(id,other)).rejects.toMatchObject({status:404});
-    expect((await service.pay(id,identity)).status).toBe('pending');
-    await expect(service.get(id,owner)).rejects.toMatchObject({status:404});
+  it('preserves ownership for both guests and signed-in customers', async () => {
+    const identity = { userId: user, sessionHash: 'c'.repeat(64) },
+      id = await booking(identity);
+    await expect(service.pay(id, other)).rejects.toMatchObject({ status: 404 });
+    expect((await service.pay(id, identity)).status).toBe('pending');
+    await expect(service.get(id, owner)).rejects.toMatchObject({ status: 404 });
   });
-  it('keeps seats reserved past the local deadline until the provider outcome is final',async()=>{
-    const id=await booking();await service.pay(id,owner);
-    await db('core.bookings').where({id}).update({created_at:new Date(Date.now()-600000),hold_expires_at:new Date(Date.now()-1000)});
-    await expect(service.hold(showtime,other,[seats[0]])).rejects.toMatchObject({code:'SEATS_UNAVAILABLE'});
+  it('keeps seats reserved past the local deadline until the provider outcome is final', async () => {
+    const id = await booking();
+    await service.pay(id, owner);
+    await db('core.bookings')
+      .where({ id })
+      .update({
+        created_at: new Date(Date.now() - 600000),
+        hold_expires_at: new Date(Date.now() - 1000),
+      });
+    await expect(service.hold(showtime, other, [seats[0]])).rejects.toMatchObject({
+      code: 'SEATS_UNAVAILABLE',
+    });
     expect((await createShowtimeRepository(db).seats(showtime))?.seats[0].status).toBe('held');
-    state={...state!,status:'expired'};await coordinator.apply(state);
-    await expect(service.hold(showtime,other,[seats[0]])).resolves.toBeTruthy();
+    state = { ...state!, status: 'expired' };
+    await coordinator.apply(state);
+    await expect(service.hold(showtime, other, [seats[0]])).resolves.toBeTruthy();
   });
-  it('rejects mismatched amount and ignores stale pending events after capture',async()=>{
-    const id=await booking();await service.pay(id,owner);
-    await expect(coordinator.apply({...state!,amount:1,status:'succeeded'})).rejects.toMatchObject({code:'PAYMENT_CONFLICT'});
-    const pending=state!;state={...state!,status:'succeeded'};await coordinator.apply(state);await coordinator.apply(pending);
-    expect((await service.get(id,owner)).status).toBe('paid');
+  it('rejects mismatched amount and ignores stale pending events after capture', async () => {
+    const id = await booking();
+    await service.pay(id, owner);
+    await expect(
+      coordinator.apply({ ...state!, amount: 1, status: 'succeeded' }),
+    ).rejects.toMatchObject({ code: 'PAYMENT_CONFLICT' });
+    const pending = state!;
+    state = { ...state!, status: 'succeeded' };
+    await coordinator.apply(state);
+    await coordinator.apply(pending);
+    expect((await service.get(id, owner)).status).toBe('paid');
   });
-  it('cancels an approved pending checkout only after provider confirmation',async()=>{
-    const id=await booking();await service.pay(id,owner);await service.cancel(id,owner);
-    expect((await service.get(id,owner)).status).toBe('cancelled');
-    expect((await db('core.booking_seats').where({booking_id:id}).first()).active).toBe(false);
+  it('cancels an approved pending checkout only after provider confirmation', async () => {
+    const id = await booking();
+    await service.pay(id, owner);
+    await service.cancel(id, owner);
+    expect((await service.get(id, owner)).status).toBe('cancelled');
+    expect((await db('core.booking_seats').where({ booking_id: id }).first()).active).toBe(false);
   });
-  it('compensates capture racing with cancellation, then tracks the actual refund',async()=>{
-    const id=await booking();await service.pay(id,owner);captureOnCancel=true;
-    await service.cancel(id,owner);
-    expect((await service.get(id,owner)).status).toBe('cancelled');
-    expect((await db('core.booking_refunds').where({booking_id:id}).first()).amount).toBe(100000);
+  it('compensates capture racing with cancellation, then tracks the actual refund', async () => {
+    const id = await booking();
+    await service.pay(id, owner);
+    captureOnCancel = true;
+    await service.cancel(id, owner);
+    expect((await service.get(id, owner)).status).toBe('cancelled');
+    expect((await db('core.booking_refunds').where({ booking_id: id }).first()).amount).toBe(
+      100000,
+    );
     await coordinator.processRefunds();
-    expect((await db('core.booking_refunds').where({booking_id:id}).first()).refunded_at).toBeNull();
-    refundComplete=true;await db('core.booking_refunds').update({next_attempt_at:db.fn.now()});await coordinator.processRefunds();
-    expect((await service.get(id,owner)).refund?.status).toBe('refunded');
+    expect(
+      (await db('core.booking_refunds').where({ booking_id: id }).first()).refunded_at,
+    ).toBeNull();
+    refundComplete = true;
+    await db('core.booking_refunds').update({ next_attempt_at: db.fn.now() });
+    await coordinator.processRefunds();
+    expect((await service.get(id, owner)).refund?.status).toBe('refunded');
   });
-  it('verifies raw-body HMAC and atomically deduplicates success events',async()=>{
-    const id=await booking();await service.pay(id,owner);
-    const app=express(),secret='core-payment-webhook-secret-at-least-32-bytes';app.use(createPaymentWebhook(db,secret));app.use(errorHandler);
-    const eventId=randomUUID(),timestamp=String(Math.floor(Date.now()/1000));
-    const body=JSON.stringify({eventId,eventType:'PaymentSucceeded',source:'payment-service',version:1,data:{...state!,status:'succeeded'}});
-    const signature='v1='+createHmac('sha256',secret).update(`${timestamp}.${eventId}.${body}`).digest('hex');
-    const post=(signatureValue:string,payload=body)=>request(app).post('/api/v1/webhooks/payment-provider').set('Content-Type','application/json').set('X-Webhook-Timestamp',timestamp).set('X-Webhook-Event-Id',eventId).set('X-Webhook-Signature',signatureValue).send(payload);
-    await post('v1=forged').expect(401);await post(signature,body+' ').expect(401);
-    await post(signature).expect(200);await post(signature).expect(200);
+  it('verifies raw-body HMAC and atomically deduplicates success events', async () => {
+    const id = await booking();
+    await service.pay(id, owner);
+    const app = express(),
+      secret = 'core-payment-webhook-secret-at-least-32-bytes';
+    app.use(createPaymentWebhook(db, secret));
+    app.use(errorHandler);
+    const eventId = randomUUID(),
+      timestamp = String(Math.floor(Date.now() / 1000));
+    const body = JSON.stringify({
+      eventId,
+      eventType: 'PaymentSucceeded',
+      source: 'payment-service',
+      version: 1,
+      data: { ...state!, status: 'succeeded' },
+    });
+    const signature =
+      'v1=' + createHmac('sha256', secret).update(`${timestamp}.${eventId}.${body}`).digest('hex');
+    const post = (signatureValue: string, payload = body) =>
+      request(app)
+        .post('/api/v1/webhooks/payment-provider')
+        .set('Content-Type', 'application/json')
+        .set('X-Webhook-Timestamp', timestamp)
+        .set('X-Webhook-Event-Id', eventId)
+        .set('X-Webhook-Signature', signatureValue)
+        .send(payload);
+    await post('v1=forged').expect(401);
+    await post(signature, body + ' ').expect(401);
+    await post(signature).expect(200);
+    await post(signature).expect(200);
     expect((await db('core.webhook_events').count('* as n').first())?.n).toBe(1);
-    expect((await service.get(id,owner)).status).toBe('paid');
+    expect((await service.get(id, owner)).status).toBe('paid');
   });
 });
