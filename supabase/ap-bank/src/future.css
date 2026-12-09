@@ -1,0 +1,144 @@
+.future-welcome,.future-hero {
+  background:radial-gradient(ellipse at 91% 0%,#76aa6b55,transparent 52%),linear-gradient(120deg,#13382d,#206148);
+  border:1px solid #416f50;
+  border-radius:17px;
+  color:#f0faea;
+}
+.future-welcome {padding:clamp(20px,4vw,38px)}
+.future-lead svg {color:#d5eea6}
+.future-lead h2 {font-size:clamp(24px,3.8vw,42px);line-height:1.13;margin:9px 0}
+.future-lead p {color:#d2e6d5;font-size:14px}
+.future-templates {
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:12px;
+  margin-top:23px;
+}
+.future-template {
+  text-align:left;
+  display:grid;
+  gap:8px;
+  align-content:start;
+  border:1px solid #d3ead05c;
+  background:#fffdf8;
+  color:#163d2e;
+  border-radius:12px;
+  min-height:123px;
+  padding:14px;
+}
+.future-template strong {font-size:15px}
+.future-template span {color:#526c60;line-height:1.42;font-size:12px}
+.future-template:hover {background:#edf6df}
+.future-hero {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+  gap:22px;
+  padding:20px 25px;
+}
+.future-hero-account,.future-clock {display:grid;gap:11px;align-content:start;min-width:0}
+.future-hero label,.future-hero-account span,.future-clock span {font-size:12px;font-weight:800;color:#dcebd9}
+.future-hero label {display:grid;gap:6px}
+.future-hero select {
+  color:#f6ffef;
+  font-size:14px;
+  font-weight:800;
+  min-width:0;
+  max-width:min(100%,260px);
+  min-height:41px;
+  padding:6px 10px;
+  border:1px solid #c5e7b572;
+  border-radius:8px;
+  background:#1a503d;
+}
+.future-hero-account strong {display:block;font-size:clamp(25px,4vw,42px);line-height:1.16;letter-spacing:-.055em;overflow-wrap:anywhere}
+.future-clock {border-left:1px solid #b2dca36b;padding-left:22px}
+.future-clock>div:first-child {display:flex;align-items:center;gap:7px}
+.future-clock strong {font-size:23px;line-height:1.2}
+.future-advance {display:flex;gap:7px;flex-wrap:wrap}
+.future-advance button {background:#e5f1d8;border-color:#dae9ce;color:#154430}
+.future-advance button:hover {background:#f5faee}
+.future-tabs {
+  display:flex;
+  gap:4px;
+  flex-wrap:wrap;
+  margin:17px 0;
+  padding:4px;
+  width:fit-content;
+  max-width:100%;
+  background:#e9f0e5;
+  border-radius:11px;
+}
+.future-tabs button {
+  background:transparent;
+  color:#455f51;
+  border:0;
+  border-radius:8px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:6px;
+  min-height:42px;
+  font-weight:800;
+  font-size:12px;
+  padding:7px 11px;
+}
+.future-tabs [aria-current] {background:white;color:#145b41;box-shadow:0 1px 4px #13382d22}
+.future-stats {
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:10px;
+  margin-bottom:15px;
+}
+.future-stats>div {padding:14px;background:white;border:1px solid var(--line);border-radius:12px;min-width:0}
+.future-stats span,.future-row small,.future-goal small,.future-loan-balance small {display:block;color:#52695c;font-size:11px}
+.future-stats strong,.future-total {display:block;color:#155b42;font-size:clamp(17px,2.5vw,26px);letter-spacing:-.04em;overflow-wrap:anywhere}
+.future-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px}
+.future-card-head h2 {font-size:18px}
+.future-card-head>.button {flex-shrink:0}
+.future-empty {color:#52695c;font-size:13px;line-height:1.55;margin:4px 0 13px}
+.future-rule-values {display:flex;flex-wrap:wrap;gap:7px;margin-bottom:14px;color:#50675b;font-size:12px}
+.future-rule-values span,.future-pill {border-radius:8px;background:#eef5eb;padding:6px 9px}
+.future-pill {display:inline-flex;align-items:center;color:#235b45;font-size:11px;font-weight:800;white-space:nowrap}
+.future-pill.late,.future-alert {background:#fff3db;color:#76480f}
+.future-alert {display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;padding:11px;border:1px solid #e9d1a8;border-radius:10px;margin-bottom:14px;font-size:13px}
+.future-goals {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:10px}
+.future-goal {display:grid;gap:9px;background:#f6faf4;border:1px solid var(--line);border-radius:11px;padding:13px}
+.future-goal h3 {font-size:15px}
+.future-goal progress {width:100%;height:10px;appearance:none;border:0;border-radius:10px;overflow:hidden;background:#dcead8}
+.future-goal progress::-webkit-progress-bar {background:#dcead8}
+.future-goal progress::-webkit-progress-value {background:#29845e}
+.future-goal progress::-moz-progress-bar {background:#29845e}
+.future-goal .button {justify-self:start}
+.future-row {display:flex;align-items:center;gap:10px;min-height:50px;padding:9px 0;border-bottom:1px solid var(--line);font-size:13px}
+.future-row:last-child {border-bottom:0}
+.future-row>div:first-child {flex:1;min-width:0;overflow-wrap:anywhere}
+.future-row>div:nth-child(2) {text-align:right}
+.future-row>strong,.future-row>div:nth-child(2) strong {white-space:nowrap}
+.future-loan {padding:13px;border:1px solid var(--line);border-radius:11px;margin-top:12px}
+.future-loan-balance {text-align:right}
+.future-loan-actions {display:flex;flex-wrap:wrap;gap:8px}
+.future-loan details {margin-top:12px}
+.future-loan summary {cursor:pointer;color:#235b45;font-weight:800;padding:7px 0;font-size:13px}
+.future-quote {width:100%;display:grid;gap:9px;background:#ecf5e9;border-radius:9px;margin:0;padding:11px}
+.future-quote div {display:flex;justify-content:space-between;align-items:baseline;gap:9px;font-size:12px}
+.future-quote div:last-child {border-top:1px solid #c6dcc7;padding-top:8px}
+.future-quote dd {margin:0;font-weight:800;white-space:nowrap}
+
+@media(max-width:760px) {
+  .future-templates {grid-template-columns:1fr}
+  .future-template {min-height:0;grid-template-columns:1fr auto;gap:3px 12px;align-items:center}
+  .future-template span {grid-column:1;grid-row:2}
+  .future-template svg {grid-column:2;grid-row:1 / span 2}
+  .future-grid {grid-template-columns:1fr;gap:12px}
+  .future-hero {padding:14px;gap:11px}
+  .future-clock {padding-left:11px}
+  .future-clock strong {font-size:18px}
+  .future-clock .button {font-size:11px;padding:5px 7px}
+  .future-tabs {width:100%;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px}
+  .future-tabs button {padding:4px 1px;gap:3px;min-height:46px;flex-direction:column;font-size:10px}
+  .future-card-head {align-items:flex-start;flex-wrap:wrap}
+  .future-stats {gap:5px}
+  .future-stats>div {padding:9px 7px}
+  .future-stats span {font-size:10px;line-height:1.2;min-height:24px}
+  .future-stats strong {font-size:clamp(14px,3.9vw,19px)}
+}

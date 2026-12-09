@@ -35,6 +35,11 @@ export async function withAccessToken<T>(request: (token: string) => Promise<T>)
   }
 }
 
+export async function bookingAccessToken(): Promise<string | undefined> {
+  try { return await accessToken(); }
+  catch (error) { if (error instanceof ApiError && error.status === 401) return undefined; throw error; }
+}
+
 export async function signIn(email: string, password: string) {
   await refreshRequest?.catch(() => undefined);
   const token = rememberSession(await customerAuthApi.login(email, password));

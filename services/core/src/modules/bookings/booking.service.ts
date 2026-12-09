@@ -5,6 +5,7 @@ import { hashToken } from '../auth/auth.crypto.js';
 import { bookingContactMatch, createBookingRepository } from './booking.repository.js';
 import type { BookingContactProof, Checkout } from './booking.schemas.js';
 import { simulatePayment } from './payment-client.js';
+import type { PaymentCoordinator } from './payment-coordinator.js';
 import { cancellationDeadline, readBookingPolicy } from './policy.js';
 
 const holdMinutes = 5;
@@ -79,6 +80,12 @@ async function expire(db: Knex, showtimeId: string, now: Date) {
   const expired = await db('core.bookings')
     .where({ showtime_id: showtimeId, status: 'pending' })
     .where('hold_expires_at', '<=', now)
+    .whereNotExists(
+      db('core.booking_payments')
+        .select(db.raw('1'))
+        .whereRaw('booking_id=core.bookings.id')
+        .whereIn('status', ['requested', 'pending', 'reconciliation_pending']),
+    )
     .update({ status: 'expired' })
     .returning('id');
   if (expired.length)
@@ -110,7 +117,11 @@ function tickets(booking: Booking) {
     : {};
 }
 
-export function createBookingService(db: Knex, payment = simulatePayment) {
+export function createBookingService(
+  db: Knex,
+  payment = simulatePayment,
+  coordinator?: PaymentCoordinator,
+) {
   const receipts = createBookingRepository(db);
   return {
     async hold(showtimeId: string, owner: Owner, seatIds: string[]) {
@@ -311,6 +322,7 @@ export function createBookingService(db: Knex, payment = simulatePayment) {
     },
 
     async pay(id: string, owner: Owner) {
+      if (coordinator) return coordinator.start(id, owner);
       return db.transaction(async (trx) => {
         const query = owned(trx('core.bookings').where({ id }), owner);
         const ref = await query.clone().first<{ showtime_id: string }>('showtime_id');
@@ -344,13 +356,14 @@ export function createBookingService(db: Knex, payment = simulatePayment) {
         owner,
       ).first();
       if (!booking) throw notFound();
+      const bankPayment = coordinator ? await coordinator.view(id, owner) : undefined;
       const refund = await db('core.booking_refunds')
         .where({ booking_id: id })
         .first('amount', 'refunded_at');
       const details = await receipts.forBookings([id]);
       return {
         ...bookingInfo(booking),
-        ...tickets(booking),
+        ...(bankPayment ? bankPayment : tickets(booking)),
         ...details.get(id),
         refund: refund
           ? {
@@ -384,6 +397,29 @@ export function createBookingService(db: Knex, payment = simulatePayment) {
     },
 
     async cancel(id: string | null, proof: Owner | BookingContactProof | { adminUserId: string }) {
+      if (coordinator && !('adminUserId' in proof)) {
+        const query = db('core.bookings');
+        // Guests must prove code + email + phone, the same as the non-bank path below.
+        const target = await (
+          'code' in proof
+            ? query.where(bookingContactMatch(proof))
+            : owned(query.where({ id }), proof)
+        ).first();
+        if (!target) throw 'code' in proof ? contactNotFound() : notFound();
+        const binding = await db('core.booking_payments')
+          .where({ booking_id: target.id })
+          .whereIn('status', ['requested', 'pending', 'reconciliation_pending'])
+          .first();
+        if (binding) {
+          await coordinator.cancelPending(target.id);
+          const current = await db('core.bookings').where({ id: target.id }).first();
+          return {
+            ...bookingInfo(current),
+            status: current.status,
+            paymentPending: current.status === 'pending',
+          };
+        }
+      }
       return db.transaction(async (trx) => {
         const bookings = trx('core.bookings');
         const query =

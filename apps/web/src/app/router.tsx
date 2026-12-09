@@ -10,6 +10,7 @@ import { AccountPage } from '../pages/AccountPage';
 import { BookingHistoryPage } from '../pages/BookingHistoryPage';
 import { LoginPage } from '../pages/LoginPage';
 import { PaymentResultPage } from '../pages/PaymentResultPage';
+import { LiveCheckoutPage } from '../pages/LiveCheckoutPage';
 import { AuthPage } from '../components/AuthPage';
 import { CatalogStatus } from '../components/CatalogStatus';
 import { paymentResultPath } from '../features/booking/paymentResult';
@@ -41,6 +42,7 @@ export const router = createBrowserRouter([
       { path: 'movie/:movieId/seats', element: <MovieBookingPage step="seats" /> },
       { path: 'booking/:showtimeId', element: <MovieBookingPage step="seats" /> },
       { path: paymentResultPath, element: <PaymentResultPage /> },
+      { path: 'checkout/:showtimeId', element: <LiveCheckoutPage /> },
       { path: 'lookup', element: <BookingPage title="Tra cứu vé" /> },
       { path: 'login', element: <LoginPage /> },
       {

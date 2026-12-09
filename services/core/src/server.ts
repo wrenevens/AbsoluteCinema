@@ -3,6 +3,8 @@ import { config } from './config.js';
 import { db } from './db.js';
 import { processRefunds } from './modules/bookings/payment-client.js';
 import { createAuthRepository } from './modules/auth/auth.repository.js';
+import { createBankPaymentClient } from './modules/bookings/bank-payment-client.js';
+import { createPaymentCoordinator } from './modules/bookings/payment-coordinator.js';
 import { processTicketEmails } from './modules/tickets/ticket-delivery.js';
 
 const app = createApp();
@@ -24,9 +26,19 @@ function cleanup(): void {
 const cleanupTimer = setInterval(cleanup, 60_000);
 cleanupTimer.unref();
 let refundsRunning: Promise<void> | undefined;
+const bankPayments =
+  config.payment.mode === 'ap-bank'
+    ? createPaymentCoordinator(
+        db,
+        createBankPaymentClient({
+          url: config.payment.apiUrl,
+          privateJwk: config.payment.privateJwk,
+        }),
+      )
+    : undefined;
 const refundTimer = setInterval(() => {
   if (stopping || refundsRunning) return;
-  refundsRunning = processRefunds(db)
+  refundsRunning = (bankPayments ? bankPayments.process() : processRefunds(db))
     .catch(() => {
       console.warn('Refund processing failed; will retry.');
     })
