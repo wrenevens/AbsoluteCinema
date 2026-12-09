@@ -1,117 +1,150 @@
-import { useState, useEffect } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
-import { useNavigate } from 'react-router-dom';
-import { request, setAccessToken } from '@/admin/api/http-client';
+import { useEffect, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { profileQuery, signIn, useSignOut } from '@/features/auth/session';
 import { useAdminData } from '@/admin/api/provider';
-import { useAuth } from '@/admin/app/auth-context';
-import { clearCustomerSession } from '@/features/auth/session';
+import { AuthProvider } from '@/admin/app/auth-context';
+import { Button } from '@/admin/components/ui/button';
+import { Card } from '@/admin/components/ui/card';
+import { Input } from '@/admin/components/ui/input';
+import { PageShell } from '@/admin/templates';
 
-let restorePromise;
-function restore() {
-  if (!restorePromise)
-    restorePromise = request('/auth/refresh', { method: 'POST' }).finally(() => {
-      restorePromise = null;
-    });
-  return restorePromise;
-}
 export function HttpAdminGate({ children }) {
-  const queryClient = useQueryClient();
-  const navigate = useNavigate();
-  const { profile, setProfile } = useAuth();
-  const { reload, clear } = useAdminData();
-  const [ready, setReady] = useState(false);
-  const [busy, setBusy] = useState(true);
-  const [signingOut, setSigningOut] = useState(false);
-  const [error, setError] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  async function accept(session) {
-    setAccessToken(session.accessToken);
-    const user = await request('/auth/me');
-    if (user.role !== 'admin') throw new Error('Bản tích hợp này chỉ hỗ trợ tài khoản admin.');
-    await reload();
-    setProfile(user);
-    setReady(true);
+  const profile = useQuery(profileQuery);
+  const client = useQueryClient();
+  const logout = useSignOut();
+  const login = useMutation({
+    mutationFn: ({ email, password }) => signIn(email, password),
+    onSuccess: (user) => client.setQueryData(profileQuery.queryKey, user),
+  });
+  const user = profile.data;
+  const allowed =
+    user?.role === 'admin' || (['staff', 'manager'].includes(user?.role) && Boolean(user.cinemaId));
+
+  if (allowed) {
+    return (
+      <AdminSession key={`${user.id}:${user.role}:${user.cinemaId}`} user={user}>
+        {children}
+      </AdminSession>
+    );
   }
+
+  function submit(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const values = new FormData(form);
+    login.mutate(
+      { email: values.get('email'), password: values.get('password') },
+      { onSuccess: () => form.reset() },
+    );
+  }
+
+  return (
+    <div className="admin-theme">
+      <PageShell className="max-w-md">
+        <Card className="gap-4 p-6 text-black">
+          <h1 className="text-xl font-semibold">Đăng nhập quản trị</h1>
+          {profile.isPending ? (
+            <p role="status">Đang kiểm tra phiên đăng nhập…</p>
+          ) : user ? (
+            <>
+              <p role="alert">Tài khoản này chưa có quyền truy cập trang quản trị.</p>
+              <Button onClick={() => logout.mutate()} disabled={logout.isPending}>
+                Đăng xuất
+              </Button>
+              {logout.isError && <p role="alert">Không thể đăng xuất. Vui lòng thử lại.</p>}
+            </>
+          ) : (
+            <form className="grid gap-3" onSubmit={submit}>
+              {profile.isError && <p role="alert">Không thể kết nối để khôi phục phiên.</p>}
+              <label className="grid gap-1">
+                Email
+                <Input name="email" type="email" autoComplete="username" required />
+              </label>
+              <label className="grid gap-1">
+                Mật khẩu
+                <Input name="password" type="password" autoComplete="current-password" required />
+              </label>
+              <p className="text-sm">Example account: admin@cinema.local / Admin@123456</p>
+              <Button type="submit" disabled={login.isPending}>
+                {login.isPending ? 'Đang đăng nhập…' : 'Đăng nhập'}
+              </Button>
+              {login.isError && (
+                <p role="alert">
+                  {login.error.status === 401
+                    ? 'Email hoặc mật khẩu không hợp lệ.'
+                    : 'Không thể đăng nhập. Kiểm tra trạng thái tài khoản và thử lại.'}
+                </p>
+              )}
+            </form>
+          )}
+        </Card>
+      </PageShell>
+    </div>
+  );
+}
+
+function AdminSession({ user, children }) {
+  const { reload, clear } = useAdminData();
+  const client = useQueryClient();
+  const logout = useSignOut();
+  const [attempt, setAttempt] = useState(0);
+  const [state, setState] = useState('loading');
+  const [loadError, setLoadError] = useState(null);
+
   useEffect(() => {
     let active = true;
-    clear();
-    restore()
-      .then((session) => active && accept(session))
-      .catch(() => {
-        if (active) setAccessToken(null);
+    Promise.resolve()
+      .then(() => (active ? reload(user.cinemaId) : undefined))
+      .then(() => {
+        if (active) setState('ready');
       })
-      .finally(() => {
-        if (active) setBusy(false);
+      .catch((error) => {
+        if (!active) return;
+        setLoadError(error);
+        setState('error');
       });
     return () => {
       active = false;
-    };
-  }, []);
-  async function login(event) {
-    event.preventDefault();
-    setBusy(true);
-    setError('');
-    try {
-      await accept(
-        await request('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) }),
-      );
-      setPassword('');
-    } catch (e) {
-      setAccessToken(null);
-      setError(e.message);
-    } finally {
-      setBusy(false);
-    }
-  }
-  async function logout() {
-    if (signingOut) return;
-    setSigningOut(true);
-    setError('');
-    try {
-      await request('/auth/logout', { method: 'POST' });
-      setAccessToken(null);
-      setProfile(null);
       clear();
-      setReady(false);
-      await clearCustomerSession(queryClient);
-      void navigate('/login', { replace: true });
-    } catch {
-      setError('Không thể đăng xuất. Vui lòng thử lại.');
-    } finally {
-      setSigningOut(false);
-    }
+      client.removeQueries({ queryKey: ['admin'] });
+    };
+  }, [attempt, clear, client, reload, user.cinemaId]);
+
+  if (state !== 'ready') {
+    return (
+      <div className="admin-theme">
+        <PageShell>
+          {state === 'loading' ? (
+            <p role="status">Đang tải dữ liệu quản trị…</p>
+          ) : (
+            <div className="flex flex-wrap items-center gap-3">
+              <p role="alert">
+                {loadError?.status === 429
+                  ? 'Đã gửi quá nhiều yêu cầu. Vui lòng thử lại sau.'
+                  : 'Không thể tải dữ liệu quản trị.'}
+              </p>
+              <Button
+                onClick={() => {
+                  setState('loading');
+                  setAttempt(attempt + 1);
+                }}
+              >
+                Thử lại
+              </Button>
+              <Button
+                variant="secondary"
+                onClick={() => logout.mutate()}
+                disabled={logout.isPending}
+              >
+                Đăng xuất
+              </Button>
+              {logout.isError && <p role="alert">Không thể đăng xuất. Vui lòng thử lại.</p>}
+            </div>
+          )}
+        </PageShell>
+      </div>
+    );
   }
-  if (ready && profile) return children({ logout, signingOut, error });
-  return (
-    <div className="admin-theme mx-auto max-w-md p-8">
-      <h1 className="text-xl font-semibold">Đăng nhập quản trị (Core API)</h1>
-      <form className="mt-4 grid gap-3" onSubmit={login}>
-        <label>
-          Email
-          <input
-            className="block w-full rounded border p-2"
-            type="email"
-            required
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-          />
-        </label>
-        <label>
-          Mật khẩu
-          <input
-            className="block w-full rounded border p-2"
-            type="password"
-            required
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-        </label>
-        <button className="rounded border p-2" disabled={busy}>
-          {busy ? 'Đang kết nối…' : 'Đăng nhập'}
-        </button>
-        {error && <p role="alert">{error}</p>}
-      </form>
-    </div>
-  );
+
+  return <AuthProvider profile={user}>{children}</AuthProvider>;
 }

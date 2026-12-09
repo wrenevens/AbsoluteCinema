@@ -1,40 +1,30 @@
-# Admin integration handoff
+# Admin portal integration
 
-Base: main archive fd9cf03722efba6b1fd6534ced279467426024dd.
-Scope: existing HTTP adapters only. No backend, database or OpenAPI changes.
+Start Core and PostgreSQL using the setup in [README.md](README.md). Start the
+web app with `npm run dev:web` and open `http://localhost:5173/admin`. Sign
+in with a seeded admin, manager or staff account. Core must allow the web origin
+through `CORS_ORIGIN`.
 
-| Domain     | Operations                | Persisted fields                                                                                   |
-| ---------- | ------------------------- | -------------------------------------------------------------------------------------------------- |
-| Cinema     | list/create/update/delete | name, address, city, phone                                                                         |
-| Auditorium | list/create/update/delete | cinema on create, name, width, height                                                              |
-| Genre      | list/create/update/delete | name                                                                                               |
-| Movie      | list/create/update/delete | title, duration, description, release date, rating, director, actors, language, trailer, genre IDs |
-| Seat price | list/update               | price for existing format/seat-type key                                                            |
+For a walkthrough using a disposable local database:
 
-HTTP mode is intentionally admin-only for this handoff. Login uses Core auth,
-access token in memory, refresh cookie with credentials; demo role switch disabled.
-Other roles and customer auth are outside scope. All five datasets hydrate together;
-empty responses replace mock rows. If initial hydration fails, login does not enter
-portal; errors are shown on explicit login. A failed reload after a successful write
-can still leave stale data: refresh the page before retrying the write.
-Other pages are still mock and may refer to old demo IDs. UI-only fields (status,
-room format, branch email/hours, etc.) are not persisted; derived/display placeholders
-are not authoritative. Seat layout canvas is not persisted, only room dimensions.
-Movie form retains existing genre list when the primary selection is unchanged;
-selecting another genre replaces it. Poster editing is not added.
+1. Sign in as admin. Reload the tab to verify that the Core refresh cookie
+   restores the session and that counts match the catalog lists.
+2. Create a cinema and room. Save a seat layout with standard, VIP and couple
+   seats, then reload and verify the layout. Try shrinking the room past an
+   occupied layout coordinate and verify the server error.
+3. Create a genre and movie. Edit the movie's genres and poster. Edit a seat
+   price and a combo. Reload the pages to verify the persisted values.
+4. Create a draft showtime, edit its schedule and advance it to scheduled and
+   on sale. Verify the calendar uses Vietnamese dates and times. Try scheduling
+   a conflicting showtime and check the error.
+5. Pay for a ticket as a signed-in customer and open the owner's receipt. Sign
+   in as staff at that cinema and scan it, then scan it again to verify the
+   duplicate state.
+6. Change another user's role and assigned cinema, or lock and unlock it.
+   Verify that a manager only operates on their own cinema.
+7. Save the booking policy and reload to verify the new values. Sign out and
+   confirm that the admin pages require authentication.
 
-## Manual acceptance (local database)
-
-- Login as seeded admin. Network should show login, me, and five adapter reads.
-- Create a cinema; edit name; reload browser; check persisted name.
-- Create a room under it, set dimensions; edit name; reload; delete room then cinema.
-- Create a genre, create a movie with that genre, edit movie, reload, delete movie then genre.
-- Edit one seat price; reload; check price. Restore original price afterwards.
-- Try deleting a cinema with an auditorium; expect backend error, not success.
-- Stop Core and try saving; expect error; no success toast. Restart Core.
-- Log out; check login screen. Reload after login to verify refresh cookie.
-- Switch env to mock; verify original demo remains usable.
-
-Run `npm run typecheck -w apps/web`, `npm run build -w apps/web`,
-`npm run check` and review PR diff before merge. Static transpilation only was
-performed in authoring environment; dependencies/runtime tests not verified.
+Run `npm run typecheck -w apps/web`, `npm run build -w apps/web` and
+`npm test`. See the [admin API integration notes](docs/api/admin-api.md)
+for the endpoint mapping and pending screens.

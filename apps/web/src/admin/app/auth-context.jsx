@@ -1,61 +1,28 @@
-import { createContext, useCallback, useContext, useMemo, useState } from 'react';
+import { createContext, useContext } from 'react';
 import { useParams } from 'react-router-dom';
 import { ROLE_DESCRIPTIONS, ROLE_LABELS, ROLE_PERMISSIONS } from '@/admin/app/permissions';
-import { branches, findBranchId, getBranchIdForRole } from '@/admin/api/dataset';
+import { branches, rooms } from '@/admin/api/dataset';
 import { ErrorPage } from '@/pages/ErrorPage';
-
-const STORAGE_KEY = 'abscinema-demo-role';
-const VALID_ROLES = Object.keys(ROLE_PERMISSIONS);
-
-/** Trang mở đầu sau khi đăng nhập theo từng vai trò. */
-export function defaultPathForRole(role) {
-  return role === 'staff' ? '/admin/check-in' : '/admin/dashboard';
-}
-
-function readInitialRole() {
-  if (typeof window === 'undefined') return 'admin';
-  const stored = window.localStorage.getItem(STORAGE_KEY);
-  return VALID_ROLES.includes(stored) ? stored : 'admin';
-}
 
 const AuthContext = createContext(null);
 
-export function AuthProvider({ children }) {
-  const [role, setRoleState] = useState(readInitialRole);
-  const [profile, setProfile] = useState(null);
+function defaultPathForRole(role) {
+  return role === 'staff' ? '/admin/check-in' : '/admin/dashboard';
+}
 
-  const setRole = useCallback((nextRole) => {
-    if (!VALID_ROLES.includes(nextRole)) return;
-    setRoleState(nextRole);
-    window.localStorage.setItem(STORAGE_KEY, nextRole);
-  }, []);
-
-  const can = useCallback(
-    (permission) => Boolean(permission && ROLE_PERMISSIONS[role]?.includes(permission)),
-    [role],
-  );
-
-  const value = useMemo(() => {
-    const branchId = getBranchIdForRole(role);
-    return {
-      role,
-      profile,
-      setProfile: (user) => {
-        setProfile(user);
-        if (user) setRoleState(user.role);
-      },
-      roleLabel: ROLE_LABELS[role],
-      roleDescription: ROLE_DESCRIPTIONS[role],
-      permissions: ROLE_PERMISSIONS[role],
-      branchId,
-      branchName: branches.find((branch) => branch.id === branchId)?.name ?? null,
-      isBranchScoped: Boolean(branchId),
-      defaultPath: defaultPathForRole(role),
-      setRole,
-      can,
-    };
-  }, [can, role, setRole, profile]);
-
+export function AuthProvider({ profile, children }) {
+  const { role, cinemaId: branchId } = profile;
+  const value = {
+    profile,
+    role,
+    roleLabel: ROLE_LABELS[role],
+    roleDescription: ROLE_DESCRIPTIONS[role],
+    branchId,
+    branchName: branches.find((branch) => branch.id === branchId)?.name,
+    isBranchScoped: Boolean(branchId),
+    defaultPath: defaultPathForRole(role),
+    can: (permission) => ROLE_PERMISSIONS[role]?.includes(permission) ?? false,
+  };
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
@@ -97,7 +64,7 @@ export function RequireBranchScope({ resource, children }) {
   const { role, branchId, branchName } = useAuth();
   const { id } = useParams();
   if (!branchId) return children;
-  const ownerId = resource ? findBranchId(resource, id) : branchId;
+  const ownerId = resource === 'branch' ? id : rooms.find((room) => room.id === id)?.branchId;
   if (ownerId && ownerId !== branchId) {
     return (
       <AccessDenied

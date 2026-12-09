@@ -29,7 +29,7 @@ export const navigationGroups = [
     label: 'Tổng quan',
     items: [
       {
-        label: 'Dashboard',
+        label: 'Tổng quan',
         to: '/admin/dashboard',
         icon: LayoutDashboard,
         permission: PERMISSIONS.DASHBOARD_READ,
@@ -43,7 +43,6 @@ export const navigationGroups = [
         label: 'Phim',
         to: '/admin/movies',
         icon: Film,
-        badge: '12',
         permission: PERMISSIONS.MOVIE_READ,
       },
       {
@@ -61,7 +60,6 @@ export const navigationGroups = [
         label: 'Cụm rạp',
         to: '/admin/branches',
         icon: Building2,
-        badge: '5',
         permission: PERMISSIONS.BRANCH_READ,
       },
       {
@@ -112,21 +110,15 @@ export const navigationGroups = [
         permission: PERMISSIONS.TICKET_CHECKIN_READ,
       },
       {
-        label: 'Bắp nước & Combo',
+        label: 'Sản phẩm bắp nước',
         to: '/admin/concessions',
         icon: Popcorn,
-        children: [
-          {
-            label: 'Sản phẩm',
-            to: '/admin/concessions',
-            permission: PERMISSIONS.CONCESSION_READ,
-          },
-          {
-            label: 'Combo',
-            to: '/admin/concessions/combos',
-            permission: PERMISSIONS.CONCESSION_READ,
-          },
-        ],
+        permission: PERMISSIONS.CONCESSION_READ,
+      },
+      {
+        label: 'Combo',
+        to: '/admin/concessions/combos',
+        icon: Popcorn,
         permission: PERMISSIONS.CONCESSION_READ,
       },
     ],
@@ -193,7 +185,7 @@ export const navigationGroups = [
         permission: PERMISSIONS.AUDIT_READ,
       },
       {
-        label: 'Cài đặt',
+        label: 'Chính sách hủy vé',
         to: '/admin/settings',
         icon: Settings,
         permission: PERMISSIONS.SETTINGS_READ,
@@ -203,7 +195,7 @@ export const navigationGroups = [
 ];
 
 const routeMeta = [
-  { pattern: /^\/admin\/dashboard\/?$/, title: 'Dashboard', group: 'Tổng quan' },
+  { pattern: /^\/admin\/dashboard\/?$/, title: 'Tổng quan', group: 'Tổng quan' },
   { pattern: /^\/admin\/movies\/?$/, title: 'Phim', group: 'Quản lý nội dung' },
   { pattern: /^\/admin\/movies\/create\/?$/, title: 'Thêm phim', group: 'Quản lý nội dung' },
   {
@@ -320,7 +312,7 @@ const routeMeta = [
   },
   { pattern: /^\/admin\/permissions\/?$/, title: 'Phân quyền', group: 'Người dùng' },
   { pattern: /^\/admin\/audit-logs\/?$/, title: 'Nhật ký hoạt động', group: 'Hệ thống' },
-  { pattern: /^\/admin\/settings\/?$/, title: 'Cài đặt', group: 'Hệ thống' },
+  { pattern: /^\/admin\/settings\/?$/, title: 'Chính sách hủy vé', group: 'Hệ thống' },
 ];
 
 export function getRouteMeta(pathname) {

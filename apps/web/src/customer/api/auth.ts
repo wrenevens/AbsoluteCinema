@@ -15,10 +15,12 @@ export interface Session {
 }
 
 export interface Profile {
+  id: string;
+  role: 'admin' | 'manager' | 'staff' | 'customer';
+  cinemaId: string | null;
   email: string;
   fullName: string | null;
   phoneNumber: string | null;
-  role: 'admin' | 'manager' | 'staff' | 'customer';
 }
 
 export const customerAuthApi = {

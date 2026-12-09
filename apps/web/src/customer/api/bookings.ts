@@ -3,6 +3,8 @@ import { readCoreData, type CorePage } from './core';
 
 export interface BookingTicket {
   id: string;
+  showtimeId?: string;
+  qrToken?: string;
   bookingCode: string;
   movieTitle: string;
   posterUrl: string | null;
@@ -21,7 +23,7 @@ export interface BookingTicket {
   combos: { name: string; quantity: number }[];
 }
 
-export type PublicBookingTicket = Omit<BookingTicket, 'id'>;
+export type PublicBookingTicket = Omit<BookingTicket, 'id' | 'showtimeId' | 'qrToken'>;
 
 export interface BookingContactProof {
   code: string;
