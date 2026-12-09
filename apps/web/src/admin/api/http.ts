@@ -1,5 +1,11 @@
 import type { AdminApi, CrudResource, ReadResource } from './contracts';
 import { AdminApiNotImplementedError } from './contracts';
+import {
+  branches as branchDataset,
+  movies as movieDataset,
+  rooms as roomDataset,
+  showtimes as showtimeDataset,
+} from './dataset';
 import { AdminApiError, request, requestAll, requestPage } from './http-client';
 import type {
   Branch,
@@ -10,6 +16,7 @@ import type {
   PricingRule,
   QueryValue,
   Room,
+  Showtime,
 } from './types';
 
 /* -------------------------------------------------------------------------- */
@@ -60,6 +67,51 @@ interface SeatPriceDto {
   format: '2D' | '3D' | 'IMAX';
   seatType: 'regular' | 'vip' | 'couple';
   price: number;
+}
+
+interface ShowtimeDto {
+  id: string;
+  cinemaId: string;
+  auditoriumId: string | null;
+  movieId: string;
+  startsAt: string;
+  endsAt: string;
+  format: '2D' | '3D' | 'IMAX';
+  status: 'draft' | 'scheduled' | 'on_sale' | 'started' | 'completed' | 'cancelled';
+}
+
+function mapShowtime(dto: ShowtimeDto): Showtime {
+  return {
+    id: dto.id,
+    branchId: dto.cinemaId,
+    branch: branchDataset.find(({ id }) => id === dto.cinemaId)?.name ?? '—',
+    roomId: dto.auditoriumId,
+    room: roomDataset.find(({ id }) => id === dto.auditoriumId)?.name ?? '—',
+    movieId: dto.movieId,
+    movie: movieDataset.find(({ id }) => id === dto.movieId)?.title ?? '—',
+    start: dto.startsAt,
+    end: dto.endsAt,
+    format: dto.format,
+    status: dto.status === 'on_sale' ? 'on-sale' : dto.status,
+    price: null,
+    capacity: null,
+    sold: null,
+  };
+}
+
+const showtimeCollection = (cinemaId: string) => `/cinemas/${cinemaId}/showtimes`;
+
+function showtimeBody({ movieId, roomId, start, end, format }: Partial<Showtime>) {
+  return { movieId, auditoriumId: roomId, startsAt: start, endsAt: end, format };
+}
+
+const findShowtime = (id: string) =>
+  (showtimeDataset as unknown as Showtime[]).find((showtime) => showtime.id === id);
+
+function requireShowtime(id: string) {
+  const showtime = findShowtime(id);
+  if (!showtime) throw new AdminApiError(404, 'RESOURCE_NOT_FOUND', 'Không tìm thấy suất chiếu.');
+  return showtime;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -431,6 +483,63 @@ export function createHttpAdminApi(): AdminApi {
     remove: () => Promise.reject(new AdminApiNotImplementedError('seat-prices:delete')),
   };
 
+  const showtimes: AdminApi['showtimes'] = {
+    async list(query = {}) {
+      const { branchId, page = 1, limit = 100 } = query;
+      if (branchId && branchId !== 'all') {
+        const result = await requestPage<ShowtimeDto>(showtimeCollection(branchId), {
+          page,
+          limit,
+        });
+        return { ...result, items: result.items.map(mapShowtime) };
+      }
+      const cinemas = await requestAll<CinemaDto>('/cinemas');
+      const lists = await Promise.all(
+        cinemas.map(({ id }) => requestAll<ShowtimeDto>(showtimeCollection(id))),
+      );
+      const entries = lists.flat().sort((a, b) => b.startsAt.localeCompare(a.startsAt));
+      return {
+        items: entries.slice((page - 1) * limit, page * limit).map(mapShowtime),
+        meta: {
+          page,
+          limit,
+          totalItems: entries.length,
+          totalPages: Math.ceil(entries.length / limit),
+        },
+      };
+    },
+    async get(id) {
+      return findShowtime(id) ?? null;
+    },
+    async create(input) {
+      const dto = await request<ShowtimeDto>(showtimeCollection(input.branchId), {
+        method: 'POST',
+        body: JSON.stringify(showtimeBody(input)),
+      });
+      return mapShowtime(dto);
+    },
+    async update(id, input) {
+      const current = requireShowtime(id);
+      const dto = await request<ShowtimeDto>(`${showtimeCollection(current.branchId)}/${id}`, {
+        method: 'PUT',
+        body: JSON.stringify(showtimeBody({ ...current, ...input })),
+      });
+      return mapShowtime(dto);
+    },
+    remove: () => Promise.reject(new AdminApiNotImplementedError('showtimes:delete')),
+    async transition(id, status) {
+      const current = requireShowtime(id);
+      const dto = await request<ShowtimeDto>(
+        `${showtimeCollection(current.branchId)}/${id}/status`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({ status: status === 'on-sale' ? 'on_sale' : status }),
+        },
+      );
+      return mapShowtime(dto);
+    },
+  };
+
   return {
     source: 'http',
     branches,
@@ -438,7 +547,7 @@ export function createHttpAdminApi(): AdminApi {
     movies,
     rooms,
     pricingRules,
-    showtimes: unsupportedCrud('showtimes'),
+    showtimes,
     surcharges: unsupportedCrud('surcharges'),
     concessions: unsupportedCrud('concessions'),
     combos: unsupportedCrud('combos'),

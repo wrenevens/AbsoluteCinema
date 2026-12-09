@@ -38,8 +38,9 @@ export function createShowtimeOperations(db: Knex) {
     conn<ShowtimeRow>('core.showtimes').where({ cinema_id: cinemaId });
 
   return {
-    async list(cinemaId: string, page: number, limit: number) {
+    async list(cinemaId: string, page: number, limit: number, forCheckIn = false) {
       const base = showtimes(db, cinemaId);
+      if (forCheckIn) base.whereIn('status', ['on_sale', 'started', 'completed']);
       const count = await base.clone().count<{ count: string }[]>({ count: '*' }).first();
       const rows = await base
         .select('*')
@@ -93,26 +94,30 @@ export function createShowtimeOperations(db: Knex) {
             'Showtime cannot move to this status.',
           );
         }
+        let salesCapacity = current.sales_capacity;
         if (status === 'on_sale') {
           await trx('core.auditoriums')
             .where({ id: current.auditorium_id })
             .forUpdate()
             .first('id');
-          const seat = await trx('core.seats')
-            .where({ auditorium_id: current.auditorium_id })
-            .whereNull('archived_at')
-            .first('id');
-          if (!seat || current.start_time.getTime() <= Date.now()) {
+          const seats = await trx('core.seats as s')
+            .join('core.seat_prices as p', 'p.seat_type', 's.type')
+            .where({ 's.auditorium_id': current.auditorium_id, 'p.format': current.format })
+            .whereNull('s.archived_at')
+            .count<{ count: string }[]>('s.id as count')
+            .first();
+          salesCapacity = Number(seats?.count ?? 0);
+          if (!salesCapacity || current.start_time.getTime() <= Date.now()) {
             throw new ApiError(
               409,
               'INVALID_STATUS_TRANSITION',
-              'Sales require a future showtime and at least one seat.',
+              'Sales require a future showtime and at least one priced seat.',
             );
           }
         }
         const [row] = await showtimes(trx, cinemaId)
           .where({ id })
-          .update({ status })
+          .update({ status, sales_capacity: salesCapacity })
           .returning('*');
         return showtimeDto(row);
       });

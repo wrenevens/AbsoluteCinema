@@ -6,12 +6,14 @@ import type { NextFunction, Request, Response } from 'express';
 import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
+import nodemailer from 'nodemailer';
 import pino from 'pino';
 import { pinoHttp } from 'pino-http';
 import swaggerUi from 'swagger-ui-express';
 import YAML from 'yaml';
 import { config } from './config.js';
 import { ApiError, errorHandler } from './http/errors.js';
+import { createTicketEmailRouter } from './ticket-email.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const openapiSpec = YAML.parse(
@@ -35,7 +37,11 @@ export function createApp(): express.Express {
   });
   app.use(
     pinoHttp<Request, Response>({
-      logger: pino({ name: 'notification-service', level: config.logLevel }),
+      logger: pino({
+        name: 'notification-service',
+        level: config.logLevel,
+        redact: ['req.headers["x-service-key"]', 'req.headers.authorization', 'req.body'],
+      }),
       genReqId: (req) => req.id ?? randomUUID(),
       autoLogging: { ignore: (req) => req.url === '/health' },
     }),
@@ -54,7 +60,16 @@ export function createApp(): express.Express {
     ok(res, { status: 'ok', service: 'notification-service' });
   });
 
-  // Notification endpoints will be added here once docs/api/notification-api.md is frozen.
+  const transport = nodemailer.createTransport({
+    host: config.smtp.host,
+    port: config.smtp.port,
+    connectionTimeout: 3000,
+    greetingTimeout: 3000,
+    socketTimeout: 5000,
+    disableFileAccess: true,
+    disableUrlAccess: true,
+  });
+  app.use('/api/v1', createTicketEmailRouter(transport, config.smtp.from, config.serviceKey));
   app.use((req: Request, _res: Response, next: NextFunction) => {
     next(new ApiError(404, 'RESOURCE_NOT_FOUND', `No route for ${req.method} ${req.path}.`));
   });

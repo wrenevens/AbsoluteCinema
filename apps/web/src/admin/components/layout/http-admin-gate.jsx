@@ -1,7 +1,10 @@
 import { useState, useEffect } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { useNavigate } from 'react-router-dom';
 import { request, setAccessToken } from '@/admin/api/http-client';
 import { useAdminData } from '@/admin/api/provider';
 import { useAuth } from '@/admin/app/auth-context';
+import { clearCustomerSession } from '@/features/auth/session';
 
 let restorePromise;
 function restore() {
@@ -12,10 +15,13 @@ function restore() {
   return restorePromise;
 }
 export function HttpAdminGate({ children }) {
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const { profile, setProfile } = useAuth();
   const { reload, clear } = useAdminData();
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(true);
+  const [signingOut, setSigningOut] = useState(false);
   const [error, setError] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -59,35 +65,24 @@ export function HttpAdminGate({ children }) {
     }
   }
   async function logout() {
+    if (signingOut) return;
+    setSigningOut(true);
+    setError('');
     try {
       await request('/auth/logout', { method: 'POST' });
-    } catch (e) {
-      setError(e.message);
-      return;
+      setAccessToken(null);
+      setProfile(null);
+      clear();
+      setReady(false);
+      await clearCustomerSession(queryClient);
+      void navigate('/login', { replace: true });
+    } catch {
+      setError('Không thể đăng xuất. Vui lòng thử lại.');
+    } finally {
+      setSigningOut(false);
     }
-    setAccessToken(null);
-    setProfile(null);
-    clear();
-    setReady(false);
   }
-  if (ready && profile)
-    return (
-      <>
-        {children}
-        <button
-          type="button"
-          className="fixed bottom-4 right-4 z-50 rounded border bg-white p-2 text-sm"
-          onClick={logout}
-        >
-          Đăng xuất API
-        </button>
-        {error && (
-          <p role="alert" className="fixed bottom-16 right-4 bg-white p-2">
-            {error}
-          </p>
-        )}
-      </>
-    );
+  if (ready && profile) return children({ logout, signingOut, error });
   return (
     <div className="admin-theme mx-auto max-w-md p-8">
       <h1 className="text-xl font-semibold">Đăng nhập quản trị (Core API)</h1>

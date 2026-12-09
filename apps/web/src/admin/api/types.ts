@@ -67,13 +67,17 @@ export interface Showtime {
   branchId: EntityId;
   branch: string;
   room: string;
+  roomId?: EntityId | null;
   start: string;
+  end?: string;
   format: string;
   status: string;
-  sold: number;
-  capacity: number;
-  price: number;
+  sold: number | null;
+  capacity: number | null;
+  price: number | null;
 }
+
+export type ShowtimeTransition = 'scheduled' | 'on-sale' | 'started' | 'completed';
 
 export interface PricingRule {
   id: EntityId;

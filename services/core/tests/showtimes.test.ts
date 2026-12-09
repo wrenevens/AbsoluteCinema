@@ -106,6 +106,20 @@ describe('Showtime routes', () => {
     expect(ops.transition).toHaveBeenCalledOnce();
   });
 
+  it('lists staff showtimes only through their cinema scope', async () => {
+    const { api, ops } = setup();
+    const staff = await bearer('staff');
+    await api
+      .get('/api/v1/cinemas/' + CINEMA_A + '/showtimes')
+      .set('Authorization', staff)
+      .expect(200);
+    await api
+      .get('/api/v1/cinemas/' + CINEMA_B + '/showtimes')
+      .set('Authorization', staff)
+      .expect(404);
+    expect(ops.list).toHaveBeenCalledExactlyOnceWith(CINEMA_A, 1, 20, true);
+  });
+
   it('maps PostgreSQL overlap conflicts to the public error code', async () => {
     const { api, ops } = setup();
     ops.transition.mockRejectedValue({ constraint: 'ex_showtimes_no_overlap' });

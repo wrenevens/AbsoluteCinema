@@ -1,4 +1,7 @@
+import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import { adminApi } from '@/admin/api';
+import { useAdminData } from '@/admin/api/provider';
 import { Pencil, Printer, QrCode, ScanLine, SlidersHorizontal } from 'lucide-react';
 import { PermissionGate } from '@/admin/app/auth-context';
 import { PERMISSIONS } from '@/admin/app/permissions';
@@ -9,6 +12,7 @@ import { Card } from '@/admin/components/ui/card';
 import { StatusBadge } from '@/admin/components/ui/status-badge';
 import { bookings, branches, movies, rooms, showtimes, tickets } from '@/admin/api/dataset';
 import { formatCurrency, formatDate, formatTime } from '@/admin/lib/format';
+import { canEditShowtime, showtimeSalesLabel, showtimeSaveError } from '@/admin/lib/showtimes';
 import { DetailTemplate, PageShell } from '@/admin/templates';
 
 const linkButtonClass =
@@ -145,7 +149,7 @@ export function MovieDetailPage() {
                   cell: (row) => <span className="text-neutral-500">{row.branch}</span>,
                 },
                 { key: 'room', header: 'Phòng' },
-                { key: 'sold', header: 'Đã bán', cell: (row) => `${row.sold}/${row.capacity}` },
+                { key: 'sold', header: 'Đã bán', cell: showtimeSalesLabel },
                 {
                   key: 'status',
                   header: 'Trạng thái',
@@ -260,7 +264,11 @@ export function RoomDetailPage() {
   const room = rooms.find((item) => item.id === id);
   if (!room) return <MissingRecord label="phòng chiếu" backTo="/admin/rooms" />;
 
-  const roomShowtimes = showtimes.filter((showtime) => showtime.room === room.name);
+  const roomShowtimes = showtimes.filter((showtime) =>
+    showtime.roomId
+      ? showtime.roomId === room.id
+      : showtime.branchId === room.branchId && showtime.room === room.name,
+  );
 
   return (
     <DetailTemplate
@@ -318,7 +326,7 @@ export function RoomDetailPage() {
                   header: 'Thời gian',
                   cell: (row) => `${formatDate(row.start)} · ${formatTime(row.start)}`,
                 },
-                { key: 'sold', header: 'Đã bán', cell: (row) => `${row.sold}/${row.capacity}` },
+                { key: 'sold', header: 'Đã bán', cell: showtimeSalesLabel },
                 {
                   key: 'status',
                   header: 'Trạng thái',
@@ -335,13 +343,36 @@ export function RoomDetailPage() {
   );
 }
 
+const nextShowtimeStatus = {
+  draft: ['scheduled', 'Xác nhận lịch chiếu'],
+  scheduled: ['on-sale', 'Mở bán vé'],
+  'on-sale': ['started', 'Bắt đầu chiếu'],
+  started: ['completed', 'Kết thúc suất chiếu'],
+};
+
 export function ShowtimeDetailPage() {
   const { id } = useParams();
   const { push } = useToast();
+  const { saveShowtime } = useAdminData();
+  const [busy, setBusy] = useState(false);
   const showtime = showtimes.find((item) => item.id === id);
   if (!showtime) return <MissingRecord label="suất chiếu" backTo="/admin/showtimes" />;
 
-  const showtimeTickets = tickets.filter((ticket) => ticket.movie === showtime.movie);
+  const isHttp = adminApi.source === 'http';
+  const showtimeTickets = isHttp ? [] : tickets.filter((ticket) => ticket.movie === showtime.movie);
+  const next = nextShowtimeStatus[showtime.status];
+  async function advance() {
+    if (!next || busy) return;
+    setBusy(true);
+    try {
+      saveShowtime(await adminApi.showtimes.transition(id, next[0]));
+      push('Đã cập nhật trạng thái suất chiếu.');
+    } catch (error) {
+      push(showtimeSaveError(error), 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
 
   return (
     <DetailTemplate
@@ -350,17 +381,18 @@ export function ShowtimeDetailPage() {
       backTo="/admin/showtimes"
       actions={
         <>
-          <EditLink
-            to={`/admin/showtimes/${showtime.id}/edit`}
-            permission={PERMISSIONS.SHOWTIME_UPDATE}
-          />
+          {(!isHttp || canEditShowtime(showtime.status)) && (
+            <EditLink
+              to={`/admin/showtimes/${showtime.id}/edit`}
+              permission={PERMISSIONS.SHOWTIME_UPDATE}
+            />
+          )}
           <PermissionGate permission={PERMISSIONS.SHOWTIME_UPDATE}>
-            <Button
-              variant="secondary"
-              onClick={() => push(`Đã hủy suất chiếu ${formatTime(showtime.start)}.`, 'warning')}
-            >
-              Hủy suất chiếu
-            </Button>
+            {next && (
+              <Button onClick={advance} disabled={busy}>
+                {next[1]}
+              </Button>
+            )}
           </PermissionGate>
         </>
       }
@@ -369,6 +401,14 @@ export function ShowtimeDetailPage() {
           label: 'Bắt đầu',
           value: `${formatDate(showtime.start)} · ${formatTime(showtime.start)}`,
         },
+        ...(showtime.end
+          ? [
+              {
+                label: 'Kết thúc',
+                value: `${formatDate(showtime.end)} · ${formatTime(showtime.end)}`,
+              },
+            ]
+          : []),
         { label: 'Phòng chiếu', value: showtime.room },
         { label: 'Cụm rạp', value: showtime.branch },
         { label: 'Trạng thái', value: <StatusBadge status={showtime.status} /> },
@@ -382,40 +422,56 @@ export function ShowtimeDetailPage() {
               items={[
                 { label: 'Mã suất chiếu', value: showtime.id },
                 { label: 'Định dạng', value: showtime.format },
-                { label: 'Giá vé cơ bản', value: formatCurrency(showtime.price) },
-                { label: 'Vé đã bán', value: `${showtime.sold} / ${showtime.capacity}` },
+                {
+                  label: 'Giá vé cơ bản',
+                  value:
+                    showtime.price == null ? 'Theo bảng giá ghế' : formatCurrency(showtime.price),
+                },
+                {
+                  label: 'Vé đã bán',
+                  value: showtimeSalesLabel(showtime),
+                },
                 {
                   label: 'Tỷ lệ lấp đầy',
-                  value: `${Math.round((showtime.sold / showtime.capacity) * 100)}%`,
+                  value:
+                    showtime.sold != null && showtime.capacity
+                      ? `${Math.round((showtime.sold / showtime.capacity) * 100)}%`
+                      : '—',
                 },
               ]}
             />
           ),
         },
-        {
-          id: 'tickets',
-          label: `Danh sách vé (${showtimeTickets.length})`,
-          content: (
-            <DataTable
-              columns={[
-                {
-                  key: 'code',
-                  header: 'Mã vé',
-                  cell: (row) => <span className="font-medium text-primary-600">{row.code}</span>,
-                },
-                { key: 'customer', header: 'Khách hàng' },
-                { key: 'seat', header: 'Ghế' },
-                {
-                  key: 'status',
-                  header: 'Trạng thái',
-                  cell: (row) => <StatusBadge status={row.status} />,
-                },
-              ]}
-              rows={showtimeTickets}
-              emptyMessage="Chưa có vé cho suất chiếu này."
-            />
-          ),
-        },
+        ...(!isHttp
+          ? [
+              {
+                id: 'tickets',
+                label: `Danh sách vé (${showtimeTickets.length})`,
+                content: (
+                  <DataTable
+                    columns={[
+                      {
+                        key: 'code',
+                        header: 'Mã vé',
+                        cell: (row) => (
+                          <span className="font-medium text-primary-600">{row.code}</span>
+                        ),
+                      },
+                      { key: 'customer', header: 'Khách hàng' },
+                      { key: 'seat', header: 'Ghế' },
+                      {
+                        key: 'status',
+                        header: 'Trạng thái',
+                        cell: (row) => <StatusBadge status={row.status} />,
+                      },
+                    ]}
+                    rows={showtimeTickets}
+                    emptyMessage="Chưa có vé cho suất chiếu này."
+                  />
+                ),
+              },
+            ]
+          : []),
       ]}
     />
   );

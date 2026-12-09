@@ -408,7 +408,7 @@ to advance `draft -> scheduled -> on_sale -> started -> completed`. Managers
 are scoped to their assigned cinema. Create and edit accept `auditoriumId`,
 `movieId`, `startsAt`, `endsAt` and `format`. The status request accepts
 `{ "status": "..." }`. Room overlap returns `409 SHOWTIME_OVERLAP`; opening
-sales requires a future start and an active seat. Repeating the current status
+sales requires a future start and an active seat priced for the showtime format. Repeating the current status
 is idempotent. Cancellation with booking/refund effects is deferred.
 
 ### 6.9 Ticket check-in (implemented draft)
@@ -427,6 +427,33 @@ can identify a duplicate. The response excludes contact information.
 - `GET /bookings/:bookingId` and `POST /bookings/:bookingId/cancel` require the signed-in booking owner or the original guest session. `GET /me/bookings` lists the signed-in owner's bookings. These endpoints return ticket details, including validity at showtime end, the cancellation deadline and refund state.
 - `POST /bookings/lookup` and `POST /bookings/lookup/cancel` are public. All three fields `{code, contactEmail, contactPhone}` must match the original booking contact details. Valid-shaped requests with any mismatch return the same `404 RESOURCE_NOT_FOUND`. Both routes share a 10-request-per-minute IP limit and return ticket fields without contact data or check-in tokens. `POST /bookings` accepts `contactPhone` alongside `contactEmail`. Existing bookings and clients that omit the phone retain access through authenticated history or the original guest session.
 - Admins read and replace the policy with `GET/PUT /admin/booking-policy`. It applies at the time of cancellation to paid tickets and defaults to cancellations enabled, 120 minutes of advance notice, and 100% refunded. The percentage is applied to the entire paid amount in integer VND, rounded down. Cancelling releases the seat and queues any positive simulated refund in the same transaction. Core retries the Payment call and exposes `pending` or `refunded` in booking detail.
+
+### 6.11 Operations and reporting
+
+| Method | Endpoint | Access |
+| --- | --- | --- |
+| GET | `/admin/bookings` | Admin across all cinemas. Managers can read their assigned cinema. |
+| GET | `/admin/bookings/:bookingId` | Same permissions. Also returns the booking's concessions. |
+| POST | `/admin/bookings/:bookingId/cancel` | Admin. Applies the same cutoff and refund policy as customer cancellation. |
+| GET | `/cinemas/:cinemaId/showtimes/:showtimeId/attendees` | Admin and staff or managers within their cinema. |
+| GET | `/reports/analytics` | Admin across all cinemas. Managers can read their assigned cinema. |
+
+Operational bookings accept `cinemaId`, `showtimeId`, `status`, exact booking `code`, `page` and `limit`.
+Attendees accept `page` and `limit`, with one entry per paid or checked-in booking and the
+seats in that booking. These lists omit contact email, phone and check-in tokens. Staff
+can list their cinema's on-sale, started and completed showtimes using
+`GET /cinemas/:cinemaId/showtimes`.
+
+Analytics filters by showtime date in `Asia/Ho_Chi_Minh`. Use `range` or an inclusive
+`from` and `to` pair up to 366 days. Filter by `branchId` (cinema UUID), `movieId`,
+`format` or Core showtime `status`. Pagination applies to `records`, while totals and
+groups cover the full filtered set. `tickets` counts issued seat assignments and `sold`
+counts active paid seat assignments. A couple seat is one seat assignment. `gross`
+includes the entire captured booking, including combos. `revenue` subtracts confirmed
+refunds only. Occupancy is the sum of sold assignments divided by total sellable capacity.
+New showtimes record the priced seat count at opening. Historical showtimes without a
+snapshot use the currently configured layout as an estimate. Draft, scheduled and
+cancelled showtimes contribute zero capacity.
 
 ## 7. Access control for frozen resources
 

@@ -24,6 +24,7 @@ import { createTokenService } from './modules/auth/token.service.js';
 import { createAuditoriumRepository } from './modules/auditoriums/auditorium.repository.js';
 import { createAuditoriumsRouter } from './modules/auditoriums/auditorium.router.js';
 import { createBookingsRouter } from './modules/bookings/booking.router.js';
+import { createBookingOperationsRouter } from './modules/bookings/booking-operations.router.js';
 import { createBookingService } from './modules/bookings/booking.service.js';
 import { createBankPaymentClient } from './modules/bookings/bank-payment-client.js';
 import { createPaymentCoordinator } from './modules/bookings/payment-coordinator.js';
@@ -37,6 +38,7 @@ import { createGenreRepository } from './modules/genres/genre.repository.js';
 import { createGenresRouter } from './modules/genres/genre.router.js';
 import { createMovieRepository } from './modules/movies/movie.repository.js';
 import { createMoviesRouter } from './modules/movies/movie.router.js';
+import { createAnalyticsRouter } from './modules/reports/analytics.router.js';
 import { createSeatPriceRepository } from './modules/seat-prices/seat-price.repository.js';
 import { createSeatPricesRouter } from './modules/seat-prices/seat-price.router.js';
 import { createSeatRepository } from './modules/seats/seat.repository.js';
@@ -147,9 +149,20 @@ export function createApp(): express.Express {
       secureCookie: config.auth.secureCookie,
     }),
   );
-  const paymentCoordinator = config.payment.mode === 'ap-bank'
-    ? createPaymentCoordinator(db, createBankPaymentClient({url: config.payment.apiUrl, privateJwk: config.payment.privateJwk})) : undefined;
-  app.use('/api/v1', createBookingsRouter(createBookingService(db, undefined, paymentCoordinator), authenticate));
+  const paymentCoordinator =
+    config.payment.mode === 'ap-bank'
+      ? createPaymentCoordinator(
+          db,
+          createBankPaymentClient({
+            url: config.payment.apiUrl,
+            privateJwk: config.payment.privateJwk,
+          }),
+        )
+      : undefined;
+  const bookings = createBookingService(db, undefined, paymentCoordinator);
+  app.use('/api/v1', createBookingsRouter(bookings, authenticate));
+  app.use('/api/v1', createBookingOperationsRouter(db, authenticate, bookings));
+  app.use('/api/v1', createAnalyticsRouter(db, authenticate));
   app.use('/api/v1', createBookingPolicyRouter(db, authenticate));
   app.use('/api/v1', createCombosRouter(createComboRepository(db), authenticate));
   app.use('/api/v1', createShowtimesRouter(createShowtimeRepository(db), authenticate));

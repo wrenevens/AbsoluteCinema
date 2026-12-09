@@ -20,6 +20,9 @@ const schema = z.object({
   PAYMENT_API_URL: z.url().optional(),
   PAYMENT_SERVICE_PRIVATE_JWK: z.string().optional(),
   PAYMENT_WEBHOOK_SECRET: z.string().min(32).optional(),
+  NOTIFICATION_PORT: z.coerce.number().int().positive().default(3002),
+  NOTIFICATION_INTERNAL_URL: z.url().optional(),
+  NOTIFICATION_API_KEY: z.string().min(1).optional(),
   CORS_ORIGIN: z.string().min(1),
   /** Number of reverse proxies in front of the service (for client IPs in rate limits). */
   TRUST_PROXY: z.coerce.number().int().min(0).default(0),
@@ -71,6 +74,10 @@ export const config = {
     webhookSecret: env.PAYMENT_WEBHOOK_SECRET,
     serviceKey: env.SERVICE_API_KEY,
     url: env.PAYMENT_INTERNAL_URL ?? 'http://localhost:' + env.PAYMENT_PORT,
+  },
+  notification: {
+    serviceKey: env.NOTIFICATION_API_KEY ?? env.SERVICE_API_KEY,
+    url: env.NOTIFICATION_INTERNAL_URL ?? 'http://localhost:' + env.NOTIFICATION_PORT,
   },
   trustProxy: env.TRUST_PROXY,
   auth: {

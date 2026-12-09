@@ -47,7 +47,8 @@ import {
   normalizeDimensions,
   saveRoomLayout,
 } from '@/admin/api/dataset';
-import { formatCurrency, formatTime } from '@/admin/lib/format';
+import { formatCurrency, formatDate, formatTime } from '@/admin/lib/format';
+import { toCinemaDateTime } from '@/admin/lib/showtimes';
 import {
   CalendarTemplate,
   ListTemplate,
@@ -361,14 +362,40 @@ function BranchCalendarPicker() {
 }
 
 export function ShowtimeCalendarPage({ branchId: branchIdProp }) {
-  const [selectedDate, setSelectedDate] = useState(calendarDays[0].date);
+  const [selectedDate, setSelectedDate] = useState(null);
   const { branchId: authBranchId, isBranchScoped } = useAuth();
   const branchId = branchIdProp ?? (isBranchScoped ? authBranchId : null);
   const branch = branches.find((item) => item.id === branchId);
-  const events = branchId
-    ? calendarEvents.filter((event) => event.branchId === branchId)
-    : calendarEvents;
-  const rooms = branchId ? (calendarRoomsByBranch[branchId] ?? calendarRooms) : calendarRooms;
+  const isHttp = adminApi.source === 'http';
+  const events = isHttp
+    ? showtimes
+        .filter((showtime) => (!branchId || showtime.branchId === branchId) && showtime.roomId)
+        .sort((left, right) => left.start.localeCompare(right.start))
+        .map((showtime) => ({
+          id: showtime.id,
+          date: toCinemaDateTime(showtime.start).slice(0, 10),
+          room: showtime.room,
+          time: formatTime(showtime.start),
+          title: showtime.movie,
+          status: showtime.status,
+        }))
+    : calendarEvents.filter((event) => !branchId || event.branchId === branchId);
+  const roomNames = isHttp
+    ? rooms.filter((room) => !branchId || room.branchId === branchId).map((room) => room.name)
+    : (calendarRoomsByBranch[branchId] ?? calendarRooms);
+  const today = toCinemaDateTime(new Date()).slice(0, 10);
+  const dates = isHttp
+    ? [...new Set([today, ...events.map(({ date }) => date)])].sort().map((date) => ({
+        date,
+        day: '',
+        label: formatDate(date + 'T00:00:00+07:00'),
+      }))
+    : calendarDays;
+  const activeDate = dates.some(({ date }) => date === selectedDate)
+    ? selectedDate
+    : isHttp
+      ? today
+      : dates[0].date;
 
   return (
     <CalendarTemplate
@@ -378,10 +405,10 @@ export function ShowtimeCalendarPage({ branchId: branchIdProp }) {
           ? `Lịch chiếu của ${branch.name}. Chỉ hiển thị suất chiếu thuộc cụm rạp này.`
           : 'Xem suất chiếu theo ngày và phòng chiếu để điều chỉnh lịch nhanh chóng.'
       }
-      dates={calendarDays}
-      selectedDate={selectedDate}
+      dates={dates}
+      selectedDate={activeDate}
       onDateChange={setSelectedDate}
-      rooms={rooms}
+      rooms={roomNames}
       events={events}
       actions={
         <div className="flex flex-wrap gap-2">
@@ -395,7 +422,11 @@ export function ShowtimeCalendarPage({ branchId: branchIdProp }) {
           ) : null}
           <PermissionGate permission={PERMISSIONS.SHOWTIME_CREATE}>
             <Link
-              to="/admin/showtimes/create"
+              to={
+                branchId
+                  ? `/admin/showtimes/create?cinemaId=${branchId}`
+                  : '/admin/showtimes/create'
+              }
               className="inline-flex h-10 items-center gap-2 rounded-lg bg-primary-600 px-4 text-sm font-medium text-white shadow-sm transition-colors duration-150 hover:bg-primary-700"
             >
               Tạo suất chiếu
@@ -433,9 +464,7 @@ export function CheckInPage() {
     () => (isBranchScoped ? showtimes.filter((item) => item.branchId === branchId) : showtimes),
     [branchId, isBranchScoped],
   );
-  const [selectedShowtime, setSelectedShowtime] = useState(
-    visibleShowtimes[0]?.id ?? showtimes[0].id,
-  );
+  const [selectedShowtime, setSelectedShowtime] = useState(visibleShowtimes[0]?.id ?? '');
   const [code, setCode] = useState('');
   const [statuses, setStatuses] = useState(() =>
     Object.fromEntries(tickets.map((ticket) => [ticket.id, ticket.status])),
@@ -449,7 +478,7 @@ export function CheckInPage() {
 
   useEffect(() => {
     if (!visibleShowtimes.some((item) => item.id === selectedShowtime)) {
-      setSelectedShowtime(visibleShowtimes[0]?.id ?? showtimes[0].id);
+      setSelectedShowtime(visibleShowtimes[0]?.id ?? '');
     }
   }, [selectedShowtime, visibleShowtimes]);
 
