@@ -23,6 +23,7 @@ From the repository root:
 ```sh
 npm ci
 npm run check
+npm run test:coverage -w services/payment
 npm run test:bank
 npm run openapi:check -w services/payment
 npm run build -w apps/web
@@ -102,6 +103,10 @@ npm run openapi:generate -w services/payment
 npm run openapi:check -w services/payment
 npm run test:payments
 ```
+
+Payment coverage enforces the documented 60% minimum for TypeScript statements
+and lines, including the startup module and retained local adapter. Coverage reports
+are written to `services/payment/coverage/`.
 
 OpenAPI is generated from the request/response Zod schemas and validated with
 Redocly. Vitest/Supertest exercise the real Express router. Bank financial tests

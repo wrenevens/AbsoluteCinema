@@ -46,5 +46,5 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run test:payments
+      - run: npm run test:coverage -w services/payment
       - run: npm run openapi:check -w services/payment

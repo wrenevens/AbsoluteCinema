@@ -13,7 +13,8 @@
     "db:export": "tsx scripts/data.ts export",
     "db:import": "tsx scripts/data.ts import",
     "openapi:generate": "tsx scripts/generate-openapi.ts",
-    "openapi:check": "tsx scripts/generate-openapi.ts --check && redocly lint openai.yaml --config redocly.yaml"
+    "openapi:check": "tsx scripts/generate-openapi.ts --check && redocly lint openai.yaml --config redocly.yaml",
+    "test:coverage": "vitest run tests --coverage"
   },
   "dependencies": {
     "cors": "^2.8.5",
@@ -37,7 +38,8 @@
     "supertest": "^7.1.0",
     "vitest": "^5.1.2",
     "@electric-sql/pglite": "^0.6.1",
-    "@redocly/cli": "2.90.0"
+    "@redocly/cli": "2.90.0",
+    "@vitest/coverage-v8": "5.1.2"
   },
   "engines": {
     "node": ">=22.13.0"

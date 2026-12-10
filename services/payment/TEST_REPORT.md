@@ -62,3 +62,24 @@ before deployment. After redeployment, compare its identifiers, amount, status,
 deadline and Bank reference, then run hosted API smoke checks. Core is not hosted,
 so callbacks remain explicitly paused and queued. Hosted paid debit/refund and
 Core booking/webhook end-to-end verification are not claimed by this report.
+
+## Hosted results and enforced coverage
+
+The typed service was deployed successfully at runtime commit cce9b0b. Both
+GitHub CI jobs passed. The existing hosted payment was compared with its captured
+pre-migration state: its ID, booking ID, amount, currency, state, timestamps,
+cancellation flag, provider and Bank reference were unchanged. All 18 expanded
+hosted checks passed, including Swagger/OpenAPI, Zod rejection of unknown fields,
+body size limits, CORS, request/correlation IDs, authentication, fixed Bank QR
+creation, idempotency, scope rejection, cancellation and the worker trigger. No
+payer was approved or debited. Core callbacks remain paused until Core is hosted.
+
+Render's first build correctly stopped before deployment because production npm
+installation omitted the lint tools. The build now uses `npm ci --include=dev`;
+all required gates then passed before the typed service started.
+
+The documented backend coverage requirement is measured and enforced at 60% for
+lines, statements, branches and functions in CI and the Render build. All 49
+Payment cases pass with V8 coverage. Measured coverage: 75.3% lines, 72.93%
+statements, 68.15% branches and 73.55% functions. Startup and the retained local
+adapter remain included in the report; untested lines are not hidden.

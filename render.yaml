@@ -5,7 +5,7 @@ services:
     runtime: node
     plan: free
     rootDir: .
-    buildCommand: npm ci --include=dev && npm run check && npm run test:bank && npm run openapi:check -w services/payment && npm run build -w apps/web
+    buildCommand: npm ci --include=dev && npm run check && npm run test:coverage -w services/payment && npm run test:bank && npm run openapi:check -w services/payment && npm run build -w apps/web
     startCommand: npm run start -w services/payment
     healthCheckPath: /health
     autoDeployTrigger: 'off'
