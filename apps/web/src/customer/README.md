@@ -6,6 +6,6 @@ See the [customer API handoff](../../../../docs/api/customer-api.md) for the cur
 
 ## Booking data flow
 
-Booking views dispatch actions for showtime filters, seat selection and combo quantities. React Router stores showtime selections in the URL, so an existing link can restore a selection. The booking draft store publishes client-side seat and combo changes to its view through `useSyncExternalStore`. Each mounted booking screen has its own draft.
+Booking views dispatch actions for showtime filters, seat selection and combo quantities. React Router stores showtime selections in the URL, so an existing link can restore a selection. Each booking screen mounts a `BookingDraftProvider` that uses `useReducer` for client-side seat and combo changes. Views read the current draft and dispatch actions through React Context.
 
 The live seat hold dispatcher sends the requested change to Core through a TanStack Query mutation. The query cache publishes the confirmed layout to the seat map and refreshes availability if a hold fails. Seat availability, prices and expiration times come from Core. Form inputs and presentation state stay local to the view.

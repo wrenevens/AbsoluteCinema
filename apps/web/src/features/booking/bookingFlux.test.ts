@@ -1,7 +1,7 @@
 import { MutationObserver, QueryClient } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { customerShowtimesApi, type ShowtimeLayout } from '../../customer/api/showtimes';
-import { createBookingDraftStore } from './bookingDraft';
+import { bookingDraftReducer, initialBookingDraft } from './bookingDraft';
 import { seatHoldMutation } from './seatHold';
 import { updateShowtimeSelection } from './showtimeSelection';
 import { showtimeSeats } from './showtimes';
@@ -9,28 +9,55 @@ import { showtimeSeats } from './showtimes';
 afterEach(() => vi.restoreAllMocks());
 
 describe('booking draft', () => {
-  it('publishes a new snapshot after dispatch and isolates drafts by screen', () => {
-    const store = createBookingDraftStore();
-    const otherStore = createBookingDraftStore();
-    const initial = store.getSnapshot();
-    const listener = vi.fn(store.getSnapshot);
-    const unsubscribe = store.subscribe(listener);
+  it('toggles seats without changing the initial draft and respects the seat limit', () => {
+    const selected = bookingDraftReducer(initialBookingDraft, {
+      type: 'seat/toggled',
+      seatId: 'A1',
+      maxSeats: 1,
+    });
 
-    store.dispatch({ type: 'seat/toggled', seatId: 'A1', maxSeats: 1 });
-    store.dispatch({ type: 'seat/toggled', seatId: 'A2', maxSeats: 1 });
-    store.dispatch({ type: 'combo/adjusted', comboId: 'CB01', difference: 2 });
-    store.dispatch({ type: 'combo/adjusted', comboId: 'CB01', difference: -4 });
-    unsubscribe();
-    store.dispatch({ type: 'seats/cleared' });
+    expect(selected.seatIds).toEqual(['A1']);
+    expect(initialBookingDraft.seatIds).toEqual([]);
+    expect(bookingDraftReducer(selected, { type: 'seat/toggled', seatId: 'A2', maxSeats: 1 })).toBe(
+      selected,
+    );
+    expect(bookingDraftReducer(selected, { type: 'seat/toggled', seatId: 'A1' }).seatIds).toEqual(
+      [],
+    );
+  });
 
-    expect(listener.mock.results.map(({ value }) => value)).toEqual([
-      { seatIds: ['A1'], quantities: {} },
-      { seatIds: ['A1'], quantities: { CB01: 2 } },
-      { seatIds: ['A1'], quantities: { CB01: 0 } },
-    ]);
-    expect(initial).toEqual({ seatIds: [], quantities: {} });
-    expect(otherStore.getSnapshot()).toEqual(initial);
-    expect(store.getSnapshot()).toEqual({ seatIds: [], quantities: { CB01: 0 } });
+  it('updates combo quantities without changing the previous draft or going below zero', () => {
+    const withCombo = bookingDraftReducer(initialBookingDraft, {
+      type: 'combo/adjusted',
+      comboId: 'CB01',
+      difference: 2,
+    });
+    const removed = bookingDraftReducer(withCombo, {
+      type: 'combo/adjusted',
+      comboId: 'CB01',
+      difference: -4,
+    });
+
+    expect(initialBookingDraft.quantities).toEqual({});
+    expect(withCombo.quantities).toEqual({ CB01: 2 });
+    expect(removed.quantities).toEqual({ CB01: 0 });
+  });
+
+  it('keeps checkout combos when clearing seats for another showtime', () => {
+    const selected = bookingDraftReducer(initialBookingDraft, {
+      type: 'seat/toggled',
+      seatId: 'A1',
+    });
+    const checkout = bookingDraftReducer(selected, {
+      type: 'combo/quantitySet',
+      comboId: 'CB01',
+      quantity: 3,
+    });
+
+    expect(bookingDraftReducer(checkout, { type: 'seats/cleared' })).toEqual({
+      seatIds: [],
+      quantities: { CB01: 3 },
+    });
   });
 });
 

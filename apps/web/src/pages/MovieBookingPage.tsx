@@ -4,6 +4,7 @@ import { CatalogStatus } from '../components/CatalogStatus';
 import { LiveSeatSelection } from '../components/LiveSeatSelection';
 import { SeatSelection } from '../components/SeatSelection';
 import { ShowtimeSelection } from '../components/ShowtimeSelection';
+import { BookingDraftProvider } from '../features/booking/bookingDraftContext';
 import {
   bookingContactId,
   movieSeatsPath,
@@ -110,7 +111,11 @@ function LiveShowtimeSeats({ showtimeId }: { showtimeId: string | null }) {
           retry={() => void layout.refetch()}
         />
       )}
-      {layout.data && !layout.isError && <LiveSeatSelection layout={layout.data} />}
+      {layout.data && !layout.isError && (
+        <BookingDraftProvider>
+          <LiveSeatSelection layout={layout.data} />
+        </BookingDraftProvider>
+      )}
     </section>
   );
 }
@@ -226,7 +231,9 @@ function PreviewMovieBookingPage({ step }: { step: 'showtimes' | 'seats' }) {
         <CatalogStatus message="Đang tải rạp và phòng…" />
       )}
       {step === 'seats' && showtime && !roomError && (
-        <SeatSelection key={showtime.id} movie={movie} showtime={showtime} />
+        <BookingDraftProvider key={showtime.id}>
+          <SeatSelection movie={movie} showtime={showtime} />
+        </BookingDraftProvider>
       )}
     </section>
   );

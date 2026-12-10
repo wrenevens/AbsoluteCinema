@@ -2,7 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { readCoreData } from '../customer/api/core';
-import { useBookingDraft } from '../features/booking/bookingDraft';
+import { useBookingDraft } from '../features/booking/bookingDraftContext';
 import {
   bookingRequest,
   type LiveBooking,
