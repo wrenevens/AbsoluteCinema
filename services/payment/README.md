@@ -1,107 +1,122 @@
-# AbsoluteCinema Payment Service — Render
+# AbsoluteCinema Payment Service
 
-Node.js 22 service with its own PostgreSQL database. Core calls this service over
-HTTPS; this service calls AP Bank's merchant API over HTTPS. Bank credentials,
-bank balances and bank ledger tables remain in the bank's Supabase deployment.
-There is no Payment Edge Function, Supabase JWT dependency, Vault or pg_cron job.
+TypeScript on Node.js 22.13+, Express 5, Knex 3/pg, Zod 4, pino and generated
+OpenAPI 3.1. The deployed API is `https://absolutecinema-payments.onrender.com/api/v1`.
+Swagger UI is `/api-docs/`, machine-readable specification `/api-docs/openapi.json`.
 
-## Deploy
+## Boundaries and contracts
 
-Use the repository-root `render.yaml` as a Render Blueprint, selecting the branch
-that contains this migration. It defines one **Free Web Service** and one **Free
-Postgres** database. The web root is `services/payment`, build is
-`npm ci --omit=dev --workspaces=false`, start is `node src/server.mjs`, and health check is `/health`.
-Migrations run transactionally at startup, before the server listens on
-`0.0.0.0:$PORT`. This works without paid pre-deploy commands, shell access or a
-separate paid worker. A standalone `package-lock.json` supports isolated builds.
+Payment owns its Render PostgreSQL database. AP Bank stays on Supabase and is
+accessed only by its scoped merchant HTTPS API; Core uses Payment's REST API.
+No Bank/Core data is read by SQL. The existing payment, refund, idempotency,
+bank-reference and signed webhook contracts are retained. Valid credentials with
+insufficient scope return 403 as required by the shared conventions.
 
-Enter the `PAY_*` values from `.env.example` in Render. The Blueprint wires the
-internal `DATABASE_URL` automatically. Use a merchant-scoped **AP Bank integration
-key**, not a Supabase service-role key. `PAY_CORE_JWKS` contains Core's public
-Ed25519 verification keys; Core retains its private signing key. Use the same
-webhook secret on both services. Provide the deployed bank frontend and Core
-callback URLs. No credentials belong in Git or a frontend environment variable.
+The public DTO whitelists payment/refund fields and the Bank status summary;
+private payer attempts, worker leases and provider errors stay server-side.
+Zod schemas in `src/schemas.ts` are shared with the OpenAPI generator.
 
-If Core is not deployed yet, explicitly set `PAY_CORE_DELIVERY_ENABLED=false`
-and omit `PAY_CORE_WEBHOOK_URL`. Bank processing and authenticated APIs still
-work, while durable callback events remain queued and unclaimed. Configure the
-real Core HTTPS callback URL and matching webhook secret, then set the flag to
-`true` to resume delivery. The default is `true` and requires the callback URL;
-a typo never silently disables delivery. Core still needs its private signing
-key, and Payment still requires the matching public JWKS and webhook secret.
+## Quality gates and deployment
 
-In Core's environment set:
+From the repository root:
 
-```dotenv
-PAYMENT_MODE=ap-bank
-PAYMENT_API_URL=https://YOUR-PAYMENT-SERVICE.onrender.com/api/v1
-PAYMENT_SERVICE_PRIVATE_JWK=YOUR-CORE-PRIVATE-ED25519-JWK
-PAYMENT_WEBHOOK_SECRET=SAME-SECRET-AS-PAY_CORE_WEBHOOK_SECRET
+```sh
+npm ci
+npm run check
+npm run test:bank
+npm run openapi:check -w services/payment
+npm run build -w apps/web
 ```
 
-Core's existing asynchronous client, guest ownership and event verification
-contract are preserved. The service doesn't accept Core customer JWTs or bank
-user JWTs as service credentials. The older simulator router is retained only
-for existing local integration tests; the production server never mounts it.
+`npm run check` runs lint, the unmodified repository format check, strict TypeScript
+and Vitest tests, including Payment's API and migration-preservation tests.
+Render's build command runs all the commands above with `&&`, so a failure stops
+deployment. Render root directory is the repository root; start command is
+`npm run start -w services/payment`. Startup runs Knex migrations before listening
+on `0.0.0.0:$PORT`. No paid pre-deploy job or separate worker is required.
 
-## Free-tier behavior
+Use root `render.yaml` for new deployments. Existing hosted environment secrets
+remain in Render. See `.env.example` for the required Bank/Core settings, pool TLS
+and paused delivery. Set `CORS_ORIGIN` to comma-separated allowed browser origins
+when browser access is required; the default accepts server-to-server requests
+and does not authorize any cross-origin browser site. Request bodies are capped
+at 16 KiB; API requests are rate-limited. Credentials and request bodies are never
+included in HTTP logs. Request and correlation IDs are accepted after validation
+and propagated to Bank requests.
 
-Render's free web service sleeps after 15 minutes without inbound traffic, and
-may restart at any time. Its timer is **not an always-running worker**. Jobs,
-operation IDs, deadlines, outbox events and retry state are stored in Postgres.
-The scheduler resumes them when the process wakes. Core's pending-payment
-reconciliation makes legitimate API requests and reuses stable operation IDs
-after timeouts. Core should keep polling an uncertain outcome, including a cold
-start that can take about a minute, rather than declaring a charge failed.
+## Knex migrations and existing data
 
-While awake, a non-overlapping worker processes a bounded batch every five
-seconds. `POST /api/v1/internal/jobs/run` with `X-Worker-Key` can request a pass
-when another backend needs to resume queued work. It is disabled unless
-`PAY_WORKER_SECRET` is configured. A health check alone never posts a payment.
-Queued webhook delivery can remain delayed while a free service sleeps.
+Committed `migrations/*.js` are the executable schema source of truth. Existing
+Knex migrations are not rewritten. Migration `20261210000100` adopts the already
+deployed `pay_*` schema by verifying its legacy migration checksum and required
+tables. It does not recreate tables, reset balances, transform references, clear
+leases, delete events or reseed data. On a fresh database, Knex executes the
+immutable `sql/001_payment_service.sql` bundle and records its legacy checksum
+for compatibility. Never edit that applied bundle: add a new Knex migration.
 
-Render permits only one active free PostgreSQL database per workspace. Check
-whether Core already occupies that slot before creating this dedicated database.
-Do not silently upgrade resources or point this service at the bank database.
-Free Postgres expires after **30 days** and has no managed backups. Plan exports
-around the school demonstration date. See [Render free instances](https://render.com/docs/free)
-and [deployment commands](https://render.com/docs/deploys).
+The legacy simulator `payment.*` schema is retained for local Core integration;
+the Bank adapter uses the modular `pay_*` schemas documented in
+`docs/database/payment.dbml`. There are no cross-service foreign keys.
 
-## Existing data and cutover
+```sh
+npm run db:migrate -w services/payment
+npm run db:seed -w services/payment
+```
 
-No live data is moved or deleted automatically. If the Supabase Payment tables
-were never deployed, start with the empty Render database. If they contain data:
+The Payment seed inserts missing reference-client data only. It never resets
+financial rows or reactivates a disabled client. The adoption migration's
+`down()` intentionally retains financial tables and the legacy checksum marker;
+rolling its Knex history entry back permits re-adoption and older application
+binaries to read the same records. Do not use destructive legacy-schema rollback
+or a database reset as an application deployment rollback.
 
-1. Pause new payment requests and stop the old Payment worker to take a stable
-   snapshot. Keep AP Bank running.
-2. Run `npm run db:export -- /secure/path/payment.json` with
-   `PAY_DATA_SOURCE_DATABASE_URL` set to the old Payment database connection.
-   The exporter reads only the explicit `pay_*` Payment tables. It does not read
-   bank/Auth/Core tables or export bank integration credentials.
-3. Unset that source override, set `DATABASE_URL` to the new Render database and
-   run `npm run db:import -- /secure/path/payment.json`. Import requires an empty
-   destination, checks the snapshot, and restores all rows in one transaction.
-   Stable payment/provider/event IDs survive; abandoned process leases are reset.
-4. Configure `PAY_BANK_KEY` in Render, change Core's `PAYMENT_API_URL`, then resume
-   checkout. Verify a payment, its booking confirmation and a refund before
-   retiring the old deployment. Retain the old data until verification is done.
+Tests populate legacy payments, provider operations, refunds, idempotency records
+and the outbox, migrate through Knex/pg using PostgreSQL protocol, and compare
+every financial row before and after. An unknown legacy checksum fails safely.
+Snapshot import is allowed only into an empty destination and preserves IDs and
+JSON payloads while resetting process leases; it never deletes source data.
 
-The same export/import tools can back up and restore Render Payment records.
-Exports contain financial records: store them outside Git. Because the Blueprint
-disables public database access, a local export needs temporary authorization
-for your exact client IP or another approved private-network execution path.
-The import never overwrites a populated database, and neither tool deletes data.
+## Core not hosted yet
 
-## Local checks
+Set `PAY_CORE_DELIVERY_ENABLED=false` and omit `PAY_CORE_WEBHOOK_URL` until Core
+has a real HTTPS callback URL. Events remain durable and unclaimed. Configure
+Core with its private Ed25519 signing JWK, `PAYMENT_MODE=ap-bank`,
+`PAYMENT_API_URL=https://absolutecinema-payments.onrender.com/api/v1` and the same
+webhook secret. Payment holds public JWKS only. Enable callback delivery after
+Core's webhook is deployed; no substitute callback destination is used.
 
-From this directory, run `npm ci --workspaces=false` and `npm test --workspaces=false`.
-The tests use two distinct embedded PostgreSQL databases for Bank and Payment,
-the bank's production SQL, real payment state transitions and an actual Node
-HTTP listener. They also exercise migration privileges, leases, refunds, HMAC,
-snapshot restoration and restart behavior. Hosted network/database behavior
-still needs a Render deployment smoke test.
+## Local simulator
 
-For a local service, copy `.env.example` to `.env`, set `NODE_ENV=development`,
-`PAY_LOCAL=true` and the appropriate PostgreSQL/HTTP endpoints, then `npm start`.
-SQL migrations are forward-only and checksummed. The service does not require
-superuser, role-creation or extension-installation privileges.
+Docker Compose explicitly selects `PAYMENT_MODE=simulated`, preserving the
+existing local Core capture/refund workflow with `SERVICE_API_KEY`. The simulator
+is refused in production. To test the bank-backed adapter locally, select
+`PAYMENT_MODE=ap-bank`, set the documented `PAY_*` values and use an isolated
+Payment PostgreSQL database. HTTP/TLS-disabled development requires both
+`PAY_LOCAL=true` and a non-production environment.
+
+## OpenAPI and tests
+
+```sh
+npm run openapi:generate -w services/payment
+npm run openapi:check -w services/payment
+npm run test:payments
+```
+
+OpenAPI is generated from the request/response Zod schemas and validated with
+Redocly. Vitest/Supertest exercise the real Express router. Bank financial tests
+execute the unchanged Bank production SQL in a separate embedded database.
+
+## Free Render behavior and backups
+
+Free web services sleep while idle, delaying jobs and callbacks. Queued work
+resumes on wake; Core must reconcile uncertain timeouts with stable references.
+Free PostgreSQL expires after 30 days and has no managed backups. The currently
+displayed expiry is 9 January 2027. Export records before expiry or arrange an
+approved hosting change. See https://render.com/docs/free.
+
+`npm run db:export -w services/payment -- /secure/payment.json` and `db:import`
+use the same Knex/pg adapter. Source override `PAY_DATA_SOURCE_DATABASE_URL` is
+export-only. Backups exclude Bank credentials but contain private financial
+records; keep them outside Git. Public database networking remains blocked, so
+run exports through an authorized private connection. No hosting change grants
+blanket internet database access.

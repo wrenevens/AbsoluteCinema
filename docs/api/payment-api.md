@@ -1,5 +1,6 @@
 # Payment Service API v1
 
+Implementation: TypeScript, Express 5, Knex 3/pg and Zod 4.
 Hosting: standalone Node.js on Render, using a dedicated Render PostgreSQL database.
 Base: `https://<payment-service>.onrender.com/api/v1`.
 
@@ -59,3 +60,13 @@ Render cold starts may exceed Core's HTTP timeout. Timeouts are uncertain
 outcomes: retry/reconcile using the same references. Financial operations and
 webhook effects are idempotent; delivery is at least once. Jobs survive process
 termination, but a free Render service does not execute them while asleep.
+
+
+OpenAPI 3.1 is generated from the runtime Zod schemas and served at `/api-docs/`
+and `/api-docs/openapi.json`. Valid service JWTs lacking the required scope return
+403; invalid JWTs return 401. Unknown body fields return 422. Global API limiting
+returns 429. The body limit is 16 KiB. `X-Request-ID` and `X-Correlation-ID` are
+validated and propagated. Browser origins must be listed in `CORS_ORIGIN`.
+
+Core is currently not hosted: `PAY_CORE_DELIVERY_ENABLED=false` leaves callback
+events queued. Enable delivery after configuring the real Core callback URL.

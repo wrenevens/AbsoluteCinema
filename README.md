@@ -352,3 +352,14 @@ No migration or backend contract was changed.
 ## Payment Service on Render
 
 The Payment backend now runs independently in `services/payment/`, using its own Render PostgreSQL database. AP Bank stays on Supabase. Follow [the deployment and cutover guide](services/payment/README.md) and the repository-root `render.yaml`.
+
+## Bank-backed Payment Service on Render
+
+Payment uses TypeScript/tsx, Express 5, Zod 4, Knex 3 with pg, pino, and generated
+OpenAPI 3.1. AP Bank remains a separate Supabase deployment. See
+[Payment setup and safe migration](services/payment/README.md).
+
+Render builds from the repository root and runs `npm ci`, `npm run check`, Bank
+regressions, Payment OpenAPI validation and the SPA build before starting Payment.
+Do not deploy a commit that fails these gates. Docker Compose explicitly selects
+the existing development-only simulator; Render defaults to the bank-backed API.

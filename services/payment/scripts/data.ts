@@ -1,7 +1,7 @@
 import { config as dotenv } from 'dotenv';
 import { readFile, writeFile } from 'node:fs/promises';
-import { connectDatabase } from '../src/database.mjs';
-import { exportSnapshot, importSnapshot } from '../src/snapshots.mjs';
+import { connectDatabase } from '../src/database.js';
+import { exportSnapshot, importSnapshot } from '../src/snapshots.js';
 dotenv({ path: new URL('../../../.env', import.meta.url), quiet: true });
 dotenv({ quiet: true });
 const [command, file] = process.argv.slice(2);
@@ -13,7 +13,14 @@ if (command === 'import' && process.env.PAY_DATA_SOURCE_DATABASE_URL)
   throw Error('Unset PAY_DATA_SOURCE_DATABASE_URL before importing into the destination database');
 const sql = connectDatabase({
   databaseUrl: url,
-  sslMode: process.env.DATABASE_SSL_MODE ?? 'require',
+  sslMode:
+    process.env.DATABASE_SSL_MODE === 'verify-full'
+      ? 'verify-full'
+      : process.env.DATABASE_SSL_MODE === 'disable' &&
+          process.env.PAY_LOCAL === 'true' &&
+          process.env.NODE_ENV !== 'production'
+        ? 'disable'
+        : 'require',
 });
 try {
   if (command === 'export') {

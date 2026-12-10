@@ -1,5 +1,15 @@
+import type { PaymentDatabase, Row } from './models.js';
+export interface Snapshot {
+  checksum: string;
+  payload: string;
+}
+interface SnapshotData {
+  format: number;
+  exportedAt: string;
+  tables: Record<string, Row[]>;
+}
 import { createHash } from 'node:crypto';
-import { migrate } from './migrate.mjs';
+import { migrate } from './migrate.js';
 
 const tables = [
   'pay_access.client',
@@ -11,21 +21,21 @@ const tables = [
   'pay_ops.audit',
   'pay_ops.case_record',
 ];
-export async function exportSnapshot(sql) {
-  const data = { format: 1, exportedAt: new Date().toISOString(), tables: {} };
+export async function exportSnapshot(sql: PaymentDatabase): Promise<Snapshot> {
+  const data: SnapshotData = { format: 1, exportedAt: new Date().toISOString(), tables: {} };
   await sql.begin('isolation level repeatable read read only', async (tx) => {
     for (const name of tables) data.tables[name] = await tx.unsafe(`select * from ${name}`);
   });
   const payload = JSON.stringify(data);
   return { checksum: createHash('sha256').update(payload).digest('hex'), payload };
 }
-export async function importSnapshot(sql, snapshot) {
+export async function importSnapshot(sql: PaymentDatabase, snapshot: Snapshot) {
   if (
     typeof snapshot?.payload !== 'string' ||
     createHash('sha256').update(snapshot.payload).digest('hex') !== snapshot.checksum
   )
     throw Error('Backup checksum mismatch');
-  const data = JSON.parse(snapshot.payload);
+  const data = JSON.parse(snapshot.payload) as SnapshotData;
   if (
     data.format !== 1 ||
     !data.tables ||

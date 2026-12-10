@@ -1,7 +1,7 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 
-export async function migrate(sql, folder = new URL('../sql/', import.meta.url)) {
+export async function migrate(sql, folder = new URL('../../sql/', import.meta.url)) {
   return sql.begin(async (transaction) => {
     await transaction.unsafe(
       "select pg_advisory_xact_lock(hashtextextended('absolute-cinema-payment-migrations',0))",

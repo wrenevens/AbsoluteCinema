@@ -1,8 +1,9 @@
 import { createServer } from 'node:net';
-import postgres from 'postgres';
+import knex from 'knex';
+import { databaseAdapter } from '../../src/database.js';
 
 // Local-only PostgreSQL protocol transport. SQL parsing, OID descriptions and
-// execution are performed by PGlite; the production postgres.js client performs
+// execution are performed by PGlite; the production Knex/pg client performs
 // its real parameter serialization, unlike the direct embedded-DB adapter.
 export async function postgresWire(db) {
   const sockets = new Set();
@@ -56,22 +57,23 @@ export async function postgresWire(db) {
     });
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const sql = postgres({
-    host: '127.0.0.1',
-    port: server.address().port,
-    user: 'postgres',
-    database: 'postgres',
-    ssl: false,
-    max: 1,
-    prepare: false,
-    fetch_types: false,
-    connect_timeout: 5,
-    onnotice: () => {},
+  const client = knex({
+    client: 'pg',
+    connection: {
+      host: '127.0.0.1',
+      port: server.address().port,
+      user: 'postgres',
+      database: 'postgres',
+      ssl: false,
+    },
+    pool: { min: 0, max: 1 },
+    acquireConnectionTimeout: 5000,
   });
+  const sql = databaseAdapter(client);
   return {
     sql,
     async close() {
-      await sql.end({ timeout: 1 });
+      await client.destroy();
       for (const socket of sockets) socket.destroy();
       await new Promise((resolve) => server.close(resolve));
     },

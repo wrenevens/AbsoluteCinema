@@ -1,9 +1,20 @@
+import type { Scheduler } from './models.js';
 export function createScheduler(
-  run,
-  { interval = 5000, onError = () => {}, setTimer = setTimeout, clearTimer = clearTimeout } = {},
-) {
-  let timer,
-    active,
+  run: () => Promise<unknown>,
+  {
+    interval = 5000,
+    onError = (_error: unknown) => {},
+    setTimer = setTimeout,
+    clearTimer = clearTimeout,
+  }: {
+    interval?: number;
+    onError?: (error: unknown) => void;
+    setTimer?: typeof setTimeout;
+    clearTimer?: typeof clearTimeout;
+  } = {},
+): Scheduler {
+  let timer: ReturnType<typeof setTimeout> | undefined,
+    active: Promise<void> | undefined,
     stopping = false;
   function schedule() {
     if (!stopping) {
@@ -11,7 +22,7 @@ export function createScheduler(
       timer.unref?.();
     }
   }
-  async function tick() {
+  async function tick(): Promise<void> {
     if (stopping) return;
     if (active) return active;
     if (timer) {
@@ -20,9 +31,8 @@ export function createScheduler(
     }
     active = Promise.resolve()
       .then(run)
-      .catch((error) => {
-        onError(error);
-      })
+      .then(() => {})
+      .catch(onError)
       .finally(() => {
         active = undefined;
         schedule();

@@ -1,4 +1,14 @@
-import { hmac } from './security.mjs';
+import type {
+  BankOutcome,
+  BankProvider,
+  PaymentJob,
+  RefundJob,
+  OutboxJob,
+  Worker,
+} from './models.js';
+import type { PaymentStore } from './store.js';
+import { errorCode } from './errors.js';
+import { hmac } from './security.js';
 
 export function createWorker({
   store,
@@ -7,21 +17,37 @@ export function createWorker({
   deliveryEnabled = true,
   fetcher = fetch,
   now = () => Date.now(),
-}) {
-  async function operation(payment, kind, reference, execute) {
-    const op = await store.worker('operation', { id: payment.id, kind, reference });
+}: {
+  store: PaymentStore;
+  bank: BankProvider;
+  webhooks: Record<string, { url?: string; secret: string }>;
+  deliveryEnabled?: boolean;
+  fetcher?: typeof fetch;
+  now?: () => number;
+}): Worker {
+  async function operation(
+    payment: { id: string },
+    kind: string,
+    reference: string,
+    execute: (id: string) => Promise<BankOutcome>,
+  ): Promise<BankOutcome> {
+    const op = await store.worker<{ id: string; result?: BankOutcome }>('operation', {
+      id: payment.id,
+      kind,
+      reference,
+    });
     if (op.result) return op.result;
     const result = await execute(op.id);
     await store.worker('operation_result', { id: op.id, result });
     return result;
   }
-  async function processPayment(payment) {
-    let result;
+  async function processPayment(payment: PaymentJob) {
+    let result: BankOutcome;
     try {
       try {
         result = await bank.status(payment);
       } catch (error) {
-        if (error.code !== 'PROVIDER_NOT_FOUND') throw error;
+        if (errorCode(error) !== 'PROVIDER_NOT_FOUND') throw error;
         if (Date.parse(payment.expires_at) <= now()) {
           // Bank enforces the same deadline, including delayed create requests.
           result = { status: 'expired', id: payment.bank_reference };
@@ -51,19 +77,19 @@ export function createWorker({
       await store.worker('payment_error', {
         id: payment.id,
         lease: payment.lease_id,
-        error: error.code || 'PROVIDER_UNAVAILABLE',
+        error: errorCode(error) || 'PROVIDER_UNAVAILABLE',
       });
     }
   }
-  async function payments(id) {
-    const batch = await store.worker('claim_payments', id ? { id } : {});
+  async function payments(id?: string) {
+    const batch = await store.worker<PaymentJob[]>('claim_payments', id ? { id } : {});
     // Small concurrency cap bounds bank connections, CPU and function duration.
     for (let i = 0; i < batch.length; i += 2)
       await Promise.all(batch.slice(i, i + 2).map(processPayment));
     return batch.length;
   }
   async function refunds() {
-    const batch = await store.worker('claim_refunds');
+    const batch = await store.worker<RefundJob[]>('claim_refunds');
     for (const refund of batch) {
       try {
         const result = await operation({ id: refund.payment_id }, 'refund', refund.id, () =>
@@ -74,7 +100,7 @@ export function createWorker({
         await store.worker('refund_result', {
           id: refund.id,
           lease: refund.lease_id,
-          error: error.code || 'PROVIDER_UNAVAILABLE',
+          error: errorCode(error) || 'PROVIDER_UNAVAILABLE',
         });
       }
     }
@@ -83,7 +109,7 @@ export function createWorker({
   async function events() {
     // A not-yet-hosted Core must leave durable events unclaimed for later delivery.
     if (!deliveryEnabled) return 0;
-    const batch = await store.worker('claim_events');
+    const batch = await store.worker<OutboxJob[]>('claim_events');
     for (const event of batch) {
       try {
         const target = webhooks[event.client_id];

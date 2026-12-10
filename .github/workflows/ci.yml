@@ -37,19 +37,14 @@ jobs:
         run: npm test
 
   payment-acceptance:
-    name: Standalone Payment PostgreSQL and HTTP acceptance
+    name: Payment contracts and generated OpenAPI
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: services/payment
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: services/payment/package-lock.json
-      - name: Install standalone dependencies
-        run: npm ci --workspaces=false
-      - name: Payment and bank contract acceptance
-        run: node --test tests/*.acceptance.mjs
+      - run: npm ci
+      - run: npm run test:payments
+      - run: npm run openapi:check -w services/payment

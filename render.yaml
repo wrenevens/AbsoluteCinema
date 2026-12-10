@@ -4,9 +4,9 @@ services:
     name: absolutecinema-payments
     runtime: node
     plan: free
-    rootDir: services/payment
-    buildCommand: npm ci --omit=dev --workspaces=false
-    startCommand: node src/server.mjs
+    rootDir: .
+    buildCommand: npm ci && npm run check && npm run test:bank && npm run openapi:check -w services/payment && npm run build -w apps/web
+    startCommand: npm run start -w services/payment
     healthCheckPath: /health
     autoDeployTrigger: 'off'
     envVars:

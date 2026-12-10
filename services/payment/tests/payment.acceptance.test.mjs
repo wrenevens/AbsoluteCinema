@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict';
-import { before, after, test } from 'node:test';
+import { beforeAll as before, afterAll as after, test } from 'vitest';
+import pino from 'pino';
+import { testHandler } from './fixtures/http.mjs';
+import { createApp } from '../src/app.js';
 import { randomUUID } from 'node:crypto';
 import { createPaymentDatabase } from './fixtures/payment-db.mjs';
 import { createLocalBank } from './fixtures/bank.mjs';
-import { PaymentStore } from '../src/store.mjs';
-import { APBank } from '../src/bank.mjs';
-import { createWorker } from '../src/worker.mjs';
-import { createHandler } from '../src/api.mjs';
-import { hmac } from '../src/security.mjs';
+import { PaymentStore } from '../src/store.js';
+import { APBank } from '../src/bank.js';
+import { createWorker } from '../src/worker.js';
+import { hmac } from '../src/security.js';
 
 let paymentDb,
   bank,
@@ -124,13 +126,19 @@ before(async () => {
   const keys = await crypto.subtle.generateKey({ name: 'Ed25519' }, true, ['sign', 'verify']);
   privateKey = keys.privateKey;
   jwks = { keys: [{ ...(await crypto.subtle.exportKey('jwk', keys.publicKey)), kid: 'test-1' }] };
-  handler = createHandler({
-    store,
-    bank: provider,
-    worker,
-    jwks,
-    workerSecret: 'worker-secret-at-least-thirty-two-bytes',
-  });
+  handler = testHandler(
+    createApp({
+      routes: {
+        store,
+        bank: provider,
+        worker,
+        jwks,
+      },
+      ready: async () => {},
+      logger: pino({ level: 'silent' }),
+      rateLimitMax: 10000,
+    }),
+  );
 });
 after(async () => {
   await bank?.db.close();
@@ -316,7 +324,7 @@ test('unauthorized JWTs, wrong audience, excessive TTL and wrong scope reject', 
       body: '{}',
     }),
   );
-  assert.equal(res.status, 401);
+  assert.equal(res.status, 403);
 });
 test('Payment and Bank use separate databases with no shared schemas', async () => {
   for (const name of ['ap_ledger.balance', 'ap_accounts.account', 'auth.users', 'core.bookings'])
