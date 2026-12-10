@@ -13,6 +13,54 @@ import { pathToFileURL } from 'node:url';
 import { exportSnapshot, importSnapshot } from '../src/snapshots.mjs';
 import { randomUUID } from 'node:crypto';
 import { createRuntime } from '../src/runtime.mjs';
+import { postgresWire } from './fixtures/postgres-wire.mjs';
+import { PaymentStore } from '../src/store.mjs';
+
+test('production PostgreSQL driver preserves JSON objects through dispatch, workers and snapshot import', async () => {
+  const source = await PGlite.create(),
+    destination = await PGlite.create();
+  const origin = await postgresWire(source),
+    target = await postgresWire(destination);
+  try {
+    await migrate(origin.sql);
+    const store = new PaymentStore(origin.sql, origin.sql);
+    const input = {
+      bookingId: randomUUID(),
+      amount: 15000,
+      currency: 'VND',
+      description: 'Actual driver JSON round trip',
+      expiresAt: new Date(Date.now() + 240000).toISOString(),
+      key: randomUUID(),
+    };
+    const payment = await store.dispatch('absolute-cinema-core', 'create', input);
+    assert.equal(payment.amount, input.amount);
+    const claimed = await store.worker('claim_payments', { id: payment.id });
+    assert.equal(claimed.length, 1);
+    assert.equal(claimed[0].id, payment.id);
+    const backup = await exportSnapshot(origin.sql);
+    await importSnapshot(target.sql, backup);
+    const restored = await new PaymentStore(target.sql, target.sql).dispatch(
+      'absolute-cinema-core',
+      'get',
+      { id: payment.id },
+    );
+    assert.equal(restored.bookingId, input.bookingId);
+    assert.equal(restored.amount, input.amount);
+    assert.equal(
+      (
+        await target.sql.unsafe('select description from pay_checkout.payment where id=$1', [
+          payment.id,
+        ])
+      )[0].description,
+      input.description,
+    );
+  } finally {
+    await origin.close();
+    await target.close();
+    await source.close();
+    await destination.close();
+  }
+});
 
 test('deployment before Core preserves unclaimed events and delivers them after enabling the callback', async () => {
   const db = await PGlite.create(),

@@ -4,7 +4,7 @@ Date: 10 December 2026 (Asia/Saigon).
 
 ## Result
 
-- Payment acceptance: **23 passed**.
+- Payment acceptance: **24 passed**.
 - AP Bank regression: **14 passed**; bank source and hosted deployment unchanged.
 - Latest group-branch repository tests: **310 passed**.
 - ESLint, TypeScript typecheck and cinema production build: passed.
@@ -98,3 +98,21 @@ prerequisites for live payment acceptance.
   external access blocked. Its displayed expiry is 9 January 2027.
 - The web-service creation form is prepared; it has not been submitted. Core
   is not deployed, so hosted end-to-end callback verification remains pending.
+
+
+## Hosted deployment fix
+
+Live authenticated checkout exposed double encoding of JSON by postgres.js when
+already serialized strings were bound directly as jsonb. Payment dispatch, worker
+commands and snapshot import now bind text before casting to jsonb. A regression
+uses the production PostgreSQL client against PostgreSQL wire protocol backed by
+PGlite, exercising parameter OID negotiation, real serialization, worker claims
+and snapshot restoration. All 24 Payment tests passed after this fix.
+
+The development PC clock was about 102 seconds ahead of Render. Hosted smoke
+tokens use observed HTTPS server time; production JWT lifetime and clock-skew
+validation remain strict. No system clock or authentication protection changed.
+
+The Bank extension and AbsoluteCinema merchant integration have now been applied
+with user approval. The merchant starts at zero balance with no staff privileges.
+The scoped credential is configured in Render and was not printed or committed.

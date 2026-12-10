@@ -63,7 +63,7 @@ export async function importSnapshot(sql, snapshot) {
           const values = columns.map((column) => `record."${column}"`).join(',');
           // Postgres casts timestamps, UUIDs and nested JSON through the actual row type.
           await tx.unsafe(
-            `insert into ${name}(${names}) select ${values} from jsonb_populate_record(null::${name},$1::jsonb) record`,
+            `insert into ${name}(${names}) select ${values} from jsonb_populate_record(null::${name},$1::text::jsonb) record`,
             [JSON.stringify(row)],
           );
         }
