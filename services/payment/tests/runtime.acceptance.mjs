@@ -12,6 +12,67 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { exportSnapshot, importSnapshot } from '../src/snapshots.mjs';
 import { randomUUID } from 'node:crypto';
+import { createRuntime } from '../src/runtime.mjs';
+
+test('deployment before Core preserves unclaimed events and delivers them after enabling the callback', async () => {
+  const db = await PGlite.create(),
+    sql = databaseAdapter(db);
+  let deliveries = [];
+  const config = {
+    bankUrl: 'https://bank.example.com',
+    bankPublicKey: 'public',
+    bankKey: '00000000-0000-4000-8000-000000000001.' + 'a'.repeat(64),
+    bankAppUrl: 'https://bank.vercel.app',
+    interval: 5000,
+    jwks: { keys: [] },
+    webhookSecret: 's'.repeat(32),
+    webhookDeliveryEnabled: false,
+  };
+  try {
+    const paused = await createRuntime({
+      sql,
+      config,
+      webhookFetcher: async () => {
+        throw Error('Delivery must not be attempted before Core is hosted');
+      },
+    });
+    const eventId = randomUUID();
+    await db.query(
+      "insert into pay_delivery.outbox(id,client_id,aggregate_id,type,payload) values($1,'absolute-cinema-core',$2,'payment.succeeded','{}')",
+      [eventId, randomUUID()],
+    );
+    assert.deepEqual(await paused.worker.run(), { payments: 0, refunds: 0, events: 0 });
+    const queued = (await db.query('select * from pay_delivery.outbox where id=$1', [eventId]))
+      .rows[0];
+    assert.equal(queued.attempts, 0);
+    assert.equal(queued.lease_id, null);
+    assert.equal(queued.delivered_at, null);
+    const resumed = await createRuntime({
+      sql,
+      config: {
+        ...config,
+        webhookDeliveryEnabled: true,
+        webhookUrl: 'https://core.example.com/events',
+      },
+      webhookFetcher: async (url, init) => {
+        deliveries.push({ url, event: JSON.parse(init.body), headers: init.headers });
+        return new Response(null, { status: 204 });
+      },
+    });
+    assert.equal(await resumed.worker.events(), 1);
+    assert.equal(await resumed.worker.events(), 0);
+    assert.equal(deliveries.length, 1);
+    assert.equal(deliveries[0].event.eventId, eventId);
+    assert.match(deliveries[0].headers['X-Webhook-Signature'], /^v1=[0-9a-f]{64}$/);
+    assert.notEqual(
+      (await db.query('select delivered_at from pay_delivery.outbox where id=$1', [eventId]))
+        .rows[0].delivered_at,
+      null,
+    );
+  } finally {
+    await db.close();
+  }
+});
 
 test('portable migrations apply once on a database with no Supabase roles or extensions', async () => {
   const db = await PGlite.create(),
@@ -148,6 +209,22 @@ test('configuration rejects bank database reuse, private signing keys and missin
     PAY_CORE_WEBHOOK_SECRET: 's'.repeat(32),
   };
   assert.equal(settings(valid).port, 3001);
+  assert.equal(settings(valid).webhookDeliveryEnabled, true);
+  const beforeCore = { ...valid, PAY_CORE_WEBHOOK_URL: '', PAY_CORE_DELIVERY_ENABLED: 'false' };
+  assert.equal(settings(beforeCore).webhookDeliveryEnabled, false);
+  assert.equal(settings(beforeCore).webhookUrl, undefined);
+  assert.throws(
+    () => settings({ ...beforeCore, PAY_CORE_DELIVERY_ENABLED: 'true' }),
+    /Missing PAY_CORE_WEBHOOK_URL/,
+  );
+  assert.throws(
+    () => settings({ ...beforeCore, PAY_CORE_DELIVERY_ENABLED: 'typo' }),
+    /must be true or false/,
+  );
+  assert.throws(
+    () => settings({ ...beforeCore, PAY_CORE_WEBHOOK_URL: 'http://example.com' }),
+    /HTTPS/,
+  );
   assert.throws(
     () =>
       settings({

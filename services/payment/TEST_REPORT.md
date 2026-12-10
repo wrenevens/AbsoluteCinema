@@ -4,7 +4,7 @@ Date: 10 December 2026 (Asia/Saigon).
 
 ## Result
 
-- Payment acceptance: **22 passed**.
+- Payment acceptance: **23 passed**.
 - AP Bank regression: **14 passed**; bank source and hosted deployment unchanged.
 - Latest group-branch repository tests: **310 passed**.
 - ESLint, TypeScript typecheck and cinema production build: passed.
@@ -80,3 +80,21 @@ PostgreSQL expires after 30 days, has no managed backups, and is limited to one
 active free database per workspace. The Blueprint does not provision paid
 resources. A bank API integration key and the versioned checkout/refund API are
 prerequisites for live payment acceptance.
+
+## Deployment before Core is hosted � 10 December 2026
+
+- Added explicit `PAY_CORE_DELIVERY_ENABLED=false` configuration. Callback events
+  remain queued without leases or delivery attempts; enabling a real callback
+  delivers the original stable event ID with its HMAC signature.
+- All 23 Payment acceptance cases passed after this change. Lint, typechecking,
+  and the official Render Blueprint schema validation also passed.
+- A separately executed Bank merchant bootstrap check passed: zero starting
+  funds, no staff role, one scoped integration key, audit records and rejection
+  of duplicate live-key issuance. It uses production Bank SQL in an isolated DB.
+- Bank frontend verified at https://ap-bank.vercel.app/. The existing Supabase
+  bank currently lacks migration 010; its installation and merchant credential
+  issuance are prepared and await action-time approval.
+- Render PostgreSQL is Available in Singapore on Free, PostgreSQL 17.12, with
+  external access blocked. Its displayed expiry is 9 January 2027.
+- The web-service creation form is prepared; it has not been submitted. Core
+  is not deployed, so hosted end-to-end callback verification remains pending.

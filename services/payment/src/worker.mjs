@@ -1,6 +1,13 @@
 import { hmac } from './security.mjs';
 
-export function createWorker({ store, bank, webhooks, fetcher = fetch, now = () => Date.now() }) {
+export function createWorker({
+  store,
+  bank,
+  webhooks,
+  deliveryEnabled = true,
+  fetcher = fetch,
+  now = () => Date.now(),
+}) {
   async function operation(payment, kind, reference, execute) {
     const op = await store.worker('operation', { id: payment.id, kind, reference });
     if (op.result) return op.result;
@@ -74,6 +81,8 @@ export function createWorker({ store, bank, webhooks, fetcher = fetch, now = () 
     return batch.length;
   }
   async function events() {
+    // A not-yet-hosted Core must leave durable events unclaimed for later delivery.
+    if (!deliveryEnabled) return 0;
     const batch = await store.worker('claim_events');
     for (const event of batch) {
       try {

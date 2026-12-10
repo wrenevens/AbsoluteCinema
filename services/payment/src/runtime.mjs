@@ -25,6 +25,7 @@ export async function createRuntime({
     store,
     bank,
     webhooks: { 'absolute-cinema-core': { url: config.webhookUrl, secret: config.webhookSecret } },
+    deliveryEnabled: config.webhookDeliveryEnabled,
     fetcher: webhookFetcher,
   });
   const scheduler = createScheduler(() => worker.run(), {

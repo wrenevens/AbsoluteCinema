@@ -37,6 +37,14 @@ export function settings(env = process.env) {
   const webhookSecret = required('PAY_CORE_WEBHOOK_SECRET');
   if (webhookSecret.length < 32)
     throw Error('PAY_CORE_WEBHOOK_SECRET requires at least 32 characters');
+  const deliveryFlag = env.PAY_CORE_DELIVERY_ENABLED ?? 'true';
+  if (!['true', 'false'].includes(deliveryFlag))
+    throw Error('PAY_CORE_DELIVERY_ENABLED must be true or false');
+  const webhookDeliveryEnabled = deliveryFlag === 'true';
+  const webhookUrl =
+    webhookDeliveryEnabled || env.PAY_CORE_WEBHOOK_URL?.trim()
+      ? httpsUrl('PAY_CORE_WEBHOOK_URL')
+      : undefined;
   const workerSecret = env.PAY_WORKER_SECRET?.trim();
   if (workerSecret && workerSecret.length < 32)
     throw Error('PAY_WORKER_SECRET requires at least 32 characters');
@@ -62,7 +70,8 @@ export function settings(env = process.env) {
     bankUrl: httpsUrl('PAY_BANK_URL'),
     bankAppUrl: httpsUrl('PAY_BANK_APP_URL'),
     bankPublicKey: required('PAY_BANK_PUBLISHABLE_KEY'),
-    webhookUrl: httpsUrl('PAY_CORE_WEBHOOK_URL'),
+    webhookUrl,
+    webhookDeliveryEnabled,
     webhookSecret,
   };
 }

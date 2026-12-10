@@ -22,6 +22,14 @@ Ed25519 verification keys; Core retains its private signing key. Use the same
 webhook secret on both services. Provide the deployed bank frontend and Core
 callback URLs. No credentials belong in Git or a frontend environment variable.
 
+If Core is not deployed yet, explicitly set `PAY_CORE_DELIVERY_ENABLED=false`
+and omit `PAY_CORE_WEBHOOK_URL`. Bank processing and authenticated APIs still
+work, while durable callback events remain queued and unclaimed. Configure the
+real Core HTTPS callback URL and matching webhook secret, then set the flag to
+`true` to resume delivery. The default is `true` and requires the callback URL;
+a typo never silently disables delivery. Core still needs its private signing
+key, and Payment still requires the matching public JWKS and webhook secret.
+
 In Core's environment set:
 
 ```dotenv
