@@ -26,7 +26,7 @@ export function createBankPaymentClient(options: { url: string; privateJwk: stri
       .setIssuedAt().setExpirationTime('60s').setJti(randomUUID()).sign(signingKey);
     let response: Response;
     try {
-      // Preserve /functions/v1/payments-api/api/v1 in a hosted base URL.
+      // Preserve the configured /api/v1 base path on the standalone Payment service.
       response = await (options.fetcher ?? fetch)(options.url.replace(/\/+$/, '') + path, {
         method, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', ...(key ? { 'Idempotency-Key': key } : {}) },
         body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(15000),

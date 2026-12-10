@@ -1,77 +1,61 @@
-# Payment Service API — Draft Contract
+# Payment Service API v1
 
-| Property | Value |
-|---|---|
-| Service | Payment (`@cinema/payment`) |
-| Base URL | `http://localhost:3001/api/v1` |
-| Status | `[ONWORKING WITH THE .dbml, NEED UPDATE SOON]` |
-| Prerequisite | [conventions.md](./conventions.md) |
-| Schema reference | [payment.dbml](../database/payment.dbml) |
+Hosting: standalone Node.js on Render, using a dedicated Render PostgreSQL database.
+Base: `https://<payment-service>.onrender.com/api/v1`.
 
-The database schema is installed by
-`services/payment/migrations/20261130120001_create_payment_schema.js`, but the
-HTTP contract below is **not frozen**. Do not treat it as final until the booking
-and payment state machines are agreed.
+AP Bank remains an external HTTP provider. Payment never queries the bank's
+Supabase tables, and Core never queries Payment tables.
 
----
-
-## 1. Owned data
-
-| Table | Purpose |
-|---|---|
-| `payment.payments` | One payment attempt per logical booking id (`booking_id`). |
-| `payment.outbox_events` | Transactional outbox; `id` is the webhook event id. |
-
-Booking identifiers are logical UUID references to `cinema_core_db.core.bookings.id`.
-**There is no cross-database foreign key and Payment must never query Core's DB.**
-
-## 2. Planned endpoints (unfrozen)
-
-| Method | Path | Access | Notes |
+| Method | Path | Required service scope | Result |
 |---|---|---|---|
-| POST | `/payments` | Service token or customer | Requires `Idempotency-Key`; creates a pending payment. |
-| GET | `/payments/:paymentId` | Service token | Returns status only. |
-| POST | `/webhooks/payment-provider` | HMAC signature | Provider callback; verifies timestamp, event id and raw-body signature. |
+| POST | `/payments` | `payments:create` | Create/replay a fixed-amount checkout; `Idempotency-Key` UUID required. |
+| GET | `/payments/:id` | `payments:read` | Read stored status and QR details. |
+| POST | `/payments/:id/sync` | `payments:write` | Request a bounded provider refresh. |
+| POST | `/payments/:id/cancel` | `payments:write` | Request cancellation; a completed transfer stays successful. |
+| POST | `/payments/:id/refunds` | `refunds:create` | Queue a partial/full refund; `Idempotency-Key` UUID required. |
+| GET | `/refunds/:id` | `payments:read` | Read refund progress. |
+| POST | `/internal/jobs/run` | `X-Worker-Key` | Optional authenticated background pass, returns `202`. |
+| GET | `/health` (outside `/api/v1`) | Public | Process health; no financial mutations. |
+| GET | `/ready` (outside `/api/v1`) | Public | PostgreSQL readiness, `200`/`503`. |
 
-Money is an integer amount in VND. Success/error envelopes and status codes follow
-conventions §4. Domain codes reserved for later: `PAYMENT_FAILED`,
-`IDEMPOTENCY_CONFLICT`, `PAYMENT_ALREADY_CAPTURED`.
+Core signs Ed25519 service JWTs with issuer `core-service`, subject
+`absolute-cinema-core`, audience `payment-service`, `iat`, `exp`, UUID `jti`, key
+ID and the required scope array. Maximum lifetime is 60 seconds. Customer/guest
+ownership is checked by Core before it calls Payment. No bank login credentials
+are forwarded to Payment.
 
-## 3. Outbox → Core webhook (shape only)
+Create body:
 
 ```json
-{
-  "eventId": "00000000-0000-4000-8000-000000000100",
-  "eventType": "PaymentSucceeded",
-  "occurredAt": "2026-11-30T10:00:00Z",
-  "source": "payment-service",
-  "correlationId": "booking-flow-001",
-  "data": {
-    "paymentId": "00000000-0000-4000-8000-000000000101",
-    "bookingId": "00000000-0000-4000-8000-000000000102",
-    "amount": 170000,
-    "currency": "VND"
-  }
-}
+{"bookingId":"UUID","amount":120000,"currency":"VND","description":"Cinema booking","expiresAt":"2026-12-10T10:05:00.000Z"}
 ```
 
-Core records the event id in `core.webhook_events` (table deferred with the booking
-migration) using `INSERT ... ON CONFLICT DO NOTHING` for replay protection.
+Refund body: `{"amount":30000,"reason":"Customer cancellation"}`. Money is
+integer VND, 1 through 2147483647. Reusing an idempotency key with different
+parameters returns `409`. Repeating a matching request returns the same record.
+Responses follow the common `success/data/meta` or `success/error/meta` envelope.
+`201` creation and `202` refund acceptance do not mean the bank has moved money.
 
-## 4. Blocking decisions before freeze
+Payment states: `pending → succeeded | expired | cancelled`. A declined payer
+attempt leaves the checkout open until its deadline. Refund states are
+`pending → succeeded`; insufficient merchant funds or provider outages remain
+retryable. Payment success and booking fulfillment are separate facts.
 
-- Payment state transitions and refund policy.
-- Provider simulation rules (deterministic success/failure for demo).
-- Idempotency key retention period.
-- Exact HMAC canonical payload and header names.
-- Whether guests can create payments without a Core account.
+QR details contain the bank reference and an AP Bank URL. The payer logs into AP
+Bank to review and approve. The worker uses merchant API commands `create_checkout`,
+`payment_status`, `submit_payment`, `cancel_payment`, `refund_payment` and
+`refund_status`. These commands must already be installed in the bank's
+versioned integration contract. A browser return URL is never proof of payment.
 
-## Implemented simulator
+Payment emits `PaymentSucceeded`, `PaymentExpired`, `PaymentCancelled` and
+`RefundSucceeded` to Core's `/api/v1/webhooks/payment-provider` through a durable
+outbox. Headers are `X-Webhook-Timestamp`, `X-Webhook-Event-Id`, and
+`X-Webhook-Signature: v1=<hex HMAC-SHA256>` over the UTF-8 bytes of
+`timestamp.eventId.rawBody`. Delivery retries keep event IDs and sign a fresh
+timestamp; Core transactionally deduplicates effects. Outgoing callbacks use
+preconfigured destinations and do not follow redirects.
 
-Core calls the internal, API-key-authenticated
-`PUT /api/v1/internal/simulated-payments/:bookingId` with `{amount, expiresAt}`,
-then `PUT /api/v1/internal/simulated-payments/:bookingId/refund` with `{amount}`
-when a refund is requested. The simulator stores a single capture and a single
-refund per booking. Repeating a matching request is idempotent. Core queues
-refunds before calling Payment and retries transient failures. This path uses
-synchronous confirmation and does not use the planned HMAC webhook or service JWT.
+Render cold starts may exceed Core's HTTP timeout. Timeouts are uncertain
+outcomes: retry/reconcile using the same references. Financial operations and
+webhook effects are idempotent; delivery is at least once. Jobs survive process
+termination, but a free Render service does not execute them while asleep.

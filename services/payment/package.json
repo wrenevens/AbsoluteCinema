@@ -1,15 +1,17 @@
 {
   "name": "@cinema/payment",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "tsx watch src/server.ts",
-    "start": "tsx src/server.ts",
-    "db:migrate": "knex migrate:latest",
-    "db:rollback": "knex migrate:rollback",
+    "dev": "node --watch src/server.mjs",
+    "start": "node src/server.mjs",
+    "db:migrate": "node scripts/migrate.mjs",
+    "db:rollback": "node scripts/rollback-disabled.mjs",
     "db:seed": "knex seed:run",
-    "test": "vitest run --passWithNoTests"
+    "test": "node --test tests/*.acceptance.mjs",
+    "db:export": "node scripts/data.mjs export",
+    "db:import": "node scripts/data.mjs import"
   },
   "dependencies": {
     "cors": "^2.8.5",
@@ -22,11 +24,16 @@
     "pino-http": "^10.5.0",
     "swagger-ui-express": "^5.0.1",
     "yaml": "^2.9.1",
-    "zod": "^4.1.0"
+    "zod": "^4.1.0",
+    "postgres": "3.4.7"
   },
   "devDependencies": {
     "@types/swagger-ui-express": "^4.1.8",
     "supertest": "^7.1.0",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "@electric-sql/pglite": "^0.6.1"
+  },
+  "engines": {
+    "node": ">=22.12.0"
   }
 }

@@ -1,19 +1,25 @@
--- Payment owns only pay_* schemas. Bank and Cinema IDs are opaque references.
-do $$
-declare name text;
-begin
-  foreach name in array array['pay_owner','pay_runtime','pay_worker'] loop
-    if not exists(select 1 from pg_roles where rolname=name) then execute format('create role %I nologin noinherit',name); end if;
-    execute format('grant %I to %I',name,current_user);
-  end loop;
-  foreach name in array array['pay_access','pay_checkout','pay_provider','pay_refunds','pay_delivery','pay_ops','pay_api'] loop
-    execute format('create schema %I authorization pay_owner',name);
-    execute format('revoke all on schema %I from public,anon,authenticated,service_role',name);
-  end loop;
-end $$;
-alter default privileges for role pay_owner revoke execute on functions from public;
-set role pay_owner;
-
+-- Standalone Payment Service. Run as the owner of its dedicated PostgreSQL database.
+create schema if not exists pay_access;
+revoke all on schema pay_access from public;
+alter default privileges in schema pay_access revoke execute on functions from public;
+create schema if not exists pay_checkout;
+revoke all on schema pay_checkout from public;
+alter default privileges in schema pay_checkout revoke execute on functions from public;
+create schema if not exists pay_provider;
+revoke all on schema pay_provider from public;
+alter default privileges in schema pay_provider revoke execute on functions from public;
+create schema if not exists pay_refunds;
+revoke all on schema pay_refunds from public;
+alter default privileges in schema pay_refunds revoke execute on functions from public;
+create schema if not exists pay_delivery;
+revoke all on schema pay_delivery from public;
+alter default privileges in schema pay_delivery revoke execute on functions from public;
+create schema if not exists pay_ops;
+revoke all on schema pay_ops from public;
+alter default privileges in schema pay_ops revoke execute on functions from public;
+create schema if not exists pay_api;
+revoke all on schema pay_api from public;
+alter default privileges in schema pay_api revoke execute on functions from public;
 create table pay_access.client(id text primary key, active boolean not null default true);
 insert into pay_access.client values('absolute-cinema-core',true);
 create table pay_checkout.payment(
@@ -38,9 +44,6 @@ create table pay_provider.operation(
   id uuid primary key default gen_random_uuid(), payment_id uuid not null references pay_checkout.payment,
   kind text not null check(kind in ('create','submit','cancel','refund')), reference uuid not null,
   result jsonb, updated_at timestamptz not null default clock_timestamp(), unique(payment_id,kind,reference)
-);
-create table pay_provider.credential(
-  name text primary key check(name='ap-bank'), bank_key text not null
 );
 create table pay_refunds.refund(
   id uuid primary key default gen_random_uuid(), payment_id uuid not null references pay_checkout.payment,
@@ -149,9 +152,7 @@ create function pay_api.worker(command text,input jsonb) returns jsonb
 language plpgsql security definer set search_path='' as $$
 declare p pay_checkout.payment; r pay_refunds.refund; op pay_provider.operation; event pay_delivery.outbox; result jsonb; final_status text; deadline timestamptz;
 begin
-  if command='bank_key' then
-    return (select jsonb_build_object('key',bank_key) from pay_provider.credential where name='ap-bank');
-  elsif command='claim_payments' then
+  if command='claim_payments' then
     with due as (
       select id from pay_checkout.payment where status='pending' and sync_after<=clock_timestamp()
         and (lease_until is null or lease_until<clock_timestamp()) and ((input->>'id') is null or id=(input->>'id')::uuid)
@@ -233,13 +234,9 @@ begin
   raise exception 'Worker operation is unavailable' using errcode='PT404';
 end $$;
 
-reset role;
-grant usage on schema pay_api to pay_runtime,pay_worker;
-grant execute on function pay_api.dispatch(text,text,jsonb) to pay_runtime;
-grant execute on function pay_api.worker(text,jsonb) to pay_worker;
 do $$ declare item record; begin
   for item in select schemaname,tablename from pg_tables where schemaname like 'pay\_%' escape '\' loop
     execute format('alter table %I.%I enable row level security',item.schemaname,item.tablename);
-    execute format('revoke all on %I.%I from public,anon,authenticated,service_role,pay_runtime,pay_worker',item.schemaname,item.tablename);
+    execute format('revoke all on %I.%I from public',item.schemaname,item.tablename);
   end loop;
 end $$;

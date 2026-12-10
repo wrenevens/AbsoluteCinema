@@ -348,3 +348,8 @@ No migration or backend contract was changed.
    root `.env`. Keep `CORS_ORIGIN=http://localhost:5173` for local development.
 4. See `ADMIN_INTEGRATION.md` for manual acceptance checks and limitations.
    Remove the HTTP setting or set it to `mock` to return to demo mode.
+
+
+## Payment Service on Render
+
+The Payment backend now runs independently in `services/payment/`, using its own Render PostgreSQL database. AP Bank stays on Supabase. Follow [the deployment and cutover guide](services/payment/README.md) and the repository-root `render.yaml`.
