@@ -30,7 +30,8 @@ npm run build -w apps/web
 
 `npm run check` runs lint, the unmodified repository format check, strict TypeScript
 and Vitest tests, including Payment's API and migration-preservation tests.
-Render's build command runs all the commands above with `&&`, so a failure stops
+Render explicitly installs check tools with `npm ci --include=dev` even when
+`NODE_ENV=production`. Its build command runs all the commands above with `&&`, so a failure stops
 deployment. Render root directory is the repository root; start command is
 `npm run start -w services/payment`. Startup runs Knex migrations before listening
 on `0.0.0.0:$PORT`. No paid pre-deploy job or separate worker is required.

@@ -359,7 +359,7 @@ Payment uses TypeScript/tsx, Express 5, Zod 4, Knex 3 with pg, pino, and generat
 OpenAPI 3.1. AP Bank remains a separate Supabase deployment. See
 [Payment setup and safe migration](services/payment/README.md).
 
-Render builds from the repository root and runs `npm ci`, `npm run check`, Bank
+Render builds from the repository root and runs `npm ci --include=dev`, `npm run check`, Bank
 regressions, Payment OpenAPI validation and the SPA build before starting Payment.
 Do not deploy a commit that fails these gates. Docker Compose explicitly selects
 the existing development-only simulator; Render defaults to the bank-backed API.
