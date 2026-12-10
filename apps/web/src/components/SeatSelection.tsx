@@ -1,8 +1,9 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { profileQuery } from '../features/auth/session';
-import { previewCombos, useComboSelection } from '../features/booking/combos';
+import { useBookingDraft } from '../features/booking/bookingDraft';
+import { comboSelection, previewCombos } from '../features/booking/combos';
 import {
   bookingContactId,
   formatBookingPrice,
@@ -26,8 +27,11 @@ export function SeatSelection({
   movie: BookingMovie;
   showtime: PreviewShowtime;
 }) {
-  const [seatIds, setSeatIds] = useState<string[]>([]);
-  const combos = useComboSelection(previewCombos);
+  const {
+    draft: { seatIds, quantities },
+    dispatch,
+  } = useBookingDraft();
+  const combos = comboSelection(quantities, previewCombos);
   const auditoriumId = showtime.auditorium.id;
   const queryClient = useQueryClient();
   const layout = useQuery(auditoriumSeatLayout(auditoriumId));
@@ -57,12 +61,6 @@ export function SeatSelection({
   const seatTotal = seats.every(({ type }) => prices.has(type))
     ? seats.reduce((total, { type }) => total + (prices.get(type) ?? 0), 0)
     : null;
-  function toggleSeat(id: string) {
-    setSeatIds((current) =>
-      current.includes(id) ? current.filter((seat) => seat !== id) : [...current, id],
-    );
-  }
-
   return (
     <>
       <p className="seat-booking__availability" role="status">
@@ -78,7 +76,13 @@ export function SeatSelection({
             />
           )}
           {layout.isSuccess && (
-            <SeatGrid layout={layout.data} selection={{ ids: seatIds, onToggle: toggleSeat }} />
+            <SeatGrid
+              layout={layout.data}
+              selection={{
+                ids: seatIds,
+                onToggle: (seatId) => dispatch({ type: 'seat/toggled', seatId }),
+              }}
+            />
           )}
           <SeatPriceList format={showtime.format} prices={prices} />
         </div>
@@ -100,8 +104,10 @@ export function SeatSelection({
           </div>
           <BookingCombos
             catalog={previewCombos}
-            quantities={combos.quantities}
-            onChange={combos.changeQuantity}
+            quantities={quantities}
+            onChange={(comboId, difference) =>
+              dispatch({ type: 'combo/adjusted', comboId, difference })
+            }
             preview
           />
           {seats.length > 0 && <BookingContact profile={profile} preview />}

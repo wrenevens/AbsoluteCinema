@@ -1,4 +1,4 @@
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import {
   formatBookingDate,
   movieSeatsPath,
@@ -13,9 +13,13 @@ import {
   readShowtimeFilters,
   showtimeFormats,
 } from '../features/booking/showtimeFilters';
+import {
+  useShowtimeSelection,
+  type ShowtimeVenueFilter,
+} from '../features/booking/showtimeSelection';
 import { CatalogStatus } from './CatalogStatus';
 import { ShowtimeSeatCount } from './ShowtimeSeatCount';
-import { ShowtimeVenueFilters, type ShowtimeVenueFilter } from './ShowtimeVenueFilters';
+import { ShowtimeVenueFilters } from './ShowtimeVenueFilters';
 
 const weekdays = ['CN', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'];
 
@@ -62,7 +66,7 @@ export function ShowtimeSelection({
   preview?: boolean;
   showMovies?: boolean;
 }) {
-  const [params, setParams] = useSearchParams();
+  const { params, dispatch } = useShowtimeSelection();
   const filters = readShowtimeFilters(params);
   const days = limitShowtimeCalendar(calendar, filters);
   const emptyMessage = preview
@@ -73,11 +77,7 @@ export function ShowtimeSelection({
     <button
       className="cinema-control"
       type="button"
-      onClick={() => {
-        const next = new URLSearchParams(params);
-        ['dates', 'times', 'date', 'time', 'showtime'].forEach((field) => next.delete(field));
-        setParams(next, { replace: true, preventScrollReset: true });
-      }}
+      onClick={() => dispatch({ type: 'range/cleared' })}
     >
       Bỏ lọc khoảng ngày/giờ
     </button>
@@ -117,26 +117,17 @@ export function ShowtimeSelection({
   );
 
   function choose(date: string, time?: string, showtime?: string) {
-    const filter = new URLSearchParams(params);
-    filter.set('date', date);
-    if (time) filter.set('time', time);
-    else filter.delete('time');
-    if (showtime) filter.set('showtime', showtime);
-    else filter.delete('showtime');
-    setParams(filter, { replace: true, preventScrollReset: true });
+    dispatch({ type: 'showtime/chosen', date, time, showtime });
   }
 
   function filterVenues(field: ShowtimeVenueFilter, value: string) {
-    const filter = new URLSearchParams(params);
-    filter.set('date', day.date);
-    filter.delete('time');
-    filter.delete('showtime');
-    if (field === 'city' && value && selectedCinema?.city.trim() !== value) {
-      filter.delete('cinema');
-    }
-    if (value) filter.set(field, value);
-    else filter.delete(field);
-    setParams(filter, { replace: true, preventScrollReset: true });
+    dispatch({
+      type: 'venue/filtered',
+      date: day.date,
+      field,
+      value,
+      cinemaCity: selectedCinema?.city.trim(),
+    });
   }
 
   return (

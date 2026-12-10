@@ -1,8 +1,7 @@
 import type { Cinema } from '../features/booking/venues';
 import { showtimeFormats } from '../features/booking/showtimeFilters';
+import type { ShowtimeVenueFilter } from '../features/booking/showtimeSelection';
 import { CinemaSearch } from './CinemaSearch';
-
-export type ShowtimeVenueFilter = 'city' | 'cinema' | 'format';
 
 export function ShowtimeVenueFilters({
   cities,

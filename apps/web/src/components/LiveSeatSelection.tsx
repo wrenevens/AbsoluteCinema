@@ -1,11 +1,13 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { customerShowtimesApi, type ShowtimeLayout } from '../customer/api/showtimes';
+import type { ShowtimeLayout } from '../customer/api/showtimes';
 import { profileQuery } from '../features/auth/session';
-import { bookingCombosQuery, useComboSelection } from '../features/booking/combos';
+import { useBookingDraft } from '../features/booking/bookingDraft';
+import { bookingCombosQuery, comboSelection } from '../features/booking/combos';
 import { formatBookingPrice, movieShowtimesPath } from '../features/booking/preview';
-import { showtimeSeats, toBookingShowtime } from '../features/booking/showtimes';
+import { useSeatHold } from '../features/booking/seatHold';
+import { toBookingShowtime } from '../features/booking/showtimes';
 import { seatLabel } from '../features/booking/venues';
 import { ApiError } from '../services/apiClient';
 import { BookingCombos } from './BookingCombos';
@@ -15,14 +17,13 @@ import { CatalogStatus } from './CatalogStatus';
 import { SeatGrid } from './SeatGrid';
 
 export function LiveSeatSelection({ layout }: { layout: ShowtimeLayout }) {
-  const client = useQueryClient();
   const profile = useQuery({ ...profileQuery, enabled: layout.canSelect });
   const [paymentRequested, setPaymentRequested] = useState(false);
   const catalogQuery = useQuery({ ...bookingCombosQuery, enabled: layout.canSelect });
   const catalog = catalogQuery.data ?? [];
-  const combos = useComboSelection(catalog);
-  const queryKey = showtimeSeats(layout.id).queryKey;
-  const changing = useRef(false);
+  const { draft, dispatch } = useBookingDraft();
+  const combos = comboSelection(draft.quantities, catalog);
+  const hold = useSeatHold(layout.id);
   const selectedSeats = layout.seats.filter(({ status }) => status === 'selected');
   const ids = selectedSeats.map(({ id }) => id);
   const names = selectedSeats.map(({ rowNo, colNo }) => seatLabel(rowNo, colNo));
@@ -30,41 +31,8 @@ export function LiveSeatSelection({ layout }: { layout: ShowtimeLayout }) {
     ? null
     : selectedSeats.reduce((total, { price }) => total + (price ?? 0), 0);
   const status = new Map(layout.seats.map((seat) => [seat.id, seat.status]));
-  const hold = useMutation({
-    mutationFn: async (seatIds: string[]) => {
-      await client.cancelQueries({ queryKey });
-      return customerShowtimesApi.setHold(layout.id, seatIds);
-    },
-    onSuccess: async (fresh) => {
-      await client.cancelQueries({ queryKey });
-      client.setQueryData(queryKey, fresh);
-    },
-    onError: () => client.invalidateQueries({ queryKey }),
-  });
   const canPay =
-    layout.canSelect &&
-    ids.length > 0 &&
-    seatTotal !== null &&
-    !hold.isPending &&
-    profile.isSuccess;
-
-  async function change(seatIds: string[]) {
-    if (changing.current) return;
-    changing.current = true;
-    setPaymentRequested(false);
-    try {
-      await hold.mutateAsync(seatIds);
-    } catch {
-      // The seat map shows the error alongside refreshed availability.
-    } finally {
-      changing.current = false;
-    }
-  }
-
-  function toggleSeat(id: string) {
-    if (status.get(id) === 'selected') void change(ids.filter((selected) => selected !== id));
-    else if (status.get(id) === 'available') void change([...ids, id]);
-  }
+    layout.canSelect && ids.length > 0 && seatTotal !== null && !hold.pending && profile.isSuccess;
 
   const nextExpiry = selectedSeats.reduce(
     (earliest, { heldUntil }) =>
@@ -78,7 +46,7 @@ export function LiveSeatSelection({ layout }: { layout: ShowtimeLayout }) {
       <p className="seat-booking__availability" role="status">
         {layout.canSelect ? 'Chọn ghế để giữ chỗ tạm thời.' : 'Suất này hiện chưa mở chọn ghế.'}
       </p>
-      {hold.isError && (
+      {hold.error && (
         <p role="alert">
           {holdError === 'SEATS_UNAVAILABLE'
             ? 'Ghế vừa được người khác giữ hoặc đặt. Hãy chọn ghế khác.'
@@ -93,8 +61,10 @@ export function LiveSeatSelection({ layout }: { layout: ShowtimeLayout }) {
           status={status}
           selection={{
             ids,
-            onToggle: toggleSeat,
-            disabled: hold.isPending || !layout.canSelect,
+            onToggle: (seatId) => {
+              if (hold.dispatch({ type: 'hold/seatToggled', seatId })) setPaymentRequested(false);
+            },
+            disabled: hold.pending || !layout.canSelect,
           }}
         />
         <div className="seat-booking__sidebar">
@@ -121,8 +91,10 @@ export function LiveSeatSelection({ layout }: { layout: ShowtimeLayout }) {
             <button
               type="button"
               className="cinema-control"
-              disabled={hold.isPending}
-              onClick={() => void change([])}
+              disabled={hold.pending}
+              onClick={() => {
+                if (hold.dispatch({ type: 'hold/cleared' })) setPaymentRequested(false);
+              }}
             >
               Bỏ chọn tất cả
             </button>
@@ -137,8 +109,10 @@ export function LiveSeatSelection({ layout }: { layout: ShowtimeLayout }) {
             <>
               <BookingCombos
                 catalog={catalog}
-                quantities={combos.quantities}
-                onChange={combos.changeQuantity}
+                quantities={draft.quantities}
+                onChange={(comboId, difference) =>
+                  dispatch({ type: 'combo/adjusted', comboId, difference })
+                }
               >
                 {catalogQuery.isPending && <CatalogStatus message="Đang tải combo…" />}
                 {catalogQuery.isError && (

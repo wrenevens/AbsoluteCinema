@@ -2,6 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { readCoreData } from '../customer/api/core';
+import { useBookingDraft } from '../features/booking/bookingDraft';
 import {
   bookingRequest,
   type LiveBooking,
@@ -17,8 +18,11 @@ import '../styles/live-checkout.css';
 export function LiveCheckoutPage() {
   const { showtimeId = '' } = useParams(),
     navigate = useNavigate();
-  const [selected, setSelected] = useState<string[]>([]),
-    [checkoutKey, setCheckoutKey] = useState(() => crypto.randomUUID());
+  const {
+    draft: { seatIds: selected, quantities },
+    dispatch,
+  } = useBookingDraft();
+  const [checkoutKey, setCheckoutKey] = useState(() => crypto.randomUUID());
   const [requestInput, setRequestInput] = useState<{
     showtimeId: string;
     seatIds: string[];
@@ -26,7 +30,6 @@ export function LiveCheckoutPage() {
     contactName: string;
     contactEmail: string;
   }>();
-  const [quantities, setQuantities] = useState<Record<string, number>>({});
   const show = useQuery({
     queryKey: ['showtime', showtimeId],
     queryFn: ({ signal }) => readCoreData<Showtime>(`/showtimes/${showtimeId}`, { signal }),
@@ -69,10 +72,10 @@ export function LiveCheckoutPage() {
     },
   });
   useEffect(() => {
-    setSelected([]);
+    dispatch({ type: 'seats/cleared' });
     setRequestInput(undefined);
     setCheckoutKey(crypto.randomUUID());
-  }, [showtimeId]);
+  }, [dispatch, showtimeId]);
   if (show.isPending || layout.isPending) return <CatalogStatus message="Đang tải phòng chiếu…" />;
   if (show.isError || layout.isError)
     return (
@@ -122,11 +125,7 @@ export function LiveCheckoutPage() {
                       }
                       title={`${seatLabel(seat.rowNo, seat.colNo)} · ${seat.type} · ${seat.status}`}
                       onClick={() =>
-                        setSelected((current) =>
-                          current.includes(seat.seatId)
-                            ? current.filter((id) => id !== seat.seatId)
-                            : [...current, seat.seatId],
-                        )
+                        dispatch({ type: 'seat/toggled', seatId: seat.seatId, maxSeats: 8 })
                       }
                     >
                       {seatLabel(seat.rowNo, seat.colNo)}
@@ -145,9 +144,9 @@ export function LiveCheckoutPage() {
             const input = requestInput ?? {
               showtimeId,
               seatIds: selected,
-              combos: Object.entries(quantities)
-                .filter(([, quantity]) => quantity > 0)
-                .map(([comboId, quantity]) => ({ comboId, quantity })),
+              combos: Object.entries(quantities).flatMap(([comboId, quantity]) =>
+                quantity && quantity > 0 ? [{ comboId, quantity }] : [],
+              ),
               contactName: String(fields.get('contactName')),
               contactEmail: String(fields.get('contactEmail')),
             };
@@ -191,10 +190,11 @@ export function LiveCheckoutPage() {
                     max={20}
                     value={quantities[combo.id] ?? 0}
                     onChange={(event) =>
-                      setQuantities((current) => ({
-                        ...current,
-                        [combo.id]: Math.max(0, Math.min(20, Number(event.target.value) || 0)),
-                      }))
+                      dispatch({
+                        type: 'combo/quantitySet',
+                        comboId: combo.id,
+                        quantity: Math.min(20, Number(event.target.value) || 0),
+                      })
                     }
                   />
                 </label>
