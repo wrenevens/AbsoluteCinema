@@ -20,7 +20,7 @@ export function BookingContact({
   onPaymentSubmit?: (contact: {
     contactName: string;
     contactEmail: string;
-    contactPhone?: string;
+    contactPhone: string;
   }) => void;
 }) {
   const id = useId();
@@ -45,17 +45,15 @@ export function BookingContact({
             if (preview) setReviewed(true);
             else {
               const fields = new FormData(event.currentTarget);
-              const contactPhone =
-                profile.data?.phoneNumber || String(fields.get('contactPhone') ?? '');
               onPaymentSubmit?.({
-                contactName: profile.data?.fullName ?? String(fields.get('contactName') ?? ''),
-                contactEmail: profile.data?.email ?? String(fields.get('contactEmail') ?? ''),
-                ...(contactPhone ? { contactPhone } : {}),
+                contactName: String(fields.get('contactName') ?? '').trim(),
+                contactEmail: String(fields.get('contactEmail') ?? '').trim(),
+                contactPhone: String(fields.get('contactPhone') ?? '').trim(),
               });
             }
           }}
         >
-          {profile.data && (
+          {preview && profile.data && (
             <dl className="booking-summary__details booking-contact__account">
               <dt>Email tài khoản</dt>
               <dd>{profile.data.email}</dd>
@@ -67,13 +65,24 @@ export function BookingContact({
               )}
             </dl>
           )}
-          {!preview && !profile.data?.fullName && (
+          {!preview && (
             <label>
               Họ và tên
-              <input name="contactName" autoComplete="name" maxLength={100} required />
+              <input
+                name="contactName"
+                autoComplete="name"
+                defaultValue={profile.data?.fullName ?? ''}
+                maxLength={100}
+                required
+              />
             </label>
           )}
-          {guest && <TicketContactFields />}
+          {(!preview || guest) && (
+            <TicketContactFields
+              email={profile.data?.email ?? ''}
+              phone={profile.data?.phoneNumber ?? ''}
+            />
+          )}
           {preview && guest && (
             <button className="cinema-control cinema-control--primary" type="submit">
               Tiếp tục xem trước

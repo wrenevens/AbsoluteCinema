@@ -1,14 +1,14 @@
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { customerBookingsApi } from '../customer/api/bookings';
 import type { ShowtimeLayout } from '../customer/api/showtimes';
 import { profileQuery } from '../features/auth/session';
 import { useBookingDraft } from '../features/booking/bookingDraftContext';
 import { bookingCombosQuery, comboSelection } from '../features/booking/combos';
-import { bookingRequest, type LiveBooking } from '../features/booking/live';
 import { formatBookingPrice, movieShowtimesPath } from '../features/booking/preview';
 import { useSeatHold } from '../features/booking/seatHold';
-import { toBookingShowtime } from '../features/booking/showtimes';
+import { showtimeSeats, toBookingShowtime } from '../features/booking/showtimes';
 import { ticketPath } from '../features/booking/tickets';
 import { seatLabel } from '../features/booking/venues';
 import { ApiError } from '../services/apiClient';
@@ -19,18 +19,25 @@ import { CatalogStatus } from './CatalogStatus';
 import { SeatGrid } from './SeatGrid';
 
 export function LiveSeatSelection({ layout }: { layout: ShowtimeLayout }) {
-  const profile = useQuery({ ...profileQuery, enabled: layout.canSelect });
   const navigate = useNavigate();
-  const lastCheckout = useRef<{ body: string; key: string } | undefined>(undefined);
+  const client = useQueryClient();
+  const profile = useQuery({ ...profileQuery, enabled: layout.canSelect });
+  const checkoutKeys = useRef(new Map<string, string>());
   const checkout = useMutation({
-    mutationFn: (input: object) => {
-      const body = JSON.stringify(input);
-      if (lastCheckout.current?.body !== body) {
-        lastCheckout.current = { body, key: crypto.randomUUID() };
-      }
-      return bookingRequest<LiveBooking>('/bookings', 'POST', input, lastCheckout.current.key);
+    retry: (failureCount, error) => failureCount < 1 && !(error instanceof ApiError),
+    mutationFn: (input: Parameters<typeof customerBookingsApi.checkout>[0]) => {
+      const guest = profile.data === null;
+      const identity = JSON.stringify([profile.data?.email, input]);
+      const key = checkoutKeys.current.get(identity) ?? crypto.randomUUID();
+      checkoutKeys.current.set(identity, key);
+      return customerBookingsApi.checkout(input, key, guest);
     },
-    onSuccess: ({ bookingId }) => navigate(ticketPath(bookingId)),
+    onSuccess: ({ bookingId }) => void navigate(ticketPath(bookingId)),
+    onError: (error) => {
+      if (error instanceof ApiError && error.status === 409) {
+        return client.invalidateQueries({ queryKey: showtimeSeats(layout.id).queryKey });
+      }
+    },
   });
   const catalogQuery = useQuery({ ...bookingCombosQuery, enabled: layout.canSelect });
   const catalog = catalogQuery.data ?? [];
@@ -79,7 +86,9 @@ export function LiveSeatSelection({ layout }: { layout: ShowtimeLayout }) {
           status={status}
           selection={{
             ids,
-            onToggle: (seatId) => hold.dispatch({ type: 'hold/seatToggled', seatId }),
+            onToggle: (seatId) => {
+              hold.dispatch({ type: 'hold/seatToggled', seatId });
+            },
             disabled: hold.pending || checkout.isPending || !layout.canSelect,
           }}
         />
@@ -142,16 +151,13 @@ export function LiveSeatSelection({ layout }: { layout: ShowtimeLayout }) {
               <BookingContact
                 profile={profile}
                 onPaymentSubmit={(contact) => {
-                  if (canPay)
-                    checkout.mutate({
-                      ...contact,
-                      showtimeId: layout.id,
-                      seatIds: ids,
-                      combos: combos.selected.map(({ id, quantity }) => ({
-                        comboId: id,
-                        quantity,
-                      })),
-                    });
+                  if (!canPay) return;
+                  checkout.mutate({
+                    ...contact,
+                    showtimeId: layout.id,
+                    seatIds: ids,
+                    combos: combos.selected.map(({ id, quantity }) => ({ comboId: id, quantity })),
+                  });
                 }}
               />
             </>
@@ -173,13 +179,13 @@ export function LiveSeatSelection({ layout }: { layout: ShowtimeLayout }) {
           form={bookingContactFormId}
           disabled={!canPay}
         >
-          {checkout.isPending ? 'Đang tạo đơn…' : 'Thanh toán'}
+          {checkout.isPending ? 'Đang tạo đơn…' : 'Tiếp tục thanh toán'}
         </button>
         {checkout.isError && (
           <p className="seat-booking__payment-notice" role="alert">
             {checkout.error instanceof ApiError && checkout.error.code === 'HOLD_REQUIRED'
-              ? 'Giữ chỗ đã hết hạn. Hãy chọn lại ghế.'
-              : 'Không thể tạo đơn. Vui lòng thử lại.'}
+              ? 'Thời gian giữ chỗ đã hết. Hãy chọn lại ghế.'
+              : 'Không thể tạo đơn. Kiểm tra thông tin và thử lại.'}
           </p>
         )}
       </div>

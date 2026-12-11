@@ -10,7 +10,11 @@
     "db:rollback": "knex migrate:rollback",
     "db:seed": "knex seed:run",
     "db:seed:local": "node scripts/seed-local-if-empty.js",
-    "openapi:movies": "tsx scripts/generate-movie-openapi.ts",
+    "db:seed:catalog": "node scripts/seed-catalog.js",
+    "db:seed:schedule": "node scripts/seed-schedule.js",
+    "openapi:generate": "tsx scripts/generate-core-openapi.ts",
+    "openapi:check": "npm run openapi:generate -- --check",
+    "openapi:movies": "npm run openapi:generate",
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {

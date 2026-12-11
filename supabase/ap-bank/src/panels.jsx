@@ -4,7 +4,6 @@ import {
   ArrowRight,
   Banknote,
   Check,
-  Camera,
   Copy,
   KeyRound,
   Plus,

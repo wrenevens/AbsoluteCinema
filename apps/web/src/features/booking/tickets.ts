@@ -14,6 +14,7 @@ export const bookingLookupNotFound = 'Không tìm thấy vé hoặc thông tin t
 export const ticketQueryKey = ['customer-bookings'] as const;
 export const paymentLabels = {
   pending: 'Đang chờ thanh toán',
+  reconciling: 'Đang đối soát thanh toán',
   paid: 'Đã thanh toán',
   unconfirmed: 'Chưa xác nhận thanh toán',
 };

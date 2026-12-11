@@ -1,6 +1,6 @@
 {
   "name": "@cinema/payment",
-  "version": "0.1.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -9,7 +9,12 @@
     "db:migrate": "knex migrate:latest",
     "db:rollback": "knex migrate:rollback",
     "db:seed": "knex seed:run",
-    "test": "vitest run --passWithNoTests"
+    "test": "vitest run tests",
+    "db:export": "tsx scripts/data.ts export",
+    "db:import": "tsx scripts/data.ts import",
+    "openapi:generate": "tsx scripts/generate-openapi.ts",
+    "openapi:check": "tsx scripts/generate-openapi.ts --check && redocly lint openai.yaml --config redocly.yaml",
+    "test:coverage": "vitest run tests --coverage"
   },
   "dependencies": {
     "cors": "^2.8.5",
@@ -22,11 +27,21 @@
     "pino-http": "^10.5.0",
     "swagger-ui-express": "^5.0.1",
     "yaml": "^2.9.1",
-    "zod": "^4.1.0"
+    "zod": "^4.1.0",
+    "jose": "^6.2.19",
+    "express-rate-limit": "^8.7.5",
+    "tsx": "^4.20.0",
+    "@asteasolutions/zod-to-openapi": "9.1.0"
   },
   "devDependencies": {
     "@types/swagger-ui-express": "^4.1.8",
     "supertest": "^7.1.0",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "@electric-sql/pglite": "^0.6.1",
+    "@redocly/cli": "2.90.0",
+    "@vitest/coverage-v8": "5.1.2"
+  },
+  "engines": {
+    "node": ">=22.13.0"
   }
 }

@@ -30,3 +30,5 @@ in `services/core/`, and the cinema checkout UI is in `apps/web/`.
 
 Secrets, local credentials, dependencies and generated bundles were deliberately
 excluded. Configure local environment files separately; never commit credentials.
+
+The cinema deployment can use the [standalone Payment service](../services/payment/README.md) with its own PostgreSQL database. The [Payment API guide](../docs/api/payment-api.md) describes that integration and local simulator mode.

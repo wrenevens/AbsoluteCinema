@@ -10,7 +10,7 @@ import { DataTable } from '@/admin/components/data-table/data-table';
 import { Pagination } from '@/admin/components/list/pagination';
 import { useToast } from '@/admin/components/feedback/toast';
 import { Button } from '@/admin/components/ui/button';
-import { Input } from '@/admin/components/ui/input';
+import { YearCalendar, todayInCinema } from '@/components/YearCalendar';
 import { formatDate, formatTime } from '@/admin/lib/format';
 import {
   fromVietnamDateTime,
@@ -46,7 +46,7 @@ export function ShowtimesPage({ calendar = false }) {
     branchId ??
     (branches.some((item) => item.id === managedCinema) ? managedCinema : branches[0]?.id);
   const [page, setPage] = useState(1);
-  const [date, setDate] = useState(() => toVietnamDateTime(Date.now()).slice(0, 10));
+  const [date, setDate] = useState(todayInCinema);
   const query = useQuery(
     calendar ? cinemaShowtimes(selected) : cinemaShowtimePage(selected, page, pageSize),
   );
@@ -106,12 +106,7 @@ export function ShowtimesPage({ calendar = false }) {
         )
       }
     >
-      {calendar && (
-        <label className="mb-3 grid max-w-xs gap-1 text-sm">
-          Ngày chiếu
-          <Input type="date" value={date} onChange={(event) => setDate(event.target.value)} />
-        </label>
-      )}
+      {calendar && <YearCalendar selected={date} onSelect={setDate} />}
       {selected ? (
         <CoreData query={query}>
           {(data) => {

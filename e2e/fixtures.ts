@@ -75,23 +75,24 @@ export async function buyTicket(page: Page, guestEmail?: string) {
     await page.getByLabel('Email nhận vé').fill(guestEmail);
     await page.getByLabel('Số điện thoại', { exact: true }).fill(contactPhone);
   } else {
-    await expect(page.getByText('Email tài khoản')).toBeVisible();
+    await expect(page.getByLabel('Email nhận vé')).toHaveValue('customer@cinema.local');
+    await page.getByLabel('Số điện thoại', { exact: true }).fill(contactPhone);
   }
-  await page.getByRole('button', { name: 'Thanh toán', exact: true }).click();
+  await page.getByRole('button', { name: 'Tiếp tục thanh toán', exact: true }).click();
   await expect(page).toHaveURL(/\/booking\/result\?bookingId=/);
   const payment = page.waitForResponse(
     (response) =>
       response.request().method() === 'POST' &&
       /\/api\/v1\/bookings\/[\da-f-]+\/payment$/.test(response.url()),
   );
-  await page.getByRole('button', { name: 'Tạo mã QR thanh toán' }).click();
+  await page.getByRole('button', { name: 'Xác nhận thanh toán giả lập' }).click();
   const response = await payment;
   expect(response.status()).toBe(200);
   const { data } = (await response.json()) as { data: Booking };
   expect(data.status).toBe('paid');
-  await expect(page.getByRole('heading', { name: 'Vé của bạn đã sẵn sàng' })).toBeVisible();
-  await expect(page.getByText('Đã xác nhận thanh toán')).toBeVisible();
-  await expect(page.getByRole('img', { name: 'Mã QR soát vé', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Thanh toán thành công' })).toBeVisible();
+  await expect(page.getByText('Đã thanh toán', { exact: true })).toBeVisible();
+  await expect(page.locator('.booking-ticket__qr svg')).toBeVisible();
   return data;
 }
 

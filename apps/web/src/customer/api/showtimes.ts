@@ -1,6 +1,5 @@
 import { apiClient } from '../../services/apiClient';
-import { bookingAccessToken } from '../../features/auth/session';
-import { bookingSession } from '../../features/booking/live';
+import { withBookingSession } from './bookingSession';
 import { readCoreData, type CorePage } from './core';
 import type { SeatLayout } from './venues';
 
@@ -14,7 +13,7 @@ export interface PublicShowtime {
   startsAt: string;
   endsAt: string;
   format: ShowtimeFormat;
-  status: 'scheduled' | 'on_sale' | 'started';
+  status: 'scheduled' | 'on_sale' | 'started' | 'completed';
   canSelect: boolean;
   cinemaId: string;
   cinemaName: string;
@@ -43,14 +42,6 @@ type CoreSeat = Omit<ShowtimeLayout['seats'][number], 'id' | 'status'> & {
 };
 type CoreSeatLayout = Omit<ShowtimeLayout, 'seats'> & { seats: CoreSeat[] };
 
-async function bookingSessionHeaders() {
-  const token = await bookingAccessToken();
-  return {
-    'X-Booking-Session': bookingSession(),
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-  };
-}
-
 function showtimePath(id: string) {
   return `/showtimes/${encodeURIComponent(id)}`;
 }
@@ -71,10 +62,9 @@ export const customerShowtimesApi = {
   },
 
   async getSeats(id: string, signal?: AbortSignal): Promise<ShowtimeLayout> {
-    const layout = await readCoreData<CoreSeatLayout>(`${showtimePath(id)}/seats`, {
-      headers: await bookingSessionHeaders(),
-      signal,
-    });
+    const layout = await withBookingSession((headers) =>
+      readCoreData<CoreSeatLayout>(`${showtimePath(id)}/seats`, { headers, signal }),
+    );
     return {
       ...layout,
       seats: layout.seats.map(({ seatId, status, ...seat }) => ({
@@ -87,16 +77,11 @@ export const customerShowtimesApi = {
 
   async setHold(id: string, seatIds: string[]) {
     const path = `${showtimePath(id)}/hold`;
-    const headers = await bookingSessionHeaders();
-    if (seatIds.length === 0) {
-      await apiClient<void>(path, { method: 'DELETE', headers });
-    } else {
-      await readCoreData<{ seatIds: string[]; expiresAt: string }>(path, {
-        method: 'PUT',
-        headers,
-        body: JSON.stringify({ seatIds }),
-      });
-    }
+    await withBookingSession((headers) =>
+      seatIds.length === 0
+        ? apiClient<void>(path, { method: 'DELETE', headers })
+        : apiClient<void>(path, { method: 'PUT', headers, body: JSON.stringify({ seatIds }) }),
+    );
     return this.getSeats(id);
   },
 };

@@ -1,6 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
-const baseURL = 'http://localhost:5173';
+const webPort = process.env.E2E_WEB_PORT ?? '5173';
+const baseURL = `http://localhost:${webPort}`;
 const coreURL = process.env.VITE_CORE_API_URL ?? 'http://localhost:3000/api/v1';
 
 export default defineConfig({
@@ -17,7 +18,7 @@ export default defineConfig({
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
   webServer: {
-    command: 'npm run dev -w apps/web -- --host localhost --strictPort',
+    command: `npm run dev -w apps/web -- --host localhost --port ${webPort} --strictPort`,
     url: baseURL,
     env: { VITE_CORE_API_URL: coreURL },
     reuseExistingServer: false,

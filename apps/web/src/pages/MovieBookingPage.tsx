@@ -112,7 +112,7 @@ function LiveShowtimeSeats({ showtimeId }: { showtimeId: string | null }) {
         />
       )}
       {layout.data && !layout.isError && (
-        <BookingDraftProvider>
+        <BookingDraftProvider key={layout.data.id}>
           <LiveSeatSelection layout={layout.data} />
         </BookingDraftProvider>
       )}

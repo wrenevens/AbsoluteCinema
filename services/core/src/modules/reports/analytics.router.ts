@@ -14,7 +14,7 @@ const optionalAll = <T extends z.ZodType>(schema: T) =>
     .union([schema, z.literal('all')])
     .optional()
     .transform((value) => (value === 'all' ? undefined : value));
-const analyticsQuery = z.strictObject({
+export const analyticsQuery = z.strictObject({
   range: z.enum(['today', '7d', '30d', 'month', 'year', 'custom']).default('30d'),
   from: z.iso.date().optional(),
   to: z.iso.date().optional(),

@@ -38,7 +38,7 @@ export function showtimeDto(row: ShowtimeRow) {
   };
 }
 
-function publicShowtimeDto(row: PublicShowtimeRow) {
+function publicShowtimeDto(row: PublicShowtimeRow, canSelect = true) {
   return {
     ...showtimeDto(row),
     movieTitle: row.movie_title,
@@ -47,17 +47,19 @@ function publicShowtimeDto(row: PublicShowtimeRow) {
     auditoriumName: row.auditorium_name,
     width: row.width,
     height: row.height,
-    canSelect: true,
+    canSelect,
   };
 }
 
 export function createShowtimeRepository(db: Knex) {
-  const onSale = (connection: Knex = db) =>
+  const publicShowtimes = (connection: Knex = db) =>
     connection('core.showtimes as st')
       .join('core.cinemas as c', 'c.id', 'st.cinema_id')
       .leftJoin('core.cinema_details as cd', 'cd.cinema_id', 'c.id')
       .join('core.movies as m', 'm.id', 'st.movie_id')
-      .join('core.auditoriums as a', 'a.id', 'st.auditorium_id')
+      .join('core.auditoriums as a', 'a.id', 'st.auditorium_id');
+  const onSale = (connection: Knex = db) =>
+    publicShowtimes(connection)
       .where('st.status', 'on_sale')
       .where('st.start_time', '>', connection.fn.now());
   const publicColumns = [
@@ -72,17 +74,21 @@ export function createShowtimeRepository(db: Knex) {
 
   return {
     async list(query: ShowtimeQuery) {
-      const base = onSale();
+      const history = query.historyDate;
+      const base = history
+        ? publicShowtimes()
+            .whereIn('st.status', ['on_sale', 'started', 'completed'])
+            .where('st.start_time', '<=', db.fn.now())
+        : onSale();
       if (query.cinemaId) base.where('st.cinema_id', query.cinemaId);
       if (query.movieId) base.where('st.movie_id', query.movieId);
       if (query.format) base.where('st.format', query.format);
-      if (query.from)
-        base.whereRaw('start_time >= (?::date::timestamp AT TIME ZONE ?)', [query.from, timeZone]);
-      if (query.to)
-        base.whereRaw('start_time < ((?::date + 1)::timestamp AT TIME ZONE ?)', [
-          query.to,
-          timeZone,
-        ]);
+      const from = history ?? query.from;
+      const to = history ?? query.to;
+      if (from)
+        base.whereRaw('start_time >= (?::date::timestamp AT TIME ZONE ?)', [from, timeZone]);
+      if (to)
+        base.whereRaw('start_time < ((?::date + 1)::timestamp AT TIME ZONE ?)', [to, timeZone]);
       if (query.timeFrom)
         base.whereRaw('(start_time AT TIME ZONE ?)::time >= ?::time', [timeZone, query.timeFrom]);
       if (query.timeTo)
@@ -97,7 +103,10 @@ export function createShowtimeRepository(db: Knex) {
         .orderBy('st.id')
         .limit(query.limit)
         .offset((query.page - 1) * query.limit);
-      return { items: rows.map(publicShowtimeDto), totalItems: Number(count?.count ?? 0) };
+      return {
+        items: rows.map((row) => publicShowtimeDto(row, !history)),
+        totalItems: Number(count?.count ?? 0),
+      };
     },
     async findById(id: string) {
       const row = await onSale().where('st.id', id).first<PublicShowtimeRow>(publicColumns);
@@ -119,6 +128,7 @@ export function createShowtimeRepository(db: Knex) {
                 .andOnVal('bs.active', '=', true);
             })
             .leftJoin('core.bookings as b', 'b.id', 'bs.booking_id')
+            .leftJoin('core.booking_payments as pay', 'pay.booking_id', 'b.id')
             .leftJoin('core.seat_prices as p', function () {
               this.on('p.seat_type', '=', 's.type').andOnVal('p.format', '=', room.format);
             })
@@ -138,9 +148,8 @@ export function createShowtimeRepository(db: Knex) {
               ),
               trx.raw(`CASE
               WHEN b.status IN ('paid', 'checked_in') THEN 'sold'
-              WHEN h.expires_at > now() OR (b.status = 'pending' AND (b.hold_expires_at > now() OR EXISTS (
-                SELECT 1 FROM core.booking_payments bp WHERE bp.booking_id=b.id AND bp.status IN ('requested','pending','reconciliation_pending')
-              ))) THEN 'held'
+              WHEN h.expires_at > now() OR (b.status = 'pending' AND (b.hold_expires_at > now()
+                OR pay.status IN ('requested', 'pending', 'reconciliation_pending'))) THEN 'held'
               ELSE 'available'
             END AS status`),
             )

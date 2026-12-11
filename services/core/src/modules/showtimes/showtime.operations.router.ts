@@ -7,9 +7,9 @@ import { authorize, scopeToCinema } from '../../middleware/auth.js';
 import type { ShowtimeOperations } from './showtime.operations.js';
 import { showtimeScheduleSchema, showtimeTransitionSchema } from './showtime.schemas.js';
 
-const cinemaParam = z.object({ cinemaId: z.uuid() });
-const showtimeParam = cinemaParam.extend({ showtimeId: z.uuid() });
-const pagination = z.strictObject({
+export const scopedCinemaParams = z.object({ cinemaId: z.uuid() });
+export const scopedShowtimeParams = scopedCinemaParams.extend({ showtimeId: z.uuid() });
+export const showtimeOperationsQuery = z.strictObject({
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20),
 });
@@ -29,8 +29,8 @@ export function createShowtimeOperationsRouter(
     authorize('showtimes:manage', 'tickets:roster'),
     scopeToCinema(),
     async (req, res) => {
-      const { cinemaId } = parseOrThrow(cinemaParam, req.params, 400);
-      const { page, limit } = parseOrThrow(pagination, req.query, 400);
+      const { cinemaId } = parseOrThrow(scopedCinemaParams, req.params, 400);
+      const { page, limit } = parseOrThrow(showtimeOperationsQuery, req.query, 400);
       const { items, totalItems } = await ops.list(
         cinemaId,
         page,
@@ -43,17 +43,17 @@ export function createShowtimeOperationsRouter(
     },
   );
   router.post(collection, ...manage, async (req, res) => {
-    const { cinemaId } = parseOrThrow(cinemaParam, req.params, 400);
+    const { cinemaId } = parseOrThrow(scopedCinemaParams, req.params, 400);
     const input = parseOrThrow(showtimeScheduleSchema, req.body, 422);
     created(res, await ops.create(cinemaId, req.user!.id, input));
   });
   router.put(resource, ...manage, async (req, res) => {
-    const { cinemaId, showtimeId } = parseOrThrow(showtimeParam, req.params, 400);
+    const { cinemaId, showtimeId } = parseOrThrow(scopedShowtimeParams, req.params, 400);
     const input = parseOrThrow(showtimeScheduleSchema, req.body, 422);
     ok(res, await ops.reschedule(cinemaId, showtimeId, input));
   });
   router.patch(resource + '/status', ...manage, async (req, res) => {
-    const { cinemaId, showtimeId } = parseOrThrow(showtimeParam, req.params, 400);
+    const { cinemaId, showtimeId } = parseOrThrow(scopedShowtimeParams, req.params, 400);
     const { status } = parseOrThrow(showtimeTransitionSchema, req.body, 422);
     ok(res, await ops.transition(cinemaId, showtimeId, status));
   });

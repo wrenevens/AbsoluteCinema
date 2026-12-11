@@ -2,10 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowLeft,
-  CalendarDays,
   CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
   LayoutGrid,
   ListFilter,
   QrCode,
@@ -21,6 +18,7 @@ import { PageHeader } from '@/admin/components/ui/page-header';
 import { StatusBadge } from '@/admin/components/ui/status-badge';
 import { Tabs } from '@/admin/components/ui/tabs';
 import { cn } from '@/admin/lib/utils';
+import { YearCalendar } from '@/components/YearCalendar';
 
 export function PageShell({ children, className }) {
   return (
@@ -296,122 +294,83 @@ export function CalendarTemplate({
   title,
   description,
   actions,
-  dates,
+  filters,
   selectedDate,
   onDateChange,
   rooms,
   events,
 }) {
-  const selectedIndex = dates.findIndex((date) => date.date === selectedDate);
-  const move = (offset) => {
-    const nextIndex = Math.min(Math.max(selectedIndex + offset, 0), dates.length - 1);
-    onDateChange(dates[nextIndex].date);
-  };
+  const dayEvents = events.filter((event) => event.date === selectedDate);
+  const dateLabel = selectedDate.split('-').reverse().join('/');
 
   return (
     <PageShell>
       <PageHeader title={title} description={description} actions={actions} />
 
-      <Card className="mb-6 flex flex-wrap items-center gap-3 p-4">
-        <Button
-          variant="secondary"
-          size="sm"
-          aria-label="Ngày trước"
-          disabled={selectedIndex <= 0}
-          onClick={() => move(-1)}
-        >
-          <ChevronLeft size={16} aria-hidden="true" />
-        </Button>
-        <div className="flex items-center gap-2 text-sm font-medium text-neutral-900">
-          <CalendarDays size={16} className="text-primary-600" aria-hidden="true" />
-          {dates.find((date) => date.date === selectedDate)?.label ?? selectedDate}
-        </div>
-        <Button
-          variant="secondary"
-          size="sm"
-          aria-label="Ngày sau"
-          disabled={selectedIndex >= dates.length - 1}
-          onClick={() => move(1)}
-        >
-          <ChevronRight size={16} aria-hidden="true" />
-        </Button>
-        <div className="ml-auto flex flex-wrap gap-2">
-          {dates.map((date) => (
-            <Button
-              key={date.date}
-              size="sm"
-              variant={date.date === selectedDate ? 'primary' : 'secondary'}
-              onClick={() => onDateChange(date.date)}
-            >
-              {date.day} {date.label}
-            </Button>
-          ))}
-        </div>
-      </Card>
+      <div className="mb-6">
+        <YearCalendar selected={selectedDate} onSelect={onDateChange} />
+      </div>
 
+      {filters}
       <Card className="overflow-x-auto">
-        <table className="w-full min-w-[900px] border-collapse text-left text-sm">
+        <table className="w-full border-collapse text-left text-sm">
           <thead className="bg-neutral-50">
             <tr className="border-b border-neutral-200">
               <th scope="col" className="w-40 px-4 py-3 text-xs font-medium text-neutral-500">
                 Phòng chiếu
               </th>
-              {dates.map((date) => (
-                <th
-                  key={date.date}
-                  scope="col"
-                  className={cn(
-                    'px-4 py-3 text-xs font-medium',
-                    date.date === selectedDate ? 'text-primary-700' : 'text-neutral-500',
-                  )}
-                >
-                  {date.label} {date.day}
-                </th>
-              ))}
+              <th scope="col" className="px-4 py-3 text-xs font-medium text-primary-700">
+                {dateLabel}
+              </th>
             </tr>
           </thead>
           <tbody className="divide-y divide-neutral-200">
-            {rooms.map((room) => (
-              <tr key={room}>
-                <th
-                  scope="row"
-                  className="px-4 py-4 align-top text-sm font-medium text-neutral-700"
-                >
-                  {room}
-                </th>
-                {dates.map((date) => {
-                  const roomEvents = events.filter(
-                    (event) => event.date === date.date && event.room === room,
-                  );
-                  return (
-                    <td key={date.date} className="px-4 py-4 align-top">
-                      <div className="space-y-2">
-                        {roomEvents.length === 0 ? (
-                          <span className="text-xs text-neutral-400">Không có suất chiếu</span>
-                        ) : (
-                          roomEvents.map((event) => (
-                            <div
-                              key={event.id}
-                              className="rounded-lg border border-neutral-200 bg-white p-3 shadow-sm"
-                            >
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="text-sm font-medium text-neutral-900">
-                                  {event.time}
-                                </span>
-                                <StatusBadge status={event.status} showDot={false} />
-                              </div>
-                              <p className="mt-1 truncate text-xs text-neutral-500">
-                                {event.title}
-                              </p>
+            {rooms.map((room) => {
+              const roomEvents = dayEvents.filter((event) => event.roomId === room.id);
+
+              return (
+                <tr key={room.id}>
+                  <th
+                    scope="row"
+                    className="px-4 py-4 align-top text-sm font-medium text-neutral-700"
+                  >
+                    {room.name}
+                    <span className="mt-1 block text-xs font-normal text-neutral-500">
+                      {room.cinema}
+                    </span>
+                  </th>
+                  <td className="px-4 py-4 align-top">
+                    <div className="space-y-2">
+                      {roomEvents.length === 0 ? (
+                        <span className="text-xs text-neutral-500">Không có suất chiếu</span>
+                      ) : (
+                        roomEvents.map((event) => (
+                          <div
+                            key={event.id}
+                            className="rounded-lg border border-neutral-200 bg-white p-3 shadow-sm"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-sm font-medium text-neutral-900">
+                                {event.time}
+                              </span>
+                              <StatusBadge status={event.status} showDot={false} />
                             </div>
-                          ))
-                        )}
-                      </div>
-                    </td>
-                  );
-                })}
+                            <p className="mt-1 truncate text-xs text-neutral-500">{event.title}</p>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+            {rooms.length === 0 && (
+              <tr>
+                <td colSpan={2} className="px-4 py-4 text-sm text-neutral-500">
+                  Chưa có phòng chiếu.
+                </td>
               </tr>
-            ))}
+            )}
           </tbody>
         </table>
       </Card>
