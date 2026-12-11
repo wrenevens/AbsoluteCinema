@@ -1,4 +1,6 @@
 import { apiClient } from '../../services/apiClient';
+import { bookingAccessToken } from '../../features/auth/session';
+import { bookingSession } from '../../features/booking/live';
 import { readCoreData, type CorePage } from './core';
 import type { SeatLayout } from './venues';
 
@@ -41,18 +43,12 @@ type CoreSeat = Omit<ShowtimeLayout['seats'][number], 'id' | 'status'> & {
 };
 type CoreSeatLayout = Omit<ShowtimeLayout, 'seats'> & { seats: CoreSeat[] };
 
-function bookingSessionHeaders() {
-  const key = 'absolute-cinema:booking-session';
-  let session = window.sessionStorage.getItem(key);
-  if (!session || !/^[A-Za-z0-9_-]{43}$/.test(session)) {
-    const bytes = crypto.getRandomValues(new Uint8Array(32));
-    session = btoa(String.fromCharCode(...bytes))
-      .replaceAll('+', '-')
-      .replaceAll('/', '_')
-      .replace(/=$/, '');
-    window.sessionStorage.setItem(key, session);
-  }
-  return { 'X-Booking-Session': session };
+async function bookingSessionHeaders() {
+  const token = await bookingAccessToken();
+  return {
+    'X-Booking-Session': bookingSession(),
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
 }
 
 function showtimePath(id: string) {
@@ -76,7 +72,7 @@ export const customerShowtimesApi = {
 
   async getSeats(id: string, signal?: AbortSignal): Promise<ShowtimeLayout> {
     const layout = await readCoreData<CoreSeatLayout>(`${showtimePath(id)}/seats`, {
-      headers: bookingSessionHeaders(),
+      headers: await bookingSessionHeaders(),
       signal,
     });
     return {
@@ -91,7 +87,7 @@ export const customerShowtimesApi = {
 
   async setHold(id: string, seatIds: string[]) {
     const path = `${showtimePath(id)}/hold`;
-    const headers = bookingSessionHeaders();
+    const headers = await bookingSessionHeaders();
     if (seatIds.length === 0) {
       await apiClient<void>(path, { method: 'DELETE', headers });
     } else {

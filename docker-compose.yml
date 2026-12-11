@@ -101,6 +101,7 @@ services:
     environment:
       <<: *backend-env
       CORE_PORT: 3000
+      PAYMENT_MODE: ${PAYMENT_MODE:-ap-bank}
       PAYMENT_INTERNAL_URL: http://payment:3001
       SERVICE_API_KEY: ${SERVICE_API_KEY}
       NOTIFICATION_INTERNAL_URL: http://notification:3002

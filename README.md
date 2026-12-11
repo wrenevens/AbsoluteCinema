@@ -286,12 +286,13 @@ customer UI integration with checkout and simulated payments.
 2. `npm run lint` — ESLint 10 flat config with `typescript-eslint`; unused
    parameters prefixed `_` are allowed for middleware interfaces.
 3. `npm run format:check` — Prettier; run `npm run format` to fix failures.
-4. `npm run typecheck` — strict `tsc --noEmit` over `services/*/src`.
-5. `npm test` — Vitest.
+4. TypeScript checks for the Node services and the React workspace.
+5. Vitest, AP Bank and Payment tests, and `npm audit`.
+6. PostgreSQL integration tests and Core coverage on Docker Compose, followed by
+   five Chromium E2E flows with simulated payments and Mailpit.
 
-No database is required by CI yet, so contributors do not need Docker to get a
-green build. Deployment (CD) is intentionally deferred until the services and
-their Docker images exist.
+GitHub Actions uploads the coverage and Playwright reports as `test-reports`.
+See [testing instructions](./docs/testing.md) for local commands and coverage.
 
 ---
 

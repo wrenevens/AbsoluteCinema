@@ -1,13 +1,15 @@
-import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { useRef } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import type { ShowtimeLayout } from '../customer/api/showtimes';
 import { profileQuery } from '../features/auth/session';
 import { useBookingDraft } from '../features/booking/bookingDraftContext';
 import { bookingCombosQuery, comboSelection } from '../features/booking/combos';
+import { bookingRequest, type LiveBooking } from '../features/booking/live';
 import { formatBookingPrice, movieShowtimesPath } from '../features/booking/preview';
 import { useSeatHold } from '../features/booking/seatHold';
 import { toBookingShowtime } from '../features/booking/showtimes';
+import { ticketPath } from '../features/booking/tickets';
 import { seatLabel } from '../features/booking/venues';
 import { ApiError } from '../services/apiClient';
 import { BookingCombos } from './BookingCombos';
@@ -18,7 +20,18 @@ import { SeatGrid } from './SeatGrid';
 
 export function LiveSeatSelection({ layout }: { layout: ShowtimeLayout }) {
   const profile = useQuery({ ...profileQuery, enabled: layout.canSelect });
-  const [paymentRequested, setPaymentRequested] = useState(false);
+  const navigate = useNavigate();
+  const lastCheckout = useRef<{ body: string; key: string } | undefined>(undefined);
+  const checkout = useMutation({
+    mutationFn: (input: object) => {
+      const body = JSON.stringify(input);
+      if (lastCheckout.current?.body !== body) {
+        lastCheckout.current = { body, key: crypto.randomUUID() };
+      }
+      return bookingRequest<LiveBooking>('/bookings', 'POST', input, lastCheckout.current.key);
+    },
+    onSuccess: ({ bookingId }) => navigate(ticketPath(bookingId)),
+  });
   const catalogQuery = useQuery({ ...bookingCombosQuery, enabled: layout.canSelect });
   const catalog = catalogQuery.data ?? [];
   const { draft, dispatch } = useBookingDraft();
@@ -32,7 +45,12 @@ export function LiveSeatSelection({ layout }: { layout: ShowtimeLayout }) {
     : selectedSeats.reduce((total, { price }) => total + (price ?? 0), 0);
   const status = new Map(layout.seats.map((seat) => [seat.id, seat.status]));
   const canPay =
-    layout.canSelect && ids.length > 0 && seatTotal !== null && !hold.pending && profile.isSuccess;
+    layout.canSelect &&
+    ids.length > 0 &&
+    seatTotal !== null &&
+    !hold.pending &&
+    !checkout.isPending &&
+    profile.isSuccess;
 
   const nextExpiry = selectedSeats.reduce(
     (earliest, { heldUntil }) =>
@@ -61,10 +79,8 @@ export function LiveSeatSelection({ layout }: { layout: ShowtimeLayout }) {
           status={status}
           selection={{
             ids,
-            onToggle: (seatId) => {
-              if (hold.dispatch({ type: 'hold/seatToggled', seatId })) setPaymentRequested(false);
-            },
-            disabled: hold.pending || !layout.canSelect,
+            onToggle: (seatId) => hold.dispatch({ type: 'hold/seatToggled', seatId }),
+            disabled: hold.pending || checkout.isPending || !layout.canSelect,
           }}
         />
         <div className="seat-booking__sidebar">
@@ -91,10 +107,8 @@ export function LiveSeatSelection({ layout }: { layout: ShowtimeLayout }) {
             <button
               type="button"
               className="cinema-control"
-              disabled={hold.pending}
-              onClick={() => {
-                if (hold.dispatch({ type: 'hold/cleared' })) setPaymentRequested(false);
-              }}
+              disabled={hold.pending || checkout.isPending}
+              onClick={() => hold.dispatch({ type: 'hold/cleared' })}
             >
               Bỏ chọn tất cả
             </button>
@@ -127,8 +141,17 @@ export function LiveSeatSelection({ layout }: { layout: ShowtimeLayout }) {
               </BookingCombos>
               <BookingContact
                 profile={profile}
-                onPaymentSubmit={() => {
-                  if (canPay) setPaymentRequested(true);
+                onPaymentSubmit={(contact) => {
+                  if (canPay)
+                    checkout.mutate({
+                      ...contact,
+                      showtimeId: layout.id,
+                      seatIds: ids,
+                      combos: combos.selected.map(({ id, quantity }) => ({
+                        comboId: id,
+                        quantity,
+                      })),
+                    });
                 }}
               />
             </>
@@ -150,11 +173,13 @@ export function LiveSeatSelection({ layout }: { layout: ShowtimeLayout }) {
           form={bookingContactFormId}
           disabled={!canPay}
         >
-          Thanh toán
+          {checkout.isPending ? 'Đang tạo đơn…' : 'Thanh toán'}
         </button>
-        {paymentRequested && canPay && (
-          <p className="seat-booking__payment-notice" role="status">
-            Thanh toán đang chờ tích hợp.
+        {checkout.isError && (
+          <p className="seat-booking__payment-notice" role="alert">
+            {checkout.error instanceof ApiError && checkout.error.code === 'HOLD_REQUIRED'
+              ? 'Giữ chỗ đã hết hạn. Hãy chọn lại ghế.'
+              : 'Không thể tạo đơn. Vui lòng thử lại.'}
           </p>
         )}
       </div>

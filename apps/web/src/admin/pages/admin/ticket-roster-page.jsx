@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { requestAll, requestPage } from '@/admin/api/http-client';
-import { branches } from '@/admin/api/dataset';
+import { branches, movies, rooms } from '@/admin/api/dataset';
 import { Button } from '@/admin/components/ui/button';
 import { Card } from '@/admin/components/ui/card';
 import { Select } from '@/admin/components/ui/input';
@@ -92,7 +92,9 @@ export function TicketRosterPage() {
                   <option value="">Chọn suất chiếu</option>
                   {showtimes.data?.map((row) => (
                     <option key={row.id} value={row.id}>
-                      {row.movieTitle} · {formatOperationTime(row.startsAt)} · {row.auditoriumName}
+                      {movies.find(({ id }) => id === row.movieId)?.title ?? 'Phim'} ·{' '}
+                      {formatOperationTime(row.startsAt)} ·{' '}
+                      {rooms.find(({ id }) => id === row.auditoriumId)?.name ?? 'Phòng chiếu'}
                     </option>
                   ))}
                 </Select>
