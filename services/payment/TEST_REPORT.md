@@ -55,31 +55,46 @@ adapter; production explicitly refuses simulated mode. Render builds from the
 repository root with the same required check commands chained with `&&` before
 starting the typed service. No formatter rule was disabled or weakened.
 
-## Hosted verification
+## Final hosted deployment — 11 December 2026
 
-The existing hosted payment has been captured through its authenticated read API
-before deployment. After redeployment, compare its identifiers, amount, status,
-deadline and Bank reference, then run hosted API smoke checks. Core is not hosted,
-so callbacks remain explicitly paused and queued. Hosted paid debit/refund and
-Core booking/webhook end-to-end verification are not claimed by this report.
+Render deployment `dep-dcdjm7a9lscs73f4ie50` is Live at commit
+`b632c7aa2d4ba20999e5779c6d51cab50fec981d`. Both GitHub CI jobs passed for
+that commit. The Render build passed the required checks, coverage gate, Bank
+regressions, OpenAPI validation and frontend build before starting the service.
 
-## Hosted results and enforced coverage
+All 19 hosted checks passed after this final deployment: runtime identification,
+database readiness, authentication, JWT audience and scope enforcement, protected
+worker triggering, generated OpenAPI, Swagger UI, unknown-field validation, body
+limits, foreign-origin rejection, explicitly allowed Swagger origin, request and
+correlation IDs, Bank QR creation, idempotent retries, changed-amount conflicts,
+cancellation at the Bank and cancellation retries.
 
-The typed service was deployed successfully at runtime commit cce9b0b. Both
-GitHub CI jobs passed. The existing hosted payment was compared with its captured
-pre-migration state: its ID, booking ID, amount, currency, state, timestamps,
-cancellation flag, provider and Bank reference were unchanged. All 18 expanded
-hosted checks passed, including Swagger/OpenAPI, Zod rejection of unknown fields,
-body size limits, CORS, request/correlation IDs, authentication, fixed Bank QR
-creation, idempotency, scope rejection, cancellation and the worker trigger. No
-payer was approved or debited. Core callbacks remain paused until Core is hosted.
+The pre-existing hosted payment was compared with its captured pre-deployment
+state. All 12 selected fields were unchanged, including payment and booking IDs,
+amount, currency, status, deadlines, cancellation flag, provider and Bank reference.
+The hosted test checkout was cancelled; no payer was approved or debited.
+Populated-schema migration tests also verify all financial rows remain identical
+through Knex adoption and rollback/re-adoption.
 
-Render's first build correctly stopped before deployment because production npm
-installation omitted the lint tools. The build now uses `npm ci --include=dev`;
-all required gates then passed before the typed service started.
+Render's first build stopped before deployment because production npm installation
+omitted lint tools. The build now uses `npm ci --include=dev`; the existing live
+service remained running while this was corrected.
+
+## Enforced coverage
 
 The documented backend coverage requirement is measured and enforced at 60% for
 lines, statements, branches and functions in CI and the Render build. All 49
-Payment cases pass with V8 coverage. Measured coverage: 75.3% lines, 72.93%
-statements, 68.15% branches and 73.55% functions. Startup and the retained local
-adapter remain included in the report; untested lines are not hidden.
+Payment cases pass with V8 coverage: 75.3% lines, 72.93% statements, 68.15%
+branches and 73.55% functions. Startup and the retained local adapter remain
+included; untested lines are not hidden.
+
+## Remaining integration limits
+
+Core is not hosted, so callbacks remain explicitly paused and durably queued.
+Hosted paid debit/refund and Core booking/webhook end-to-end verification are not
+claimed. Financial capture/refund and signed-delivery behavior pass the isolated
+production-SQL tests. Render Free PostgreSQL currently expires on 9 January 2027;
+the existing database was retained and its external network access remains blocked.
+
+The original local group checkout and its unfinished merge were not changed.
+The implementation is pushed on `feat/render-payment-service` in PR #22.
