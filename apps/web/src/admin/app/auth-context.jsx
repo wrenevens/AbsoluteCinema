@@ -1,7 +1,6 @@
 import { createContext, useContext } from 'react';
 import { useParams } from 'react-router-dom';
 import { ROLE_DESCRIPTIONS, ROLE_LABELS, ROLE_PERMISSIONS } from '@/admin/app/permissions';
-import { branches, rooms } from '@/admin/api/dataset';
 import { ErrorPage } from '@/pages/ErrorPage';
 
 const AuthContext = createContext(null);
@@ -18,7 +17,6 @@ export function AuthProvider({ profile, children }) {
     roleLabel: ROLE_LABELS[role],
     roleDescription: ROLE_DESCRIPTIONS[role],
     branchId,
-    branchName: branches.find((branch) => branch.id === branchId)?.name,
     isBranchScoped: Boolean(branchId),
     defaultPath: defaultPathForRole(role),
     can: (permission) => ROLE_PERMISSIONS[role]?.includes(permission) ?? false,
@@ -60,8 +58,9 @@ export function PermissionGate({ permission, children, fallback = null }) {
 }
 
 /** Chặn truy cập trực tiếp vào bản ghi thuộc cụm rạp khác bằng URL. */
-export function RequireBranchScope({ resource, children }) {
-  const { role, branchId, branchName } = useAuth();
+export function RequireBranchScope({ resource, branches, rooms, children }) {
+  const { role, branchId } = useAuth();
+  const branchName = branches.find((branch) => branch.id === branchId)?.name;
   const { id } = useParams();
   if (!branchId) return children;
   const ownerId = resource === 'branch' ? id : rooms.find((room) => room.id === id)?.branchId;

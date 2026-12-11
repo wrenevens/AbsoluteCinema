@@ -1,12 +1,14 @@
 import { Link } from 'react-router-dom';
 import { Building2, DoorOpen, Film, Tags } from 'lucide-react';
-import { branches, genres, movies, rooms } from '@/admin/api/dataset';
+import { useAdminCatalog } from '@/admin/api/catalog-context';
 import { useAuth } from '@/admin/app/auth-context';
 import { StatCard } from '@/admin/components/ui/stat-card';
 import { DashboardTemplate } from '@/admin/templates';
 
 export default function DashboardPage() {
-  const { branchName } = useAuth();
+  const { branches, genres, movies, rooms } = useAdminCatalog();
+  const { branchId } = useAuth();
+  const branchName = branches.find(({ id }) => id === branchId)?.name;
   const cards = [
     { label: 'Cụm rạp', count: branches.length, path: 'branches', icon: Building2 },
     { label: 'Phòng chiếu', count: rooms.length, path: 'rooms', icon: DoorOpen },

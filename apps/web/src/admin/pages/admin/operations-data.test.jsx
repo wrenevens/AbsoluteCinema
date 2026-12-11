@@ -6,7 +6,9 @@ import { formatBookingSeats, formatOperationTime, useOperationsFilters } from '.
 
 const { auth } = vi.hoisted(() => ({ auth: vi.fn() }));
 vi.mock('@/admin/app/auth-context', () => ({ useAuth: auth }));
-vi.mock('@/admin/api/dataset', () => ({ branches: [{ id: 'central' }, { id: 'riverside' }] }));
+vi.mock('@/admin/api/catalog-context', () => ({
+  useAdminCatalog: () => ({ branches: [{ id: 'central' }, { id: 'riverside' }] }),
+}));
 
 afterEach(cleanup);
 

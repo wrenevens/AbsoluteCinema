@@ -1,13 +1,15 @@
-import { useDeferredValue, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useNavigate, useParams } from 'react-router-dom';
-import { request, requestAll, requestPage } from '@/admin/api/http-client';
-import { branches } from '@/admin/api/dataset';
-import { useAuth } from '@/admin/app/auth-context';
-import { ROLE_LABELS } from '@/admin/app/permissions';
+import { Link, useParams } from 'react-router-dom';
+import { request, requestPage } from '@/admin/api/http-client';
+import { useAdminCatalog } from '@/admin/api/catalog-context';
+import { PermissionGate, useAuth } from '@/admin/app/auth-context';
+import { PERMISSIONS, ROLE_LABELS } from '@/admin/app/permissions';
 import { DataTable } from '@/admin/components/data-table/data-table';
 import { useToast } from '@/admin/components/feedback/toast';
+import { FormDialog } from '@/admin/components/forms/form-dialog';
 import { Pagination } from '@/admin/components/list/pagination';
+import { useListParams } from '@/admin/components/list/use-list-params';
 import { Button } from '@/admin/components/ui/button';
 import { Select } from '@/admin/components/ui/input';
 import { formatCurrency } from '@/admin/lib/format';
@@ -17,40 +19,30 @@ import { CoreData } from './core-data';
 
 const userKey = ['admin', 'users'];
 const comboKey = ['admin', 'combos'];
-const comboPath = '/admin/concessions/combos';
 const pageSize = 20;
 const roleLabels = { ...ROLE_LABELS, customer: 'Khách hàng' };
 
 function ManagementList({ endpoint, queryKey, title, filters, columns, actions }) {
-  const [page, setPage] = useState(1);
-  const [search, setSearch] = useState('');
-  const keyword = useDeferredValue(search.trim());
+  const { page, search, setPage, setSearch } = useListParams();
+  const keyword = search.trim();
   const query = useQuery({
     queryKey: [...queryKey, page, keyword, filters],
     queryFn: ({ signal }) =>
       requestPage(endpoint, { page, limit: pageSize, search: keyword, ...filters }, signal),
   });
   const visiblePage = Math.min(page, Math.max(1, query.data?.meta.totalPages ?? page));
-  if (visiblePage !== page) setPage(visiblePage);
+  useEffect(() => {
+    if (visiblePage !== page) setPage(visiblePage, { replace: true });
+  }, [page, visiblePage, setPage]);
 
   return (
-    <ListTemplate
-      title={title}
-      actions={actions}
-      search={{
-        value: search,
-        onChange: (value) => {
-          setPage(1);
-          setSearch(value);
-        },
-      }}
-    >
+    <ListTemplate title={title} actions={actions} search={{ value: search, onChange: setSearch }}>
       <CoreData query={query}>
         {({ items, meta }) => (
           <>
             <DataTable rows={items} columns={columns} emptyMessage="Không tìm thấy bản ghi." />
             <Pagination
-              page={page}
+              page={visiblePage}
               pageSize={pageSize}
               total={meta.totalItems}
               onPageChange={setPage}
@@ -84,9 +76,16 @@ export function CombosPage() {
       header: 'Thao tác',
       cell: (row) => (
         <div className="flex gap-2">
-          <Button asChild size="sm" variant="secondary">
-            <Link to={`${comboPath}/${row.id}/edit`}>Chỉnh sửa</Link>
-          </Button>
+          <PermissionGate permission={PERMISSIONS.CONCESSION_UPDATE}>
+            <ComboFormDialog
+              row={row}
+              trigger={
+                <Button size="sm" variant="secondary">
+                  Chỉnh sửa
+                </Button>
+              }
+            />
+          </PermissionGate>
           <Button
             size="sm"
             variant="secondary"
@@ -113,11 +112,9 @@ export function CombosPage() {
               {remove.error.message}
             </p>
           )}
-          {role === 'admin' && (
-            <Button asChild>
-              <Link to={`${comboPath}/create`}>Thêm combo</Link>
-            </Button>
-          )}
+          <PermissionGate permission={PERMISSIONS.CONCESSION_CREATE}>
+            <ComboFormDialog trigger={<Button>Thêm combo</Button>} />
+          </PermissionGate>
         </>
       }
     />
@@ -131,85 +128,40 @@ const comboFields = [
   { name: 'imageUrl', label: 'Đường dẫn ảnh', maxLength: 2048, wide: true },
 ];
 
-export function ComboFormPage() {
-  const { id } = useParams();
-  const query = useQuery({
-    queryKey: [...comboKey, 'record', id],
-    enabled: Boolean(id),
-    queryFn: async ({ signal }) =>
-      (await requestAll('/combos', {}, signal)).find((row) => row.id === id) ?? null,
-  });
-  if (!id) return <ComboForm />;
-  return (
-    <CoreData query={query}>
-      {(row) =>
-        row ? (
-          <ComboForm key={row.id} row={row} />
-        ) : (
-          <DetailTemplate title="Không tìm thấy combo" backTo={comboPath} />
-        )
-      }
-    </CoreData>
-  );
-}
-
-function ComboForm({ row }) {
+function ComboFormDialog({ row, trigger }) {
   const client = useQueryClient();
-  const navigate = useNavigate();
   const { push } = useToast();
-  const [error, setError] = useState('');
-  const save = useMutation({
-    mutationFn: (input) =>
-      request(row ? `/combos/${row.id}` : '/combos', {
-        method: row ? 'PATCH' : 'POST',
-        body: JSON.stringify(input),
+
+  async function save(form) {
+    const values = readFormFields(comboFields, form);
+    if (!values.name) throw new Error('Vui lòng nhập tên combo.');
+
+    await request(row ? `/combos/${row.id}` : '/combos', {
+      method: row ? 'PATCH' : 'POST',
+      body: JSON.stringify({
+        ...values,
+        description: values.description || null,
+        imageUrl: values.imageUrl || null,
       }),
-    onSuccess: () => {
-      void client.invalidateQueries({ queryKey: comboKey });
-      push('Đã lưu combo.');
-      navigate(comboPath);
-    },
-  });
+    });
+    push('Đã lưu combo.');
+    await client.invalidateQueries({ queryKey: comboKey });
+  }
+
   return (
-    <FormTemplate
-      title={row ? 'Chỉnh sửa combo' : 'Thêm combo'}
-      backTo={comboPath}
-      isSubmitting={save.isPending}
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (!event.currentTarget.reportValidity() || save.isPending) return;
-        const values = readFormFields(comboFields, event.currentTarget);
-        if (!values.name) {
-          setError('Vui lòng nhập tên combo.');
-          return;
-        }
-        setError('');
-        save.mutate({
-          ...values,
-          description: values.description || null,
-          imageUrl: values.imageUrl || null,
-        });
-      }}
-      sections={[
-        {
-          title: 'Thông tin combo',
-          children: <AdminFormFields fields={comboFields} record={row} />,
-        },
-      ]}
-    >
-      {(error || save.isError) && (
-        <p role="alert" className="text-error">
-          {error || save.error.message}
-        </p>
-      )}
-    </FormTemplate>
+    <FormDialog trigger={trigger} title={row ? 'Chỉnh sửa combo' : 'Thêm combo'} onSave={save}>
+      <AdminFormFields fields={comboFields} record={row} />
+    </FormDialog>
   );
 }
 
 export function UsersPage({ customers = false }) {
+  const { branches } = useAdminCatalog();
   const area = customers ? 'customers' : 'employees';
   const { profile } = useAuth();
-  const [selectedRole, setSelectedRole] = useState('staff');
+  const { params, update } = useListParams();
+  const requestedRole = params.get('role');
+  const selectedRole = ['manager', 'admin'].includes(requestedRole) ? requestedRole : 'staff';
   const columns = [
     { key: 'fullName', header: 'Họ tên' },
     { key: 'email', header: 'Email' },
@@ -240,7 +192,6 @@ export function UsersPage({ customers = false }) {
   ];
   return (
     <ManagementList
-      key={customers ? 'customer' : selectedRole}
       endpoint="/users"
       queryKey={userKey}
       title={customers ? 'Khách hàng' : 'Nhân viên và quản trị viên'}
@@ -250,7 +201,15 @@ export function UsersPage({ customers = false }) {
         !customers && (
           <label className="flex items-center gap-2 text-sm">
             Vai trò
-            <Select value={selectedRole} onChange={(event) => setSelectedRole(event.target.value)}>
+            <Select
+              value={selectedRole}
+              onChange={(event) =>
+                update({
+                  role: event.target.value === 'staff' ? null : event.target.value,
+                  q: null,
+                })
+              }
+            >
               {['staff', 'manager', 'admin'].map((role) => (
                 <option key={role} value={role}>
                   {roleLabels[role]}
@@ -285,6 +244,7 @@ export function UserFormPage({ customers = false }) {
 }
 
 function UserForm({ user, backTo }) {
+  const { branches } = useAdminCatalog();
   const [role, setRole] = useState(user.role);
   const [cinemaId, setCinemaId] = useState(user.cinemaId ?? '');
   const client = useQueryClient();

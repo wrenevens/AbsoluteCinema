@@ -1,8 +1,8 @@
 import type { Branch, Genre, ListQuery, Movie, Paged, PricingRule, Room } from './types';
 
 export interface ReadResource<T> {
-  list(query?: ListQuery): Promise<Paged<T>>;
-  get(id: string): Promise<T | null>;
+  list(query?: ListQuery, signal?: AbortSignal): Promise<Paged<T>>;
+  get(id: string, signal?: AbortSignal): Promise<T | null>;
 }
 
 export interface CrudResource<T> extends ReadResource<T> {

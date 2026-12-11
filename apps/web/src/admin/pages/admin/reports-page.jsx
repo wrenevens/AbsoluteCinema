@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { buildQuery, request } from '@/admin/api/http-client';
-import { branches, movies } from '@/admin/api/dataset';
+import { useAdminCatalog } from '@/admin/api/catalog-context';
 import { DataTable } from '@/admin/components/data-table/data-table';
 import { Button } from '@/admin/components/ui/button';
 import { Card } from '@/admin/components/ui/card';
@@ -29,6 +29,7 @@ const percent = (value) => `${number(value)}%`;
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
 
 function ReportFilters({ filters, cinemaLocked, update }) {
+  const { branches, movies } = useAdminCatalog();
   const [range, setRange] = useState(filters.range);
   const [error, setError] = useState('');
 
@@ -256,6 +257,7 @@ function ReportBreakdown({ data, revenue }) {
 }
 
 export function ReportsPage({ revenue = false }) {
+  const { movies } = useAdminCatalog();
   const { cinema, cinemaLocked, page, params, update, setPage } = useOperationsFilters();
   const requestedRange = params.get('range');
   const range = Object.hasOwn(ranges, requestedRange) ? requestedRange : '30d';

@@ -1,17 +1,20 @@
 import { adminApi } from '@/admin/api';
-import { useAdminData } from '@/admin/api/provider';
+import { useQueryClient } from '@tanstack/react-query';
+import { refreshCatalog } from '@/admin/api/catalog-queries';
 import { useToast } from '@/admin/components/feedback/toast';
-import { useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Eye, Pencil, Plus } from 'lucide-react';
 import { PermissionGate, useAuth } from '@/admin/app/auth-context';
 import { PERMISSIONS } from '@/admin/app/permissions';
 import { DataTable } from '@/admin/components/data-table/data-table';
 import { Pagination } from '@/admin/components/list/pagination';
-import { branches, genres, movies, pricingRules, rooms } from '@/admin/api/dataset';
+import { useListParams } from '@/admin/components/list/use-list-params';
+import { useAdminCatalog } from '@/admin/api/catalog-context';
 import { formatCurrency, formatDate } from '@/admin/lib/format';
 import { paginate } from '@/admin/lib/pagination';
 import { ListTemplate } from '@/admin/templates';
+import { CatalogFormDialog } from './form-pages';
 
 const linkClass =
   'rounded-md p-1.5 text-neutral-500 transition-colors duration-150 hover:bg-neutral-100 hover:text-primary-600';
@@ -20,17 +23,32 @@ function valueOptions(values, allLabel) {
   return [{ value: 'all', label: allLabel }, ...values.map((value) => ({ value, label: value }))];
 }
 
-function CreateButton({ to, label, permission }) {
-  if (!to) return null;
+function CreateButton({ to, dialogDomain, label, permission }) {
+  if (!to && !dialogDomain) return null;
+  const className =
+    'inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-primary-600 px-4 text-sm font-medium text-white shadow-sm transition-colors duration-150 hover:bg-primary-700 active:bg-primary-800';
+  const content = (
+    <>
+      <Plus size={16} aria-hidden="true" />
+      {label}
+    </>
+  );
   return (
     <PermissionGate permission={permission}>
-      <Link
-        to={to}
-        className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-primary-600 px-4 text-sm font-medium text-white shadow-sm transition-colors duration-150 hover:bg-primary-700 active:bg-primary-800"
-      >
-        <Plus size={16} aria-hidden="true" />
-        {label}
-      </Link>
+      {dialogDomain ? (
+        <CatalogFormDialog
+          domain={dialogDomain}
+          trigger={
+            <button type="button" className={className}>
+              {content}
+            </button>
+          }
+        />
+      ) : (
+        <Link to={to} className={className}>
+          {content}
+        </Link>
+      )}
     </PermissionGate>
   );
 }
@@ -39,12 +57,13 @@ function RowActions({
   row,
   detailPath,
   editPath,
+  editInDialog,
   editPermission,
   label,
   domain,
   deletePermission,
 }) {
-  const { reload } = useAdminData();
+  const client = useQueryClient();
   const { push } = useToast();
   const [busy, setBusy] = useState(false);
   async function remove() {
@@ -53,7 +72,7 @@ function RowActions({
     try {
       await adminApi[domain].remove(row.id);
       push('Đã xóa bản ghi.');
-      await reload().catch(() =>
+      await refreshCatalog(client, domain, row.branchId).catch(() =>
         push('Bản ghi đã xóa. Tải lại trang để cập nhật danh sách.', 'warning'),
       );
     } catch (error) {
@@ -76,66 +95,70 @@ function RowActions({
           <Eye size={16} aria-hidden="true" />
         </Link>
       ) : null}
-      {editPath ? (
+      {(editInDialog || editPath) && (
         <PermissionGate permission={editPermission}>
-          <Link to={editPath(row)} aria-label={`Chỉnh sửa ${label(row)}`} className={linkClass}>
-            <Pencil size={16} aria-hidden="true" />
-          </Link>
+          {editInDialog ? (
+            <CatalogFormDialog
+              domain={domain}
+              record={row}
+              trigger={
+                <button type="button" aria-label={`Chỉnh sửa ${label(row)}`} className={linkClass}>
+                  <Pencil size={16} aria-hidden="true" />
+                </button>
+              }
+            />
+          ) : (
+            <Link to={editPath(row)} aria-label={`Chỉnh sửa ${label(row)}`} className={linkClass}>
+              <Pencil size={16} aria-hidden="true" />
+            </Link>
+          )}
         </PermissionGate>
-      ) : null}
+      )}
     </div>
   );
 }
 
 function createListPage(config) {
   return function ConfiguredListPage() {
-    const { branchId, isBranchScoped } = useAuth();
-    const filters = useMemo(
-      () =>
-        (config.filters ?? [])
-          .filter((filter) => !(isBranchScoped && filter.name === 'branch'))
-          .map((filter) => ({ ...filter, options: filter.options() })),
-      [isBranchScoped],
-    );
-    const rows = useMemo(() => {
-      if (!isBranchScoped) return config.rows;
-      if (config.branchScopeKey === 'id') {
-        return config.rows.filter((row) => row.id === branchId);
-      }
-      return config.rows.filter((row) => !row.branchId || row.branchId === branchId);
-    }, [branchId, isBranchScoped]);
-    const [query, setQuery] = useState('');
-    const [page, setPage] = useState(1);
-    const [filterValues, setFilterValues] = useState(() =>
-      Object.fromEntries(filters.map((filter) => [filter.name, 'all'])),
-    );
-
-    const filteredRows = useMemo(() => {
-      const keyword = query.trim().toLocaleLowerCase('vi-VN');
-
-      return rows.filter((row) => {
-        const matchesQuery =
-          !keyword ||
-          (config.searchKeys ?? []).some((key) =>
-            String(row[key] ?? '')
-              .toLocaleLowerCase('vi-VN')
-              .includes(keyword),
-          );
-
-        const matchesFilters = filters.every((filter) => {
-          const selected = filterValues[filter.name];
-          if (!selected || selected === 'all') return true;
-          const raw = filter.get ? filter.get(row) : row[filter.field ?? filter.name];
-          const value = Array.isArray(raw) ? raw : [raw];
-          return value.map(String).includes(selected);
-        });
-
-        return matchesQuery && matchesFilters;
+    const { isBranchScoped } = useAuth();
+    const catalog = useAdminCatalog();
+    const rows = catalog[config.domain];
+    const { params, search, page, update, setSearch, setPage } = useListParams();
+    const filters = (config.filters ?? [])
+      .filter((filter) => !(isBranchScoped && filter.name === 'branch'))
+      .map((filter) => {
+        const options = filter.options(catalog);
+        const selected = params.get(filter.name);
+        const value = options.some((option) => option.value === selected) ? selected : 'all';
+        return { ...filter, options, value };
       });
-    }, [filterValues, filters, query, rows]);
+
+    const keyword = search.trim().toLocaleLowerCase('vi-VN');
+    const filteredRows = rows.filter((row) => {
+      const matchesQuery =
+        !keyword ||
+        (config.searchKeys ?? []).some((key) =>
+          String(row[key] ?? '')
+            .toLocaleLowerCase('vi-VN')
+            .includes(keyword),
+        );
+
+      const matchesFilters = filters.every((filter) => {
+        if (filter.value === 'all') return true;
+        const raw = filter.get ? filter.get(row) : row[filter.field ?? filter.name];
+        const value = Array.isArray(raw) ? raw : [raw];
+        return value.map(String).includes(filter.value);
+      });
+
+      return matchesQuery && matchesFilters;
+    });
 
     const pageSize = config.pageSize ?? 8;
-    const visibleRows = paginate(filteredRows, page, pageSize);
+    const visiblePage = Math.min(page, Math.max(1, Math.ceil(filteredRows.length / pageSize)));
+    useEffect(() => {
+      if (visiblePage !== page) setPage(visiblePage, { replace: true });
+    }, [page, visiblePage, setPage]);
+    const visibleRows = paginate(filteredRows, visiblePage, pageSize);
     const columns = config.columns({
       label: config.label ?? ((row) => row.name ?? row.title ?? row.code ?? row.id),
     });
@@ -145,27 +168,21 @@ function createListPage(config) {
         title={config.title}
         description={config.description}
         search={{
-          value: query,
-          onChange: (value) => {
-            setQuery(value);
-            setPage(1);
-          },
+          value: search,
+          onChange: setSearch,
           placeholder: config.searchPlaceholder,
           label: `Tìm kiếm ${config.title.toLowerCase()}`,
         }}
         filters={filters.map((filter) => ({
           ...filter,
-          value: filterValues[filter.name],
-          onChange: (value) => {
-            setFilterValues((current) => ({ ...current, [filter.name]: value }));
-            setPage(1);
-          },
+          onChange: (value) => update({ [filter.name]: value === 'all' ? null : value }),
         }))}
         actions={
           <>
             {config.headerActions}
             <CreateButton
               to={config.createTo}
+              dialogDomain={config.dialogDomain}
               label={config.createLabel ?? 'Thêm mới'}
               permission={config.createPermission}
             />
@@ -179,7 +196,7 @@ function createListPage(config) {
           emptyMessage={config.emptyMessage ?? 'Không tìm thấy bản ghi phù hợp.'}
         />
         <Pagination
-          page={page}
+          page={visiblePage}
           pageSize={pageSize}
           total={filteredRows.length}
           onPageChange={setPage}
@@ -190,35 +207,31 @@ function createListPage(config) {
 }
 
 const movieDetailPath = (row) => `/admin/movies/${row.id}`;
-const movieEditPath = (row) => `/admin/movies/${row.id}/edit`;
 const branchDetailPath = (row) => `/admin/branches/${row.id}`;
-const branchEditPath = (row) => `/admin/branches/${row.id}/edit`;
 const roomDetailPath = (row) => `/admin/rooms/${row.id}`;
 const roomEditPath = (row) => `/admin/rooms/${row.id}/edit`;
 
 export const MoviesPage = createListPage({
   title: 'Phim',
   description: 'Quản lý thông tin phim, poster và trailer.',
-  rows: movies,
+  domain: 'movies',
   pageSize: 5,
   searchKeys: ['title', 'director', 'cast'],
   searchPlaceholder: 'Tìm theo tên phim, đạo diễn, diễn viên...',
-  createTo: '/admin/movies/create',
+  dialogDomain: 'movies',
   createLabel: 'Thêm phim',
   createPermission: PERMISSIONS.MOVIE_CREATE,
   detailPath: movieDetailPath,
-  editPath: movieEditPath,
   editPermission: PERMISSIONS.MOVIE_UPDATE,
   filters: [
     {
       name: 'genre',
       label: 'Thể loại',
-      field: 'genres',
-      options: () =>
-        valueOptions(
-          genres.map((genre) => genre.name),
-          'Tất cả thể loại',
-        ),
+      field: 'genreIds',
+      options: ({ genres }) => [
+        { value: 'all', label: 'Tất cả thể loại' },
+        ...genres.map(({ id, name }) => ({ value: id, label: name })),
+      ],
     },
   ],
   columns: ({ label }) => [
@@ -248,7 +261,7 @@ export const MoviesPage = createListPage({
         <RowActions
           row={row}
           detailPath={movieDetailPath}
-          editPath={movieEditPath}
+          editInDialog
           editPermission={PERMISSIONS.MOVIE_UPDATE}
           domain="movies"
           deletePermission={PERMISSIONS.MOVIE_DELETE}
@@ -262,10 +275,10 @@ export const MoviesPage = createListPage({
 export const GenresPage = createListPage({
   title: 'Thể loại phim',
   description: 'Phân loại phim theo thể loại để phục vụ tìm kiếm và lập lịch chiếu.',
-  rows: genres,
+  domain: 'genres',
   searchKeys: ['name'],
   searchPlaceholder: 'Tìm thể loại...',
-  createTo: '/admin/genres/create',
+  dialogDomain: 'genres',
   createLabel: 'Thêm thể loại',
   createPermission: PERMISSIONS.GENRE_CREATE,
   columns: ({ label }) => [
@@ -282,7 +295,7 @@ export const GenresPage = createListPage({
       cell: (row) => (
         <RowActions
           row={row}
-          editPath={(item) => `/admin/genres/${item.id}/edit`}
+          editInDialog
           editPermission={PERMISSIONS.GENRE_UPDATE}
           domain="genres"
           deletePermission={PERMISSIONS.GENRE_DELETE}
@@ -296,7 +309,7 @@ export const GenresPage = createListPage({
 export const RoomsPage = createListPage({
   title: 'Phòng chiếu',
   description: 'Quản lý phòng chiếu, kích thước sơ đồ ghế của từng cụm rạp.',
-  rows: rooms,
+  domain: 'rooms',
   searchKeys: ['name', 'branch'],
   searchPlaceholder: 'Tìm phòng chiếu, cụm rạp...',
   createTo: '/admin/rooms/create',
@@ -317,8 +330,11 @@ export const RoomsPage = createListPage({
     {
       name: 'branch',
       label: 'Cụm rạp',
-      field: 'branch',
-      options: () => valueOptions([...new Set(rooms.map((room) => room.branch))], 'Tất cả cụm rạp'),
+      field: 'branchId',
+      options: ({ branches }) => [
+        { value: 'all', label: 'Tất cả cụm rạp' },
+        ...branches.map(({ id, name }) => ({ value: id, label: name })),
+      ],
     },
   ],
   columns: ({ label }) => [
@@ -355,20 +371,20 @@ export const RoomsPage = createListPage({
 export const PricingPage = createListPage({
   title: 'Bảng giá vé',
   description: 'Thiết lập giá theo loại ghế, định dạng phim.',
-  rows: pricingRules,
+  domain: 'pricingRules',
   searchKeys: ['name', 'seatType', 'format'],
   searchPlaceholder: 'Tìm bảng giá, loại ghế...',
   filters: [
     {
       name: 'format',
       label: 'Định dạng',
-      options: () =>
+      options: ({ pricingRules }) =>
         valueOptions([...new Set(pricingRules.map((rule) => rule.format))], 'Tất cả định dạng'),
     },
     {
       name: 'seatType',
       label: 'Loại ghế',
-      options: () =>
+      options: ({ pricingRules }) =>
         valueOptions([...new Set(pricingRules.map((rule) => rule.seatType))], 'Tất cả loại ghế'),
     },
   ],
@@ -411,22 +427,20 @@ export const PricingPage = createListPage({
 export const BranchListPage = createListPage({
   title: 'Cụm rạp',
   description: 'Quản lý cụm rạp, địa điểm và thông tin liên hệ.',
-  rows: branches,
-  branchScopeKey: 'id',
+  domain: 'branches',
   searchKeys: ['name', 'address', 'city', 'phone'],
   searchPlaceholder: 'Tìm cụm rạp, địa chỉ...',
-  createTo: '/admin/branches/create',
+  dialogDomain: 'branches',
   createLabel: 'Thêm cụm rạp',
   createPermission: PERMISSIONS.BRANCH_CREATE,
   detailPath: branchDetailPath,
-  editPath: branchEditPath,
   editPermission: PERMISSIONS.BRANCH_UPDATE,
   filters: [
     {
       name: 'city',
       label: 'Tỉnh/thành',
       field: 'city',
-      options: () =>
+      options: ({ branches }) =>
         valueOptions([...new Set(branches.map((branch) => branch.city))], 'Tất cả tỉnh/thành'),
     },
   ],
@@ -456,7 +470,7 @@ export const BranchListPage = createListPage({
         <RowActions
           row={row}
           detailPath={branchDetailPath}
-          editPath={branchEditPath}
+          editInDialog
           editPermission={PERMISSIONS.BRANCH_UPDATE}
           domain="branches"
           deletePermission={PERMISSIONS.BRANCH_DELETE}

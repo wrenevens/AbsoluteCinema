@@ -1,7 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { requestAll, requestPage } from '@/admin/api/http-client';
-import { branches, movies, rooms } from '@/admin/api/dataset';
+import { requestPage } from '@/admin/api/http-client';
+import { cinemaShowtimes } from '@/admin/api/showtime-queries';
+import { useAdminCatalog } from '@/admin/api/catalog-context';
 import { Button } from '@/admin/components/ui/button';
 import { Card } from '@/admin/components/ui/card';
 import { Select } from '@/admin/components/ui/input';
@@ -32,14 +33,13 @@ const columns = [
 ];
 
 export function TicketRosterPage() {
+  const { branches, movies, rooms } = useAdminCatalog();
   const { cinema, cinemaLocked, page, params, update, setPage } = useOperationsFilters();
   const selectedCinema = cinema || branches[0]?.id;
   const collection = showtimeCollection(selectedCinema);
   const showtimes = useQuery({
-    queryKey: ['admin', 'ticket-roster', 'showtimes', selectedCinema],
-    queryFn: ({ signal }) => requestAll(collection, {}, signal),
+    ...cinemaShowtimes(selectedCinema),
     select: (rows) => rows.filter(({ status }) => rosterStatuses.includes(status)),
-    enabled: Boolean(selectedCinema),
   });
   const selectedShowtime = params.get('showtime');
   const showtime = showtimes.data?.find(({ id }) => id === selectedShowtime);

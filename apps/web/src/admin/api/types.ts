@@ -6,14 +6,12 @@ export interface Branch {
   address: string;
   city: string;
   phone: string;
-  rooms: number;
   createdAt: string;
 }
 
 export interface Genre {
   id: EntityId;
   name: string;
-  movieCount: number;
 }
 
 export interface Movie {
@@ -23,7 +21,6 @@ export interface Movie {
   director: string;
   cast: string;
   genreIds: string[];
-  genres: string[];
   releaseDate: string;
   language: string;
   rating: string;
@@ -35,7 +32,6 @@ export interface Movie {
 export interface Room {
   id: EntityId;
   branchId: EntityId;
-  branch: string;
   name: string;
   width: number;
   height: number;

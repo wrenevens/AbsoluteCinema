@@ -11,7 +11,7 @@ import {
   isEmptyCell,
   PLACEABLE_SEAT_TYPES,
   seatTypeMeta,
-} from '@/admin/api/dataset';
+} from '@/admin/data/seat-layouts';
 import { cn } from '@/admin/lib/utils';
 
 const CELL_SIZE = 36;

@@ -11,7 +11,6 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '@/admin/app/auth-context';
-import { useAdminData } from '@/admin/api/provider';
 import { navigationGroups, getRouteMeta } from '@/admin/app/navigation';
 import { ROLE_LABELS } from '@/admin/app/permissions';
 import { cn } from '@/admin/lib/utils';
@@ -181,8 +180,6 @@ export function AdminLayout() {
 }
 
 function AdminContent() {
-  // Re-render route pages after the HTTP adapter hydrates the local dataset.
-  const { version: dataVersion } = useAdminData();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const location = useLocation();
@@ -237,7 +234,7 @@ function AdminContent() {
         </header>
 
         <main className="flex-1">
-          <Outlet key={dataVersion} />
+          <Outlet />
         </main>
       </div>
     </div>

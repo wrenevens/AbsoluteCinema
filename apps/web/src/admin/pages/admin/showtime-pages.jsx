@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { request, requestAll, requestPage } from '@/admin/api/http-client';
-import { branches, movies, rooms } from '@/admin/api/dataset';
+import { request, requestPage } from '@/admin/api/http-client';
+import { cinemaShowtimePage, cinemaShowtimes, showtimeKey } from '@/admin/api/showtime-queries';
+import { useAdminCatalog } from '@/admin/api/catalog-context';
 import { PermissionGate, useAuth } from '@/admin/app/auth-context';
 import { PERMISSIONS } from '@/admin/app/permissions';
 import { DataTable } from '@/admin/components/data-table/data-table';
@@ -23,12 +24,11 @@ import { DetailTemplate, FormTemplate, ListTemplate } from '@/admin/templates';
 import { AdminFormFields, readFormFields } from './form-pages';
 import { CoreData } from './core-data';
 
-const showtimeKey = ['admin', 'showtimes'];
 const path = '/admin/showtimes';
 const pageSize = 20;
-const movieName = (row) =>
+const movieName = (movies, row) =>
   movies.find((movie) => movie.id === row.movieId)?.title ?? row.movieTitle ?? 'Phim đã xóa';
-const roomName = (row) =>
+const roomName = (rooms, row) =>
   rooms.find((room) => room.id === row.auditoriumId)?.name ?? row.auditoriumName ?? '—';
 const canEdit = (row) => ['draft', 'scheduled'].includes(row.status);
 
@@ -37,6 +37,7 @@ function showtimeLink(row, suffix = '') {
 }
 
 export function ShowtimesPage({ calendar = false }) {
+  const { branches, movies, rooms } = useAdminCatalog();
   const { cinemaId } = useParams();
   const { branchId } = useAuth();
   const [params, setParams] = useSearchParams();
@@ -46,16 +47,11 @@ export function ShowtimesPage({ calendar = false }) {
     (branches.some((item) => item.id === managedCinema) ? managedCinema : branches[0]?.id);
   const [page, setPage] = useState(1);
   const [date, setDate] = useState(todayInCinema);
-  const query = useQuery({
-    queryKey: [...showtimeKey, selected, calendar ? 'calendar' : page],
-    enabled: Boolean(selected),
-    queryFn: ({ signal }) =>
-      calendar
-        ? requestAll(showtimeCollection(selected), {}, signal)
-        : requestPage(showtimeCollection(selected), { page, limit: pageSize }, signal),
-  });
+  const query = useQuery(
+    calendar ? cinemaShowtimes(selected) : cinemaShowtimePage(selected, page, pageSize),
+  );
   const columns = [
-    { key: 'movie', header: 'Phim', cell: movieName },
+    { key: 'movie', header: 'Phim', cell: (row) => movieName(movies, row) },
     {
       key: 'start',
       header: 'Bắt đầu',
@@ -66,7 +62,7 @@ export function ShowtimesPage({ calendar = false }) {
       header: 'Kết thúc',
       cell: (row) => `${formatDate(row.endsAt)} · ${formatTime(row.endsAt)}`,
     },
-    { key: 'room', header: 'Phòng', cell: roomName },
+    { key: 'room', header: 'Phòng', cell: (row) => roomName(rooms, row) },
     { key: 'format', header: 'Định dạng' },
     { key: 'status', header: 'Trạng thái', cell: (row) => showtimeStatuses[row.status] },
     {
@@ -152,6 +148,7 @@ async function findShowtime(cinemaId, id, signal) {
 }
 
 function useShowtimeRecord() {
+  const { branches } = useAdminCatalog();
   const { id } = useParams();
   const [params] = useSearchParams();
   const { branchId } = useAuth();
@@ -187,6 +184,7 @@ export function ShowtimeDetailPage() {
 }
 
 function ShowtimeDetail({ row }) {
+  const { branches, movies, rooms } = useAdminCatalog();
   const client = useQueryClient();
   const { push } = useToast();
   const next = nextShowtimeStatus[row.status];
@@ -204,11 +202,11 @@ function ShowtimeDetail({ row }) {
 
   return (
     <DetailTemplate
-      title={movieName(row)}
+      title={movieName(movies, row)}
       backTo={`${path}?cinema=${row.cinemaId}`}
       profile={[
         { label: 'Cụm rạp', value: branches.find((branch) => branch.id === row.cinemaId)?.name },
-        { label: 'Phòng', value: roomName(row) },
+        { label: 'Phòng', value: roomName(rooms, row) },
         { label: 'Định dạng', value: row.format },
         { label: 'Trạng thái', value: showtimeStatuses[row.status] },
         { label: 'Bắt đầu', value: `${formatDate(row.startsAt)} · ${formatTime(row.startsAt)}` },
@@ -268,6 +266,7 @@ export function ShowtimeFormPage() {
 }
 
 function ShowtimeForm({ record, initialCinema }) {
+  const { branches, movies, rooms } = useAdminCatalog();
   const navigate = useNavigate();
   const client = useQueryClient();
   const { push } = useToast();
