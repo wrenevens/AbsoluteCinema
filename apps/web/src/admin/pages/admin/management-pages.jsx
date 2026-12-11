@@ -1,4 +1,4 @@
-import { useDeferredValue, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 import { request, requestPage } from '@/admin/api/http-client';
@@ -9,6 +9,7 @@ import { DataTable } from '@/admin/components/data-table/data-table';
 import { useToast } from '@/admin/components/feedback/toast';
 import { FormDialog } from '@/admin/components/forms/form-dialog';
 import { Pagination } from '@/admin/components/list/pagination';
+import { useListParams } from '@/admin/components/list/use-list-params';
 import { Button } from '@/admin/components/ui/button';
 import { Select } from '@/admin/components/ui/input';
 import { formatCurrency } from '@/admin/lib/format';
@@ -22,35 +23,26 @@ const pageSize = 20;
 const roleLabels = { ...ROLE_LABELS, customer: 'Khách hàng' };
 
 function ManagementList({ endpoint, queryKey, title, filters, columns, actions }) {
-  const [page, setPage] = useState(1);
-  const [search, setSearch] = useState('');
-  const keyword = useDeferredValue(search.trim());
+  const { page, search, setPage, setSearch } = useListParams();
+  const keyword = search.trim();
   const query = useQuery({
     queryKey: [...queryKey, page, keyword, filters],
     queryFn: ({ signal }) =>
       requestPage(endpoint, { page, limit: pageSize, search: keyword, ...filters }, signal),
   });
   const visiblePage = Math.min(page, Math.max(1, query.data?.meta.totalPages ?? page));
-  if (visiblePage !== page) setPage(visiblePage);
+  useEffect(() => {
+    if (visiblePage !== page) setPage(visiblePage, { replace: true });
+  }, [page, visiblePage, setPage]);
 
   return (
-    <ListTemplate
-      title={title}
-      actions={actions}
-      search={{
-        value: search,
-        onChange: (value) => {
-          setPage(1);
-          setSearch(value);
-        },
-      }}
-    >
+    <ListTemplate title={title} actions={actions} search={{ value: search, onChange: setSearch }}>
       <CoreData query={query}>
         {({ items, meta }) => (
           <>
             <DataTable rows={items} columns={columns} emptyMessage="Không tìm thấy bản ghi." />
             <Pagination
-              page={page}
+              page={visiblePage}
               pageSize={pageSize}
               total={meta.totalItems}
               onPageChange={setPage}
@@ -167,7 +159,9 @@ export function UsersPage({ customers = false }) {
   const { branches } = useAdminCatalog();
   const area = customers ? 'customers' : 'employees';
   const { profile } = useAuth();
-  const [selectedRole, setSelectedRole] = useState('staff');
+  const { params, update } = useListParams();
+  const requestedRole = params.get('role');
+  const selectedRole = ['manager', 'admin'].includes(requestedRole) ? requestedRole : 'staff';
   const columns = [
     { key: 'fullName', header: 'Họ tên' },
     { key: 'email', header: 'Email' },
@@ -198,7 +192,6 @@ export function UsersPage({ customers = false }) {
   ];
   return (
     <ManagementList
-      key={customers ? 'customer' : selectedRole}
       endpoint="/users"
       queryKey={userKey}
       title={customers ? 'Khách hàng' : 'Nhân viên và quản trị viên'}
@@ -208,7 +201,15 @@ export function UsersPage({ customers = false }) {
         !customers && (
           <label className="flex items-center gap-2 text-sm">
             Vai trò
-            <Select value={selectedRole} onChange={(event) => setSelectedRole(event.target.value)}>
+            <Select
+              value={selectedRole}
+              onChange={(event) =>
+                update({
+                  role: event.target.value === 'staff' ? null : event.target.value,
+                  q: null,
+                })
+              }
+            >
               {['staff', 'manager', 'admin'].map((role) => (
                 <option key={role} value={role}>
                   {roleLabels[role]}

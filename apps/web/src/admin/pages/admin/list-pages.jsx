@@ -2,13 +2,14 @@ import { adminApi } from '@/admin/api';
 import { useQueryClient } from '@tanstack/react-query';
 import { refreshCatalog } from '@/admin/api/catalog-queries';
 import { useToast } from '@/admin/components/feedback/toast';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Eye, Pencil, Plus } from 'lucide-react';
 import { PermissionGate, useAuth } from '@/admin/app/auth-context';
 import { PERMISSIONS } from '@/admin/app/permissions';
 import { DataTable } from '@/admin/components/data-table/data-table';
 import { Pagination } from '@/admin/components/list/pagination';
+import { useListParams } from '@/admin/components/list/use-list-params';
 import { useAdminCatalog } from '@/admin/api/catalog-context';
 import { formatCurrency, formatDate } from '@/admin/lib/format';
 import { paginate } from '@/admin/lib/pagination';
@@ -122,16 +123,17 @@ function createListPage(config) {
     const { isBranchScoped } = useAuth();
     const catalog = useAdminCatalog();
     const rows = catalog[config.domain];
+    const { params, search, page, update, setSearch, setPage } = useListParams();
     const filters = (config.filters ?? [])
       .filter((filter) => !(isBranchScoped && filter.name === 'branch'))
-      .map((filter) => ({ ...filter, options: filter.options(catalog) }));
-    const [query, setQuery] = useState('');
-    const [page, setPage] = useState(1);
-    const [filterValues, setFilterValues] = useState(() =>
-      Object.fromEntries(filters.map((filter) => [filter.name, 'all'])),
-    );
+      .map((filter) => {
+        const options = filter.options(catalog);
+        const selected = params.get(filter.name);
+        const value = options.some((option) => option.value === selected) ? selected : 'all';
+        return { ...filter, options, value };
+      });
 
-    const keyword = query.trim().toLocaleLowerCase('vi-VN');
+    const keyword = search.trim().toLocaleLowerCase('vi-VN');
     const filteredRows = rows.filter((row) => {
       const matchesQuery =
         !keyword ||
@@ -142,11 +144,10 @@ function createListPage(config) {
         );
 
       const matchesFilters = filters.every((filter) => {
-        const selected = filterValues[filter.name];
-        if (!selected || selected === 'all') return true;
+        if (filter.value === 'all') return true;
         const raw = filter.get ? filter.get(row) : row[filter.field ?? filter.name];
         const value = Array.isArray(raw) ? raw : [raw];
-        return value.map(String).includes(selected);
+        return value.map(String).includes(filter.value);
       });
 
       return matchesQuery && matchesFilters;
@@ -154,7 +155,9 @@ function createListPage(config) {
 
     const pageSize = config.pageSize ?? 8;
     const visiblePage = Math.min(page, Math.max(1, Math.ceil(filteredRows.length / pageSize)));
-    if (visiblePage !== page) setPage(visiblePage);
+    useEffect(() => {
+      if (visiblePage !== page) setPage(visiblePage, { replace: true });
+    }, [page, visiblePage, setPage]);
     const visibleRows = paginate(filteredRows, visiblePage, pageSize);
     const columns = config.columns({
       label: config.label ?? ((row) => row.name ?? row.title ?? row.code ?? row.id),
@@ -165,21 +168,14 @@ function createListPage(config) {
         title={config.title}
         description={config.description}
         search={{
-          value: query,
-          onChange: (value) => {
-            setQuery(value);
-            setPage(1);
-          },
+          value: search,
+          onChange: setSearch,
           placeholder: config.searchPlaceholder,
           label: `Tìm kiếm ${config.title.toLowerCase()}`,
         }}
         filters={filters.map((filter) => ({
           ...filter,
-          value: filterValues[filter.name],
-          onChange: (value) => {
-            setFilterValues((current) => ({ ...current, [filter.name]: value }));
-            setPage(1);
-          },
+          onChange: (value) => update({ [filter.name]: value === 'all' ? null : value }),
         }))}
         actions={
           <>
@@ -231,12 +227,11 @@ export const MoviesPage = createListPage({
     {
       name: 'genre',
       label: 'Thể loại',
-      field: 'genres',
-      options: ({ genres }) =>
-        valueOptions(
-          genres.map((genre) => genre.name),
-          'Tất cả thể loại',
-        ),
+      field: 'genreIds',
+      options: ({ genres }) => [
+        { value: 'all', label: 'Tất cả thể loại' },
+        ...genres.map(({ id, name }) => ({ value: id, label: name })),
+      ],
     },
   ],
   columns: ({ label }) => [
@@ -335,9 +330,11 @@ export const RoomsPage = createListPage({
     {
       name: 'branch',
       label: 'Cụm rạp',
-      field: 'branch',
-      options: ({ rooms }) =>
-        valueOptions([...new Set(rooms.map((room) => room.branch))], 'Tất cả cụm rạp'),
+      field: 'branchId',
+      options: ({ branches }) => [
+        { value: 'all', label: 'Tất cả cụm rạp' },
+        ...branches.map(({ id, name }) => ({ value: id, label: name })),
+      ],
     },
   ],
   columns: ({ label }) => [

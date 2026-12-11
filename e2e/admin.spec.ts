@@ -63,6 +63,17 @@ test('admin configures a cinema, auditorium layout, catalog, price, combo and sc
   await expect(page).toHaveURL(/\/admin\/branches$/);
   const cinemaSearch = page.getByRole('searchbox', { name: 'Tìm kiếm cụm rạp' });
   await cinemaSearch.fill(cinema);
+  const cityFilter = page.getByRole('combobox', { name: 'Tỉnh/thành', exact: true });
+  await cityFilter.selectOption('Hà Nội');
+  await expect.poll(() => new URL(page.url()).searchParams.get('city')).toBe('Hà Nội');
+  await page.goBack();
+  await expect(cityFilter).toHaveValue('all');
+  await expect(cinemaSearch).toHaveValue(cinema);
+  await page.goForward();
+  await expect(cityFilter).toHaveValue('Hà Nội');
+  await page.reload();
+  await expect(cityFilter).toHaveValue('Hà Nội');
+  await expect(cinemaSearch).toHaveValue(cinema);
   await page.getByRole('button', { name: `Chỉnh sửa ${cinema}`, exact: true }).click();
   const editCinema = page.getByRole('dialog', { name: 'Chỉnh sửa cụm rạp' });
   await expect(editCinema.getByLabel('Tên cụm rạp')).toHaveValue(cinema);
@@ -70,6 +81,7 @@ test('admin configures a cinema, auditorium layout, catalog, price, combo and sc
   await save(page).click();
   await expect(editCinema).toBeHidden();
   await expect(cinemaSearch).toHaveValue(cinema);
+  await expect(cityFilter).toHaveValue('Hà Nội');
   await expect(page.getByText('2 Đường Kiểm Thử', { exact: true })).toBeVisible();
 
   await adminNav(page, 'Phòng chiếu').click();
