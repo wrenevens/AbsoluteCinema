@@ -1,7 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 import { buildCheckInCode } from '../apps/web/src/features/booking/checkInCode';
-import { adminEmail, adminPassword, buyTicket, coreURL, login } from './fixtures';
+import {
+  adminEmail,
+  adminPassword,
+  apiData,
+  buyTicket,
+  coreURL,
+  login,
+  registerCustomer,
+} from './fixtures';
 
 const save = (page: Page) => page.getByRole('button', { name: 'Lưu thay đổi', exact: true });
 const tag = () => randomUUID().slice(0, 8);
@@ -10,6 +18,7 @@ const adminNav = (page: Page, name: string) =>
   page
     .getByRole('navigation', { name: 'Điều hướng quản trị' })
     .getByRole('link', { name, exact: true });
+const authorization = (token: string) => ({ Authorization: `Bearer ${token}` });
 
 async function schedule(page: Page, start: number) {
   await page.getByLabel('Bắt đầu (giờ Việt Nam)').fill(vietnamTime(start));
@@ -199,6 +208,7 @@ test('admin configures a cinema, auditorium layout, catalog, price, combo and sc
 test('manager opens sales, staff checks in an attendee and manager completes the screening', async ({
   page,
   browser,
+  request,
 }) => {
   test.setTimeout(60_000);
   const token = await login(page, '/admin/showtimes/create', 'manager@cinema.local');
@@ -233,6 +243,7 @@ test('manager opens sales, staff checks in an attendee and manager completes the
     await guest.goto(`/booking/${showtime}`);
     const booking = await buyTicket(guest, `ops-${tag()}@example.test`);
     const staff = await browser.newPage();
+    const secondStaff = await browser.newPage();
     try {
       await login(
         staff,
@@ -251,12 +262,52 @@ test('manager opens sales, staff checks in an attendee and manager completes the
       await screening.selectOption(showtime);
       await expect(screening).toHaveValue(showtime);
       const qr = buildCheckInCode(showtime, booking.qrToken);
-      await staff.getByLabel('Nội dung QR').fill(qr);
-      await staff.getByRole('button', { name: 'Xác nhận soát vé' }).click();
-      await expect(staff.getByText(/Soát vé thành công/)).toBeVisible();
-      await staff.getByLabel('Nội dung QR').fill(qr);
-      await staff.getByRole('button', { name: 'Xác nhận soát vé' }).click();
-      await expect(staff.getByText(/Vé đã được soát trước đó/)).toBeVisible();
+      const colleague = await registerCustomer(secondStaff, request);
+      const { accessToken: adminToken } = await apiData<{ accessToken: string }>(
+        await request.post(`${coreURL}/auth/login`, {
+          data: { email: adminEmail, password: adminPassword },
+        }),
+      );
+      await apiData(
+        await request.put(`${coreURL}/users/${colleague.id}/role`, {
+          headers: authorization(adminToken),
+          data: { role: 'staff', cinemaId: cinema },
+        }),
+      );
+      await login(secondStaff, '/admin/check-in', colleague.email, colleague.password);
+      await secondStaff
+        .getByRole('combobox', { name: 'Suất chiếu', exact: true })
+        .selectOption(showtime);
+      const operators = [staff, secondStaff];
+      await Promise.all(operators.map((operator) => operator.getByLabel('Nội dung QR').fill(qr)));
+      const scans = await Promise.all(
+        operators.map(async (operator) => {
+          const response = operator.waitForResponse(
+            (candidate) =>
+              candidate.request().method() === 'POST' &&
+              candidate.url() === `${coreURL}/cinemas/${cinema}/showtimes/${showtime}/check-in`,
+          );
+          await operator.getByRole('button', { name: 'Xác nhận soát vé' }).click();
+          return apiData<{ alreadyCheckedIn: boolean; checkedInAt: string; bookingId: string }>(
+            await response,
+          );
+        }),
+      );
+      expect(scans.map(({ alreadyCheckedIn }) => alreadyCheckedIn).sort()).toEqual([false, true]);
+      expect(scans.map(({ bookingId }) => bookingId)).toEqual([
+        booking.bookingId,
+        booking.bookingId,
+      ]);
+      expect(scans[0].checkedInAt).toBe(scans[1].checkedInAt);
+      await Promise.all(
+        operators.map((operator, index) =>
+          expect(
+            operator.getByText(
+              scans[index].alreadyCheckedIn ? /Vé đã được soát trước đó/ : /Soát vé thành công/,
+            ),
+          ).toBeVisible(),
+        ),
+      );
       const roster = staff.getByRole('main').getByRole('link', { name: 'Danh sách vé' });
       await expect(roster).toHaveAttribute(
         'href',
@@ -269,7 +320,7 @@ test('manager opens sales, staff checks in an attendee and manager completes the
       await staff.goto('/admin/bookings');
       await expect(staff.getByRole('heading', { name: 'Không có quyền truy cập' })).toBeVisible();
     } finally {
-      await staff.close();
+      await Promise.all([staff.close(), secondStaff.close()]);
     }
 
     await adminNav(page, 'Đặt vé').click();
@@ -298,5 +349,131 @@ test('manager opens sales, staff checks in an attendee and manager completes the
     await changeShowtimeStatus(page, 'Đã kết thúc');
   } finally {
     await guest.close();
+  }
+});
+
+test('an admin and a manager cannot schedule overlapping drafts concurrently', async ({
+  page,
+  browser,
+  request,
+}) => {
+  const admin = authorization(await login(page, '/admin', adminEmail, adminPassword));
+  const managerPage = await browser.newPage();
+  try {
+    const manager = authorization(
+      await login(managerPage, '/admin/showtimes/create', 'manager@cinema.local'),
+    );
+    const cinema = await managerPage
+      .getByRole('combobox', { name: 'Cụm rạp', exact: true })
+      .inputValue();
+    const room = managerPage.getByRole('combobox', { name: /^Phòng chiếu/ });
+    const movie = managerPage.getByLabel(/^Phim/);
+    await room.selectOption({ index: 1 });
+    await movie.selectOption({ index: 1 });
+    const collection = `${coreURL}/cinemas/${cinema}/showtimes`;
+    const existing = await apiData<{ auditoriumId: string; endsAt: string }[]>(
+      await request.get(collection, { headers: admin, params: { limit: 100 } }),
+    );
+    const auditoriumId = await room.inputValue();
+    const start = new Date(
+      Math.max(
+        Date.now() + 40 * 86_400_000,
+        ...existing
+          .filter((item) => item.auditoriumId === auditoriumId)
+          .map(({ endsAt }) => Date.parse(endsAt) + 3_600_000),
+      ),
+    );
+    const scheduleInput = {
+      auditoriumId,
+      movieId: await movie.inputValue(),
+      format: '2D',
+      startsAt: start.toISOString(),
+      endsAt: new Date(start.getTime() + 30 * 60_000).toISOString(),
+    };
+    const actors = [admin, manager];
+    const drafts = await Promise.all(
+      actors.map(async (headers) =>
+        apiData<{ id: string }>(
+          await request.post(collection, { headers, data: scheduleInput }),
+          201,
+        ),
+      ),
+    );
+    const results = await Promise.all(
+      drafts.map(({ id }, index) =>
+        request.patch(`${collection}/${id}/status`, {
+          headers: actors[index],
+          data: { status: 'scheduled' },
+        }),
+      ),
+    );
+    expect(results.map((response) => response.status()).sort()).toEqual([200, 409]);
+    const conflict = results.find((response) => response.status() === 409)!;
+    expect((await conflict.json()).error.code).toBe('SHOWTIME_OVERLAP');
+    const saved = await apiData<{ id: string; status: string }[]>(
+      await request.get(collection, { headers: admin, params: { limit: 100 } }),
+    );
+    expect(
+      saved
+        .filter(({ id }) => drafts.some((draft) => draft.id === id))
+        .map(({ status }) => status)
+        .sort(),
+    ).toEqual(['draft', 'scheduled']);
+  } finally {
+    await managerPage.close();
+  }
+});
+
+test('changing a manager’s cinema blocks saving a form left open for the previous cinema', async ({
+  page,
+  browser,
+  request,
+}) => {
+  test.setTimeout(60_000);
+  const account = await registerCustomer(page, request);
+  const admin = authorization(await login(page, '/admin', adminEmail, adminPassword));
+  const cinemas = await apiData<{ id: string; name: string }[]>(
+    await request.get(`${coreURL}/cinemas`),
+  );
+  const original = cinemas.find(({ name }) => name === 'Cinema Central')!;
+  const other = cinemas.find(({ id }) => id !== original.id)!;
+  const assignCinema = (cinemaId: string) =>
+    request.put(`${coreURL}/users/${account.id}/role`, {
+      headers: admin,
+      data: { role: 'manager', cinemaId },
+    });
+  await apiData(await assignCinema(original.id));
+
+  const managerPage = await browser.newPage();
+  try {
+    await login(managerPage, '/admin/showtimes/create', account.email, account.password);
+    await managerPage.getByRole('combobox', { name: /^Phòng chiếu/ }).selectOption({ index: 1 });
+    await managerPage.getByLabel(/^Phim/).selectOption({ index: 1 });
+    const start = Date.now() + 35 * 86_400_000;
+    await schedule(managerPage, start);
+    const detail = new URL(managerPage.url());
+    const showtimeId = detail.pathname.split('/').at(-1)!;
+    const collection = `${coreURL}/cinemas/${original.id}/showtimes`;
+    await managerPage.goto(`${detail.pathname}/edit${detail.search}`);
+    const endsAt = managerPage.getByLabel('Kết thúc (giờ Việt Nam)');
+    await expect(endsAt).toHaveValue(vietnamTime(start + 3 * 3_600_000));
+    await endsAt.fill(vietnamTime(start + 4 * 3_600_000));
+
+    await apiData(await assignCinema(other.id));
+    const update = managerPage.waitForResponse(
+      (response) =>
+        response.request().method() === 'PUT' && response.url() === `${collection}/${showtimeId}`,
+    );
+    await save(managerPage).click();
+    expect((await update).status()).toBe(404);
+    await expect(managerPage.getByRole('alert')).toBeVisible();
+    const saved = await apiData<{ id: string; endsAt: string }[]>(
+      await request.get(collection, { headers: admin, params: { limit: 100 } }),
+    );
+    expect(saved.find(({ id }) => id === showtimeId)).toMatchObject({
+      endsAt: new Date(Math.floor(start / 60_000) * 60_000 + 3 * 3_600_000).toISOString(),
+    });
+  } finally {
+    await managerPage.close();
   }
 });

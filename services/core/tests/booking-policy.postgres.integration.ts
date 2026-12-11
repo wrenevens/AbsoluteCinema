@@ -7,6 +7,7 @@ import { db as paymentDb } from '../../payment/src/db.js';
 import { createSimulationRouter } from '../../payment/src/simulation.js';
 import { checkoutSchema, lookupSchema } from '../src/modules/bookings/booking.schemas.js';
 import { createBookingService } from '../src/modules/bookings/booking.service.js';
+import { createComboRepository } from '../src/modules/combos/combo.repository.js';
 import { createBookingPolicyRouter } from '../src/modules/bookings/policy.js';
 import { processRefunds } from '../src/modules/bookings/payment-client.js';
 import { createShowtimeOperations } from '../src/modules/showtimes/showtime.operations.js';
@@ -33,21 +34,24 @@ try {
       const movie = await trx('core.movies').first('id');
       const actor = await trx('core.users').first('id');
       assert.ok(cinema && movie && actor, 'Seed your local development database first.');
-      const room = { id: randomUUID(), cinema_id: cinema.id, seat_id: randomUUID() };
+      const room = { id: randomUUID(), cinema_id: cinema.id };
+      const [firstSeat, secondSeat, thirdSeat] = Array.from({ length: 3 }, () => randomUUID());
       await trx('core.auditoriums').insert({
         id: room.id,
         cinema_id: room.cinema_id,
         name: `Test ${room.id}`,
-        width: 1,
+        width: 3,
         height: 1,
       });
-      await trx('core.seats').insert({
-        id: room.seat_id,
-        auditorium_id: room.id,
-        row_no: 1,
-        col_no: 1,
-        type: 'regular',
-      });
+      await trx('core.seats').insert(
+        [firstSeat, secondSeat, thirdSeat].map((id, index) => ({
+          id,
+          auditorium_id: room.id,
+          row_no: 1,
+          col_no: index + 1,
+          type: 'regular',
+        })),
+      );
       const startsAt = new Date(Date.now() + 180 * 60_000);
       const ops = createShowtimeOperations(trx);
       const showtime = await ops.create(room.cinema_id, actor.id, {
@@ -87,12 +91,32 @@ try {
       const bookings = createBookingService(trx, sendPayment);
       const guest = { userId: null, sessionHash: 'a'.repeat(64) };
       const other = { userId: null, sessionHash: 'b'.repeat(64) };
-      const seatIds = [room.seat_id];
+      const seatIds = [firstSeat];
+      const holds = () =>
+        trx('core.seat_holds').where({ showtime_id: showtime.id }).orderBy('seat_id');
+      await bookings.hold(showtime.id, other, [thirdSeat]);
+      const contested = await holds();
+      await assert.rejects(bookings.hold(showtime.id, guest, [firstSeat, thirdSeat, secondSeat]), {
+        code: 'SEATS_UNAVAILABLE',
+      });
+      assert.deepEqual(await holds(), contested);
+
       const hold = await bookings.hold(showtime.id, guest, seatIds);
+      const beforeReplacement = await holds();
+      await assert.rejects(bookings.hold(showtime.id, guest, [secondSeat, thirdSeat]), {
+        code: 'SEATS_UNAVAILABLE',
+      });
+      assert.deepEqual(await holds(), beforeReplacement);
+      await bookings.release(showtime.id, other);
+
       const repeatedHold = await bookings.hold(showtime.id, guest, seatIds);
       assert.equal(repeatedHold.expiresAt, hold.expiresAt);
       await assert.rejects(bookings.hold(showtime.id, other, seatIds), {
         code: 'SEATS_UNAVAILABLE',
+      });
+      const combo = await createComboRepository(trx).create({
+        name: 'Checkout test combo',
+        price: 12000,
       });
       const input = checkoutSchema.parse({
         showtimeId: showtime.id,
@@ -100,14 +124,46 @@ try {
         contactName: 'Test Buyer',
         contactEmail: 'tickets@example.test',
         contactPhone: '+84 901-234-567',
-        combos: [],
+        combos: [{ comboId: combo.id, quantity: 1 }],
       });
       const key = randomUUID();
+      const injectedFailure = new Error('Remove the test checkout constraint');
+      const beforeCheckout = await holds();
+      await assert.rejects(
+        trx.transaction(async (faultTrx) => {
+          await faultTrx.raw(
+            'ALTER TABLE core.booking_seats ADD CONSTRAINT test_checkout_failure CHECK (price < 0) NOT VALID',
+          );
+          const faultyCheckout = createBookingService(faultTrx, sendPayment);
+          await assert.rejects(faultyCheckout.checkout(guest, input, key), {
+            constraint: 'test_checkout_failure',
+          });
+          assert.deepEqual(await faultTrx('core.bookings').where({ showtime_id: showtime.id }), []);
+          assert.deepEqual(
+            await faultTrx('core.booking_seats').where({ showtime_id: showtime.id }),
+            [],
+          );
+          assert.deepEqual(
+            await faultTrx('core.seat_holds')
+              .where({ showtime_id: showtime.id })
+              .orderBy('seat_id'),
+            beforeCheckout,
+          );
+          throw injectedFailure;
+        }),
+        (error) => error === injectedFailure,
+      );
       const { data } = await bookings.checkout(guest, input, key);
       assert.equal((await bookings.checkout(guest, input, key)).data.bookingId, data.bookingId);
-      await assert.rejects(bookings.checkout(guest, { ...input, contactName: 'Changed' }, key), {
-        code: 'IDEMPOTENCY_CONFLICT',
-      });
+      await assert.rejects(
+        bookings.checkout(guest, { ...input, combos: [{ comboId: combo.id, quantity: 2 }] }, key),
+        { code: 'IDEMPOTENCY_CONFLICT' },
+      );
+      assert.deepEqual((await bookings.checkout(guest, input, key)).data, data);
+      const savedCombos = await trx('core.booking_combos')
+        .where({ booking_id: data.bookingId })
+        .select('combo_id', 'quantity', 'unit_price');
+      assert.deepEqual(savedCombos, [{ combo_id: combo.id, quantity: 1, unit_price: 12000 }]);
       await assert.rejects(bookings.get(data.bookingId, other), { code: 'RESOURCE_NOT_FOUND' });
       const paid = await bookings.pay(data.bookingId, guest);
       assert.equal(paid.status, 'paid');
@@ -141,13 +197,35 @@ try {
       });
       assert.equal((await bookings.get(data.bookingId, guest)).refundStatus, 'refunded');
       const layout = await createShowtimeRepository(trx).seats(showtime.id);
-      assert.equal(layout?.seats.find((seat) => seat.seatId === room.seat_id)?.status, 'available');
+      assert.equal(layout?.seats.find((seat) => seat.seatId === firstSeat)?.status, 'available');
       await bookings.hold(showtime.id, other, seatIds);
+      const { data: resale } = await bookings.checkout(other, input, randomUUID());
+      assert.equal((await bookings.pay(resale.bookingId, other)).status, 'paid');
+      assert.equal((await bookings.cancel(null, proof)).status, 'cancelled');
+      assert.equal((await bookings.get(resale.bookingId, other)).ticketStatus, 'valid');
+      const assignments = await trx('core.booking_seats')
+        .where({ showtime_id: showtime.id, seat_id: firstSeat, active: true })
+        .pluck('booking_id');
+      assert.deepEqual(assignments, [resale.bookingId]);
+      assert.equal(
+        (await trx('core.booking_refunds').where({ booking_id: data.bookingId })).length,
+        1,
+      );
+
+      const legacySeatIds = [secondSeat];
+      await bookings.hold(showtime.id, other, legacySeatIds);
       const { contactPhone: _phone, ...legacyInput } = input;
-      await assert.rejects(bookings.checkout(other, legacyInput, randomUUID()), {
-        code: 'VALIDATION_ERROR',
-      });
-      const { data: legacy } = await bookings.checkout(other, input, randomUUID());
+      await assert.rejects(
+        bookings.checkout(other, { ...legacyInput, seatIds: legacySeatIds }, randomUUID()),
+        {
+          code: 'VALIDATION_ERROR',
+        },
+      );
+      const { data: legacy } = await bookings.checkout(
+        other,
+        { ...input, seatIds: legacySeatIds },
+        randomUUID(),
+      );
       await trx('core.bookings').where({ id: legacy.bookingId }).update({ contact_phone: null });
       assert.equal((await bookings.get(legacy.bookingId, other)).status, 'pending');
       await assert.rejects(bookings.lookup({ ...proof, code: legacy.code }), {
