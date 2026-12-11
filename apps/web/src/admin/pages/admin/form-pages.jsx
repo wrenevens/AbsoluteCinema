@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { adminApi } from '@/admin/api';
 import { branches, genres, movies, pricingRules, rooms } from '@/admin/api/dataset';
 import { useAdminData } from '@/admin/api/provider';
 import { FormField } from '@/admin/components/forms/form-field';
+import { FormDialog } from '@/admin/components/forms/form-dialog';
 import { Input, Select } from '@/admin/components/ui/input';
 import { Textarea } from '@/admin/components/ui/textarea';
 import { useToast } from '@/admin/components/feedback/toast';
@@ -96,7 +97,9 @@ const configs = {
     path: '/admin/genres',
     label: 'thể loại',
     rows: genres,
-    fields: () => [{ name: 'name', label: 'Tên thể loại', required: true, maxLength: 50 }],
+    fields: () => [
+      { name: 'name', label: 'Tên thể loại', required: true, maxLength: 50, wide: true },
+    ],
   },
   pricingRules: {
     path: '/admin/pricing',
@@ -116,8 +119,9 @@ const configs = {
 };
 
 export function AdminFormFields({ fields, record, errors = {} }) {
+  const formId = useId();
   return fields.map(({ label, name, options, multiple, type, initial, wide, ...attrs }) => {
-    const id = `admin-field-${name}`;
+    const id = `${formId}-${name}`;
     const defaultValue = record?.[name] ?? initial ?? (multiple ? [] : '');
     const inputProps = { id, name, defaultValue, ...attrs, 'aria-invalid': Boolean(errors[name]) };
     return (
@@ -161,36 +165,56 @@ export function readFormFields(fields, form) {
   );
 }
 
+function useCatalogForm(domain, record) {
+  const { reload } = useAdminData();
+  const { push } = useToast();
+  const config = configs[domain];
+  const fields = config.fields(record);
+  const title = `${record ? 'Chỉnh sửa' : 'Thêm'} ${config.label}`;
+
+  async function save(form) {
+    const input = readFormFields(fields, form);
+    if (fields.some((field) => field.required && input[field.name] === '')) {
+      throw new Error('Vui lòng điền đầy đủ các trường bắt buộc.');
+    }
+    if (record) await adminApi[domain].update(record.id, input);
+    else await adminApi[domain].create(input);
+    push(`Đã lưu ${config.label}.`);
+    await reload().catch(() => push('Đã lưu. Tải lại trang để xem dữ liệu mới nhất.', 'warning'));
+  }
+
+  return { fields, title, save };
+}
+
+export function CatalogFormDialog({ domain, record, trigger }) {
+  const { fields, title, save } = useCatalogForm(domain, record);
+  return (
+    <FormDialog trigger={trigger} title={title} wide={domain === 'movies'} onSave={save}>
+      <AdminFormFields fields={fields} record={record} />
+    </FormDialog>
+  );
+}
+
 export function CatalogForm({ domain }) {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { reload } = useAdminData();
-  const { push } = useToast();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const config = configs[domain];
   const record = config.rows.find((row) => row.id === id);
-  const fields = config.fields(record);
+  const { fields, title, save } = useCatalogForm(domain, record);
 
   if ((id || domain === 'pricingRules') && !record) {
     return <DetailTemplate title={`Không tìm thấy ${config.label}`} backTo={config.path} />;
   }
 
-  async function save(event) {
+  async function submit(event) {
     event.preventDefault();
     if (saving || !event.currentTarget.reportValidity()) return;
-    const input = readFormFields(fields, event.currentTarget);
-    if (fields.some((field) => field.required && input[field.name] === '')) {
-      setError('Vui lòng điền đầy đủ các trường bắt buộc.');
-      return;
-    }
     setSaving(true);
     setError('');
     try {
-      if (record) await adminApi[domain].update(id, input);
-      else await adminApi[domain].create(input);
-      push(`Đã lưu ${config.label}.`);
-      await reload().catch(() => push('Đã lưu. Tải lại trang để xem dữ liệu mới nhất.', 'warning'));
+      await save(event.currentTarget);
       navigate(config.path);
     } catch (err) {
       setError(err.message);
@@ -201,10 +225,10 @@ export function CatalogForm({ domain }) {
 
   return (
     <FormTemplate
-      title={`${record ? 'Chỉnh sửa' : 'Thêm'} ${config.label}`}
+      title={title}
       backTo={config.path}
       isSubmitting={saving}
-      onSubmit={save}
+      onSubmit={submit}
       description={
         domain === 'rooms' ? 'Sau khi lưu phòng, mở trang Sơ đồ ghế để bố trí ghế.' : undefined
       }

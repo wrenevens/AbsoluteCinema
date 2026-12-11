@@ -12,6 +12,7 @@ import { branches, genres, movies, pricingRules, rooms } from '@/admin/api/datas
 import { formatCurrency, formatDate } from '@/admin/lib/format';
 import { paginate } from '@/admin/lib/pagination';
 import { ListTemplate } from '@/admin/templates';
+import { CatalogFormDialog } from './form-pages';
 
 const linkClass =
   'rounded-md p-1.5 text-neutral-500 transition-colors duration-150 hover:bg-neutral-100 hover:text-primary-600';
@@ -20,17 +21,32 @@ function valueOptions(values, allLabel) {
   return [{ value: 'all', label: allLabel }, ...values.map((value) => ({ value, label: value }))];
 }
 
-function CreateButton({ to, label, permission }) {
-  if (!to) return null;
+function CreateButton({ to, dialogDomain, label, permission }) {
+  if (!to && !dialogDomain) return null;
+  const className =
+    'inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-primary-600 px-4 text-sm font-medium text-white shadow-sm transition-colors duration-150 hover:bg-primary-700 active:bg-primary-800';
+  const content = (
+    <>
+      <Plus size={16} aria-hidden="true" />
+      {label}
+    </>
+  );
   return (
     <PermissionGate permission={permission}>
-      <Link
-        to={to}
-        className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-primary-600 px-4 text-sm font-medium text-white shadow-sm transition-colors duration-150 hover:bg-primary-700 active:bg-primary-800"
-      >
-        <Plus size={16} aria-hidden="true" />
-        {label}
-      </Link>
+      {dialogDomain ? (
+        <CatalogFormDialog
+          domain={dialogDomain}
+          trigger={
+            <button type="button" className={className}>
+              {content}
+            </button>
+          }
+        />
+      ) : (
+        <Link to={to} className={className}>
+          {content}
+        </Link>
+      )}
     </PermissionGate>
   );
 }
@@ -39,6 +55,7 @@ function RowActions({
   row,
   detailPath,
   editPath,
+  editInDialog,
   editPermission,
   label,
   domain,
@@ -76,13 +93,25 @@ function RowActions({
           <Eye size={16} aria-hidden="true" />
         </Link>
       ) : null}
-      {editPath ? (
+      {(editInDialog || editPath) && (
         <PermissionGate permission={editPermission}>
-          <Link to={editPath(row)} aria-label={`Chỉnh sửa ${label(row)}`} className={linkClass}>
-            <Pencil size={16} aria-hidden="true" />
-          </Link>
+          {editInDialog ? (
+            <CatalogFormDialog
+              domain={domain}
+              record={row}
+              trigger={
+                <button type="button" aria-label={`Chỉnh sửa ${label(row)}`} className={linkClass}>
+                  <Pencil size={16} aria-hidden="true" />
+                </button>
+              }
+            />
+          ) : (
+            <Link to={editPath(row)} aria-label={`Chỉnh sửa ${label(row)}`} className={linkClass}>
+              <Pencil size={16} aria-hidden="true" />
+            </Link>
+          )}
         </PermissionGate>
-      ) : null}
+      )}
     </div>
   );
 }
@@ -90,20 +119,21 @@ function RowActions({
 function createListPage(config) {
   return function ConfiguredListPage() {
     const { branchId, isBranchScoped } = useAuth();
+    const { version } = useAdminData();
     const filters = useMemo(
       () =>
         (config.filters ?? [])
           .filter((filter) => !(isBranchScoped && filter.name === 'branch'))
           .map((filter) => ({ ...filter, options: filter.options() })),
-      [isBranchScoped],
+      [isBranchScoped, version],
     );
     const rows = useMemo(() => {
-      if (!isBranchScoped) return config.rows;
+      if (!isBranchScoped) return [...config.rows];
       if (config.branchScopeKey === 'id') {
         return config.rows.filter((row) => row.id === branchId);
       }
       return config.rows.filter((row) => !row.branchId || row.branchId === branchId);
-    }, [branchId, isBranchScoped]);
+    }, [branchId, isBranchScoped, version]);
     const [query, setQuery] = useState('');
     const [page, setPage] = useState(1);
     const [filterValues, setFilterValues] = useState(() =>
@@ -135,7 +165,9 @@ function createListPage(config) {
     }, [filterValues, filters, query, rows]);
 
     const pageSize = config.pageSize ?? 8;
-    const visibleRows = paginate(filteredRows, page, pageSize);
+    const visiblePage = Math.min(page, Math.max(1, Math.ceil(filteredRows.length / pageSize)));
+    if (visiblePage !== page) setPage(visiblePage);
+    const visibleRows = paginate(filteredRows, visiblePage, pageSize);
     const columns = config.columns({
       label: config.label ?? ((row) => row.name ?? row.title ?? row.code ?? row.id),
     });
@@ -166,6 +198,7 @@ function createListPage(config) {
             {config.headerActions}
             <CreateButton
               to={config.createTo}
+              dialogDomain={config.dialogDomain}
               label={config.createLabel ?? 'Thêm mới'}
               permission={config.createPermission}
             />
@@ -179,7 +212,7 @@ function createListPage(config) {
           emptyMessage={config.emptyMessage ?? 'Không tìm thấy bản ghi phù hợp.'}
         />
         <Pagination
-          page={page}
+          page={visiblePage}
           pageSize={pageSize}
           total={filteredRows.length}
           onPageChange={setPage}
@@ -190,9 +223,7 @@ function createListPage(config) {
 }
 
 const movieDetailPath = (row) => `/admin/movies/${row.id}`;
-const movieEditPath = (row) => `/admin/movies/${row.id}/edit`;
 const branchDetailPath = (row) => `/admin/branches/${row.id}`;
-const branchEditPath = (row) => `/admin/branches/${row.id}/edit`;
 const roomDetailPath = (row) => `/admin/rooms/${row.id}`;
 const roomEditPath = (row) => `/admin/rooms/${row.id}/edit`;
 
@@ -203,11 +234,10 @@ export const MoviesPage = createListPage({
   pageSize: 5,
   searchKeys: ['title', 'director', 'cast'],
   searchPlaceholder: 'Tìm theo tên phim, đạo diễn, diễn viên...',
-  createTo: '/admin/movies/create',
+  dialogDomain: 'movies',
   createLabel: 'Thêm phim',
   createPermission: PERMISSIONS.MOVIE_CREATE,
   detailPath: movieDetailPath,
-  editPath: movieEditPath,
   editPermission: PERMISSIONS.MOVIE_UPDATE,
   filters: [
     {
@@ -248,7 +278,7 @@ export const MoviesPage = createListPage({
         <RowActions
           row={row}
           detailPath={movieDetailPath}
-          editPath={movieEditPath}
+          editInDialog
           editPermission={PERMISSIONS.MOVIE_UPDATE}
           domain="movies"
           deletePermission={PERMISSIONS.MOVIE_DELETE}
@@ -265,7 +295,7 @@ export const GenresPage = createListPage({
   rows: genres,
   searchKeys: ['name'],
   searchPlaceholder: 'Tìm thể loại...',
-  createTo: '/admin/genres/create',
+  dialogDomain: 'genres',
   createLabel: 'Thêm thể loại',
   createPermission: PERMISSIONS.GENRE_CREATE,
   columns: ({ label }) => [
@@ -282,7 +312,7 @@ export const GenresPage = createListPage({
       cell: (row) => (
         <RowActions
           row={row}
-          editPath={(item) => `/admin/genres/${item.id}/edit`}
+          editInDialog
           editPermission={PERMISSIONS.GENRE_UPDATE}
           domain="genres"
           deletePermission={PERMISSIONS.GENRE_DELETE}
@@ -415,11 +445,10 @@ export const BranchListPage = createListPage({
   branchScopeKey: 'id',
   searchKeys: ['name', 'address', 'city', 'phone'],
   searchPlaceholder: 'Tìm cụm rạp, địa chỉ...',
-  createTo: '/admin/branches/create',
+  dialogDomain: 'branches',
   createLabel: 'Thêm cụm rạp',
   createPermission: PERMISSIONS.BRANCH_CREATE,
   detailPath: branchDetailPath,
-  editPath: branchEditPath,
   editPermission: PERMISSIONS.BRANCH_UPDATE,
   filters: [
     {
@@ -456,7 +485,7 @@ export const BranchListPage = createListPage({
         <RowActions
           row={row}
           detailPath={branchDetailPath}
-          editPath={branchEditPath}
+          editInDialog
           editPermission={PERMISSIONS.BRANCH_UPDATE}
           domain="branches"
           deletePermission={PERMISSIONS.BRANCH_DELETE}

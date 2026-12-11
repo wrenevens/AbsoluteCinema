@@ -44,13 +44,33 @@ test('admin configures a cinema, auditorium layout, catalog, price, combo and sc
   const movie = `Phim E2E ${id}`;
   const combo = `Combo E2E ${id}`;
 
-  await login(page, '/admin/branches/create', adminEmail, adminPassword);
-  await page.getByLabel('Tên cụm rạp').fill(cinema);
-  await page.getByLabel('Địa chỉ').fill('1 Đường Kiểm Thử');
-  await page.getByLabel('Tỉnh/thành').fill('Hà Nội');
+  await login(page, '/admin/branches', adminEmail, adminPassword);
+  const addCinema = page.getByRole('button', { name: 'Thêm cụm rạp', exact: true });
+  await addCinema.click();
+  const cinemaDialog = page.getByRole('dialog', { name: 'Thêm cụm rạp' });
+  await expect(cinemaDialog).toBeVisible();
+  await cinemaDialog.getByLabel('Tên cụm rạp').fill('Bản nháp');
+  await page.keyboard.press('Escape');
+  await expect(cinemaDialog).toBeHidden();
+  await expect(addCinema).toBeFocused();
+  await addCinema.click();
+  await expect(cinemaDialog.getByLabel('Tên cụm rạp')).toBeEmpty();
+  await cinemaDialog.getByLabel('Tên cụm rạp').fill(cinema);
+  await cinemaDialog.getByLabel('Địa chỉ').fill('1 Đường Kiểm Thử');
+  await cinemaDialog.getByLabel('Tỉnh/thành').fill('Hà Nội');
   await save(page).click();
+  await expect(cinemaDialog).toBeHidden();
   await expect(page).toHaveURL(/\/admin\/branches$/);
-  await expect(page.getByText(cinema, { exact: true })).toBeVisible();
+  const cinemaSearch = page.getByRole('searchbox', { name: 'Tìm kiếm cụm rạp' });
+  await cinemaSearch.fill(cinema);
+  await page.getByRole('button', { name: `Chỉnh sửa ${cinema}`, exact: true }).click();
+  const editCinema = page.getByRole('dialog', { name: 'Chỉnh sửa cụm rạp' });
+  await expect(editCinema.getByLabel('Tên cụm rạp')).toHaveValue(cinema);
+  await editCinema.getByLabel('Địa chỉ').fill('2 Đường Kiểm Thử');
+  await save(page).click();
+  await expect(editCinema).toBeHidden();
+  await expect(cinemaSearch).toHaveValue(cinema);
+  await expect(page.getByText('2 Đường Kiểm Thử', { exact: true })).toBeVisible();
 
   await adminNav(page, 'Phòng chiếu').click();
   await page.getByRole('link', { name: 'Thêm phòng', exact: true }).click();
@@ -79,18 +99,41 @@ test('admin configures a cinema, auditorium layout, catalog, price, combo and sc
   await expect(page.getByText('Đã lưu sơ đồ ghế.', { exact: true })).toBeVisible();
 
   await adminNav(page, 'Thể loại phim').click();
-  await page.getByRole('link', { name: 'Thêm thể loại', exact: true }).click();
+  await page.getByRole('button', { name: 'Thêm thể loại', exact: true }).click();
   await page.getByLabel('Tên thể loại').fill(genre);
   await save(page).click();
+  await expect(page.getByRole('dialog', { name: 'Thêm thể loại' })).toBeHidden();
   await expect(page).toHaveURL(/\/admin\/genres$/);
+  await page.getByRole('searchbox', { name: 'Tìm kiếm thể loại phim' }).fill(genre);
+  await page.getByRole('button', { name: `Chỉnh sửa ${genre}`, exact: true }).click();
+  const editGenre = page.getByRole('dialog', { name: 'Chỉnh sửa thể loại' });
+  const updatedGenre = `${genre} mới`;
+  await expect(editGenre.getByLabel('Tên thể loại')).toHaveValue(genre);
+  await editGenre.getByLabel('Tên thể loại').fill(updatedGenre);
+  await save(page).click();
+  await expect(editGenre).toBeHidden();
+  await expect(page.getByText(updatedGenre, { exact: true })).toBeVisible();
 
   await adminNav(page, 'Phim').click();
-  await page.getByRole('link', { name: 'Thêm phim', exact: true }).click();
+  await page.getByRole('button', { name: 'Thêm phim', exact: true }).click();
   await page.getByLabel('Tên phim').fill(movie);
   await page.getByLabel('Thời lượng (phút)').fill('105');
-  await page.getByLabel('Thể loại').selectOption({ label: genre });
+  await page.getByRole('dialog', { name: 'Thêm phim' }).getByLabel('Thể loại').selectOption({
+    label: updatedGenre,
+  });
   await save(page).click();
+  await expect(page.getByRole('dialog', { name: 'Thêm phim' })).toBeHidden();
   await expect(page).toHaveURL(/\/admin\/movies$/);
+  await page.getByRole('searchbox', { name: 'Tìm kiếm phim' }).fill(movie);
+  await page.getByRole('link', { name: `Xem chi tiết ${movie}`, exact: true }).click();
+  await page.getByRole('button', { name: 'Chỉnh sửa', exact: true }).click();
+  const editMovie = page.getByRole('dialog', { name: 'Chỉnh sửa phim' });
+  await expect(editMovie.getByLabel('Tên phim')).toHaveValue(movie);
+  await editMovie.getByLabel('Đạo diễn').fill('Đạo diễn E2E');
+  await save(page).click();
+  await expect(editMovie).toBeHidden();
+  await expect(page.getByText('Đạo diễn E2E', { exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/admin\/movies\/[\da-f-]+$/);
 
   await adminNav(page, 'Bảng giá vé').click();
   await page.locator('a[href^="/admin/pricing/"][href$="/edit"]').first().click();
@@ -109,11 +152,21 @@ test('admin configures a cinema, auditorium layout, catalog, price, combo and sc
   await expect(page).toHaveURL(/\/admin\/pricing$/);
 
   await adminNav(page, 'Combo').click();
-  await page.getByRole('link', { name: 'Thêm combo', exact: true }).click();
+  await page.getByRole('button', { name: 'Thêm combo', exact: true }).click();
   await page.getByLabel('Tên combo').fill(combo);
   await page.getByLabel('Giá (đồng)').fill('49000');
   await save(page).click();
+  await expect(page.getByRole('dialog', { name: 'Thêm combo' })).toBeHidden();
   await expect(page).toHaveURL(/\/admin\/concessions\/combos$/);
+  await page.getByRole('searchbox', { name: 'Tìm kiếm combo' }).fill(combo);
+  const comboRow = page.getByRole('row').filter({ hasText: combo });
+  await comboRow.getByRole('button', { name: 'Chỉnh sửa' }).click();
+  const editCombo = page.getByRole('dialog', { name: 'Chỉnh sửa combo' });
+  await expect(editCombo.getByLabel('Giá (đồng)')).toHaveValue('49000');
+  await editCombo.getByLabel('Mô tả').fill('Combo cập nhật');
+  await save(page).click();
+  await expect(editCombo).toBeHidden();
+  await expect(comboRow.getByText('Combo cập nhật')).toBeVisible();
 
   await adminNav(page, 'Suất chiếu').click();
   await page.locator('a[href^="/admin/showtimes/create"]').click();

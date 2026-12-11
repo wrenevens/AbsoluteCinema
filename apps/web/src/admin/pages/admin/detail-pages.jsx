@@ -1,5 +1,6 @@
 import { Link, useParams } from 'react-router-dom';
 import { branches, movies, rooms } from '@/admin/api/dataset';
+import { useAdminData } from '@/admin/api/provider';
 import { PermissionGate } from '@/admin/app/auth-context';
 import { PERMISSIONS } from '@/admin/app/permissions';
 import { Card } from '@/admin/components/ui/card';
@@ -8,6 +9,7 @@ import { MoviePoster } from '@/components/MoviePoster';
 import { mediaUrl } from '@/services/apiClient';
 import { formatDate } from '@/admin/lib/format';
 import { DetailTemplate } from '@/admin/templates';
+import { CatalogFormDialog } from './form-pages';
 
 const details = {
   movies: {
@@ -87,6 +89,7 @@ const details = {
 };
 
 export function CatalogDetail({ domain }) {
+  useAdminData();
   const { id } = useParams();
   const config = details[domain];
   const row = config.rows.find((item) => item.id === id);
@@ -100,9 +103,13 @@ export function CatalogDetail({ domain }) {
       profile={config.profile(row).map(([label, value]) => ({ label, value: value || '—' }))}
       actions={
         <PermissionGate permission={config.edit}>
-          <Button asChild>
-            <Link to={`${config.backTo}/${id}/edit`}>Chỉnh sửa</Link>
-          </Button>
+          {domain === 'rooms' ? (
+            <Button asChild>
+              <Link to={`${config.backTo}/${id}/edit`}>Chỉnh sửa</Link>
+            </Button>
+          ) : (
+            <CatalogFormDialog domain={domain} record={row} trigger={<Button>Chỉnh sửa</Button>} />
+          )}
         </PermissionGate>
       }
     >

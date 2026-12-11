@@ -19,12 +19,7 @@ import {
   ShowtimeFormPage,
   ShowtimesPage,
 } from '@/admin/pages/admin/showtime-pages';
-import {
-  ComboFormPage,
-  CombosPage,
-  UserFormPage,
-  UsersPage,
-} from '@/admin/pages/admin/management-pages';
+import { CombosPage, UserFormPage, UsersPage } from '@/admin/pages/admin/management-pages';
 import { CheckInPage } from '@/admin/pages/admin/check-in-page';
 import { BookingDetailPage, BookingsPage } from '@/admin/pages/admin/booking-pages';
 import { TicketRosterPage } from '@/admin/pages/admin/ticket-roster-page';
@@ -48,6 +43,10 @@ function page(path, permission, element, scope) {
       </RequirePermission>
     ),
   };
+}
+
+function dialogPage(path, permission, element, scope) {
+  return { ...page(path, permission, element, scope), handle: { preserveOnDataReload: true } };
 }
 
 function unavailable(
@@ -76,17 +75,11 @@ export const adminRoutes = [
     children: [
       { index: true, element: <RoleHome /> },
       page('dashboard', P.DASHBOARD_READ, <DashboardPage />),
-      page('movies', P.MOVIE_READ, <MoviesPage />),
-      page('movies/create', P.MOVIE_CREATE, <CatalogForm domain="movies" />),
-      page('movies/:id/edit', P.MOVIE_UPDATE, <CatalogForm domain="movies" />),
-      page('movies/:id', P.MOVIE_READ, <CatalogDetail domain="movies" />),
-      page('genres', P.GENRE_READ, <GenresPage />),
-      page('genres/create', P.GENRE_CREATE, <CatalogForm domain="genres" />),
-      page('genres/:id/edit', P.GENRE_UPDATE, <CatalogForm domain="genres" />),
-      page('branches', P.BRANCH_READ, <BranchListPage />),
-      page('branches/create', P.BRANCH_CREATE, <CatalogForm domain="branches" />),
-      page('branches/:id/edit', P.BRANCH_UPDATE, <CatalogForm domain="branches" />, 'branch'),
-      page('branches/:id', P.BRANCH_READ, <CatalogDetail domain="branches" />, 'branch'),
+      dialogPage('movies', P.MOVIE_READ, <MoviesPage />),
+      dialogPage('movies/:id', P.MOVIE_READ, <CatalogDetail domain="movies" />),
+      dialogPage('genres', P.GENRE_READ, <GenresPage />),
+      dialogPage('branches', P.BRANCH_READ, <BranchListPage />),
+      dialogPage('branches/:id', P.BRANCH_READ, <CatalogDetail domain="branches" />, 'branch'),
       page('rooms', P.ROOM_READ, <RoomsPage />),
       page('rooms/create', P.ROOM_CREATE, <CatalogForm domain="rooms" />),
       page('rooms/:id/edit', P.ROOM_UPDATE, <CatalogForm domain="rooms" />, 'room'),
@@ -116,9 +109,7 @@ export const adminRoutes = [
       page('showtimes/:id', P.SHOWTIME_READ, <ShowtimeDetailPage />),
       page('pricing', P.PRICING_READ, <PricingPage />),
       page('pricing/:id/edit', P.PRICING_UPDATE, <CatalogForm domain="pricingRules" />),
-      page('concessions/combos', P.CONCESSION_READ, <CombosPage />),
-      page('concessions/combos/create', P.CONCESSION_CREATE, <ComboFormPage />),
-      page('concessions/combos/:id/edit', P.CONCESSION_UPDATE, <ComboFormPage />),
+      dialogPage('concessions/combos', P.CONCESSION_READ, <CombosPage />),
       page('customers', P.CUSTOMER_READ, <UsersPage key="customers" customers />),
       page('customers/:id/edit', P.CUSTOMER_UPDATE, <UserFormPage customers />),
       page('permissions', P.PERMISSION_READ, <Navigate to="/admin/employees" replace />),

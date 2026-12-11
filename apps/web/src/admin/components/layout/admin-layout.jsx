@@ -1,7 +1,7 @@
 import { useSignOut } from '@/features/auth/session';
 import { HttpAdminGate } from './http-admin-gate';
 import { useState } from 'react';
-import { Link, Outlet, useLocation } from 'react-router-dom';
+import { Link, Outlet, useLocation, useMatches } from 'react-router-dom';
 import {
   Clapperboard,
   LayoutDashboard,
@@ -176,11 +176,13 @@ export function AdminLayout() {
 }
 
 function AdminContent() {
-  // Re-render route pages after the HTTP adapter hydrates the local dataset.
+  // Pages with inline editors subscribe to data updates and keep their local state.
   const { version: dataVersion } = useAdminData();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const location = useLocation();
+  const activeRoute = useMatches().at(-1);
+  const outletKey = activeRoute?.handle?.preserveOnDataReload ? location.pathname : dataVersion;
   const { roleLabel, roleDescription } = useAuth();
   const { title, group } = getRouteMeta(location.pathname);
 
@@ -232,7 +234,7 @@ function AdminContent() {
         </header>
 
         <main className="flex-1">
-          <Outlet key={dataVersion} />
+          <Outlet key={outletKey} />
         </main>
       </div>
     </div>
