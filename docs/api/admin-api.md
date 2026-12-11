@@ -23,6 +23,9 @@ operations.
 | Combos                  | `/combos`, `/combos/:comboId`                                                | List, create, edit and archive                                                                |
 | Customers and employees | `/users`, `/users/:userId`, `/role`, `/lock`, `/unlock` on the user resource | List by role, assign roles and cinemas, lock and unlock                                       |
 | Check-in                | `GET /cinemas/:cinemaId/showtimes`, `POST /cinemas/:cinemaId/showtimes/:showtimeId/check-in` | Select an on-sale or started showtime, submit the ticket credential and distinguish duplicate scans |
+| Booking management      | `GET /admin/bookings`, `GET /admin/bookings/:bookingId` | Filter by cinema, status or exact booking code and view seats, combos and refund state |
+| Ticket list             | `GET /cinemas/:cinemaId/showtimes/:showtimeId/attendees` | View paid and checked-in bookings and their seats for the selected showtime |
+| Revenue and summary reports | `GET /reports/analytics` | View totals, breakdowns and paginated showtime records for the applied filters |
 | Booking policy          | `GET/PUT /admin/booking-policy`                                              | Read and save cancellation and refund policy                                                  |
 
 Admins can manage all cinemas. Managers can manage auditoriums, seat maps and
@@ -31,10 +34,11 @@ cinema and view its rooms and seat maps. For manual check-in, the operator
 selects a showtime and enters the token. A QR from a paid booking owner’s receipt
 also carries the showtime ID so the operator can scan it directly.
 
-Core exposes scoped admin bookings, attendee lists and analytics. The admin
-booking list, ticket queue and reports screens still need to connect to those
-endpoints. Individual concessions, surcharges and audit logs are also pending.
-Showtime cancellation with booking and refund effects is deferred.
+Admins can see bookings and reports across cinemas. Managers can see them for
+their assigned cinema. Staff can see the ticket list for their assigned cinema.
+Admin booking cancellation, individual concessions, surcharges and audit logs
+are pending in the portal. Showtime cancellation with booking and refund effects
+is deferred.
 See [Core contracts](./core-api.md#611-operations-and-reporting) for endpoint and
 status details.
 

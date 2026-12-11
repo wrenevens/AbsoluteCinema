@@ -35,7 +35,7 @@ export class AdminApiError extends ApiError {
   }
 }
 
-function buildQuery(query?: ListQuery): string {
+export function buildQuery(query?: ListQuery): string {
   if (!query) return '';
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(query)) {
