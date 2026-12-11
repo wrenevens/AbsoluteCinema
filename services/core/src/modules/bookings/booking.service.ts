@@ -5,6 +5,12 @@ import { hashToken } from '../auth/auth.crypto.js';
 import { bookingContactMatch, createBookingRepository } from './booking.repository.js';
 import type { BookingContactProof, Checkout } from './booking.schemas.js';
 import { simulatePayment } from './payment-client.js';
+import {
+  paymentView,
+  type PaymentBinding,
+  type PaymentCoordinator,
+} from './payment-coordinator.js';
+import { unsettledPaymentStatuses } from './bank-payment.schemas.js';
 import { cancellationDeadline, readBookingPolicy } from './policy.js';
 
 const holdMinutes = 5;
@@ -79,6 +85,12 @@ async function expire(db: Knex, showtimeId: string, now: Date) {
   const expired = await db('core.bookings')
     .where({ showtime_id: showtimeId, status: 'pending' })
     .where('hold_expires_at', '<=', now)
+    .whereNotExists(
+      db('core.booking_payments')
+        .select(db.raw('1'))
+        .whereRaw('booking_id=core.bookings.id')
+        .whereIn('status', ['requested', 'pending', 'reconciliation_pending']),
+    )
     .update({ status: 'expired' })
     .returning('id');
   if (expired.length)
@@ -90,14 +102,14 @@ async function expire(db: Knex, showtimeId: string, now: Date) {
       .update({ active: false });
 }
 
-function bookingInfo(booking: Booking) {
+function bookingInfo(booking: Booking, providerPending = false) {
   return {
     bookingId: booking.id,
     code: booking.code,
     showtimeId: booking.showtime_id,
     totalAmount: booking.total_amount,
     status:
-      booking.status === 'pending' && booking.hold_expires_at <= new Date()
+      booking.status === 'pending' && !providerPending && booking.hold_expires_at <= new Date()
         ? 'expired'
         : booking.status,
     expiresAt: booking.hold_expires_at.toISOString(),
@@ -110,7 +122,11 @@ function tickets(booking: Booking) {
     : {};
 }
 
-export function createBookingService(db: Knex, payment = simulatePayment) {
+export function createBookingService(
+  db: Knex,
+  payment = simulatePayment,
+  coordinator?: PaymentCoordinator,
+) {
   const receipts = createBookingRepository(db);
   return {
     async hold(showtimeId: string, owner: Owner, seatIds: string[]) {
@@ -203,6 +219,20 @@ export function createBookingService(db: Knex, payment = simulatePayment) {
             throw conflict('IDEMPOTENCY_CONFLICT', 'This idempotency key was already used.');
           }
           return { data: bookingInfo(replay), replay: true };
+        }
+
+        if (!owner.userId && !input.contactPhone) {
+          throw new ApiError(
+            422,
+            'VALIDATION_ERROR',
+            'A phone number is required for guest checkout.',
+            [
+              {
+                field: 'contactPhone',
+                message: 'Enter a phone number to look up your ticket later.',
+              },
+            ],
+          );
         }
 
         requireOnSale(showtime);
@@ -311,6 +341,7 @@ export function createBookingService(db: Knex, payment = simulatePayment) {
     },
 
     async pay(id: string, owner: Owner) {
+      if (coordinator) return coordinator.start(id, owner);
       return db.transaction(async (trx) => {
         const query = owned(trx('core.bookings').where({ id }), owner);
         const ref = await query.clone().first<{ showtime_id: string }>('showtime_id');
@@ -320,6 +351,13 @@ export function createBookingService(db: Knex, payment = simulatePayment) {
         if (!booking) throw notFound();
         if (booking.status === 'paid' || booking.status === 'checked_in') {
           return { ...bookingInfo(booking), ...tickets(booking) };
+        }
+        if (await trx('core.booking_payments').where({ booking_id: id }).first('booking_id')) {
+          throw new ApiError(
+            503,
+            'PAYMENT_UNAVAILABLE',
+            'This booking requires AP Bank reconciliation.',
+          );
         }
         requireOnSale(showtime);
         if (booking.status !== 'pending' || booking.hold_expires_at <= showtime.now) {
@@ -339,26 +377,33 @@ export function createBookingService(db: Knex, payment = simulatePayment) {
     },
 
     async get(id: string, owner: Owner) {
-      const booking: Booking | undefined = await owned(
-        db('core.bookings').where({ id }),
-        owner,
-      ).first();
-      if (!booking) throw notFound();
-      const refund = await db('core.booking_refunds')
-        .where({ booking_id: id })
-        .first('amount', 'refunded_at');
-      const details = await receipts.forBookings([id]);
-      return {
-        ...bookingInfo(booking),
-        ...tickets(booking),
-        ...details.get(id),
-        refund: refund
-          ? {
-              amount: refund.amount,
-              status: refund.refunded_at ? 'refunded' : 'pending',
-            }
-          : null,
+      const read = async (trx: Knex) => {
+        const booking: Booking | undefined = await owned(
+          trx('core.bookings').where({ id }),
+          owner,
+        ).first();
+        if (!booking) throw notFound();
+        const binding = await trx<PaymentBinding>('core.booking_payments')
+          .where({ booking_id: id })
+          .first();
+        const refund = await trx('core.booking_refunds')
+          .where({ booking_id: id })
+          .first('amount', 'refunded_at');
+        const details = (await createBookingRepository(trx).forBookings([id])).get(id);
+        return {
+          ...bookingInfo(booking, details?.paymentStatus === 'reconciling'),
+          ...tickets(booking),
+          ...details,
+          paymentMethod: binding || coordinator ? ('ap-bank' as const) : ('simulated' as const),
+          payment: paymentView(binding),
+          refund: refund
+            ? { amount: refund.amount, status: refund.refunded_at ? 'refunded' : 'pending' }
+            : null,
+        };
       };
+      return db.isTransaction
+        ? read(db)
+        : db.transaction(read, { isolationLevel: 'repeatable read', readOnly: true });
     },
 
     async lookup(proof: BookingContactProof) {
@@ -378,13 +423,16 @@ export function createBookingService(db: Knex, payment = simulatePayment) {
         .offset((page - 1) * limit);
       const details = await receipts.forBookings(rows.map(({ id }) => id));
       return {
-        data: rows.map((row) => ({ ...bookingInfo(row), ...details.get(row.id) })),
+        data: rows.map((row) => {
+          const receipt = details.get(row.id);
+          return { ...bookingInfo(row, receipt?.paymentStatus === 'reconciling'), ...receipt };
+        }),
         totalItems: Number(count?.count ?? 0),
       };
     },
 
     async cancel(id: string | null, proof: Owner | BookingContactProof | { adminUserId: string }) {
-      return db.transaction(async (trx) => {
+      const result = await db.transaction(async (trx) => {
         const bookings = trx('core.bookings');
         const query =
           'code' in proof
@@ -416,6 +464,30 @@ export function createBookingService(db: Knex, payment = simulatePayment) {
             'This booking cannot be cancelled under the current policy.',
           );
         }
+        const actor =
+          'adminUserId' in proof ? proof.adminUserId : 'userId' in proof ? proof.userId : null;
+        const reason = 'adminUserId' in proof ? 'staff' : 'customer';
+        const bankBinding = await trx('core.booking_payments')
+          .where({ booking_id: current.id })
+          .whereIn('status', unsettledPaymentStatuses)
+          .first('cancel_requested');
+        if (bankBinding) {
+          if (!coordinator)
+            throw new ApiError(
+              503,
+              'PAYMENT_UNAVAILABLE',
+              'This booking requires AP Bank reconciliation.',
+            );
+          if (!bankBinding.cancel_requested) {
+            await trx('core.booking_payments').where({ booking_id: current.id }).update({
+              cancel_requested: true,
+              cancel_requested_by: actor,
+              cancel_reason: reason,
+              next_attempt_at: trx.fn.now(),
+            });
+          }
+          return { ...bookingInfo(current), deferred: true };
+        }
         if (current.status === 'paid') {
           const amount = Math.floor((current.total_amount * policy.refundPercent) / 100);
           if (amount > 0)
@@ -426,14 +498,19 @@ export function createBookingService(db: Knex, payment = simulatePayment) {
           .update({
             status: 'cancelled',
             cancelled_at: showtime.now,
-            cancelled_by:
-              'adminUserId' in proof ? proof.adminUserId : 'userId' in proof ? proof.userId : null,
-            cancel_reason: 'adminUserId' in proof ? 'staff' : 'customer',
+            cancelled_by: actor,
+            cancel_reason: reason,
           } as Knex.DbRecord<Booking>)
           .returning('*');
         await trx('core.booking_seats').where({ booking_id: current.id }).update({ active: false });
         return bookingInfo(cancelled);
       });
+      if ('deferred' in result) {
+        await coordinator?.reconcile(result.bookingId);
+        const current: Booking = await db('core.bookings').where({ id: result.bookingId }).first();
+        return bookingInfo(current, true);
+      }
+      return result;
     },
   };
 }

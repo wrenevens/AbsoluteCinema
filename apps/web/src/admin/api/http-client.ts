@@ -1,12 +1,8 @@
+import { withAccessToken } from '@/features/auth/session';
+import { ApiError } from '@/services/apiClient';
 import type { ListQuery, Paged, PaginationMeta } from './types';
 
 const API_BASE_URL = import.meta.env.VITE_CORE_API_URL ?? 'http://localhost:3000/api/v1';
-
-/** Storage key the real auth flow will use once login is wired. */
-let accessToken: string | null = null;
-export function setAccessToken(token: string | null) {
-  accessToken = token;
-}
 
 interface ErrorBody {
   code?: string;
@@ -21,23 +17,17 @@ interface Envelope<T> {
   error?: ErrorBody;
 }
 
-export class AdminApiError extends Error {
-  readonly status: number;
+export class AdminApiError extends ApiError {
   readonly code: string;
   readonly details?: unknown;
 
   constructor(status: number, code: string, message: string, details?: unknown) {
-    super(message);
+    super(status, code);
+    this.message = message;
     this.name = 'AdminApiError';
-    this.status = status;
     this.code = code;
     this.details = details;
   }
-}
-
-function authHeaders(): Record<string, string> {
-  const token = accessToken;
-  return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
 function buildQuery(query?: ListQuery): string {
@@ -51,40 +41,22 @@ function buildQuery(query?: ListQuery): string {
   return serialized ? `?${serialized}` : '';
 }
 
-let refreshInFlight: Promise<void> | null = null;
-async function renew(): Promise<void> {
-  if (!refreshInFlight) {
-    refreshInFlight = request<{ accessToken: string }>('/auth/refresh', { method: 'POST' })
-      .then((session) => {
-        setAccessToken(session.accessToken);
-      })
-      .catch((error) => {
-        setAccessToken(null);
-        throw error;
-      })
-      .finally(() => {
-        refreshInFlight = null;
-      });
-  }
-  return refreshInFlight;
+async function requestResponse(path: string, init?: RequestInit): Promise<Response> {
+  return withAccessToken((token) => send(path, token, init));
 }
-async function requestResponse(path: string, init?: RequestInit, retry = true): Promise<Response> {
-  const sentToken = accessToken;
+
+async function send(path: string, token: string, init?: RequestInit) {
   const response = await fetch(`${API_BASE_URL}${path}`, {
     credentials: 'include',
     ...init,
     headers: {
       Accept: 'application/json',
       ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
-      ...authHeaders(),
+      Authorization: `Bearer ${token}`,
       ...init?.headers,
     },
   });
 
-  if (response.status === 401 && retry && sentToken && !path.startsWith('/auth/')) {
-    if (sentToken === accessToken) await renew();
-    return requestResponse(path, init, false);
-  }
   if (!response.ok) {
     let body: Envelope<unknown> | null;
     try {

@@ -17,7 +17,7 @@ export default tseslint.config(
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
-    files: ['**/*.{js,jsx}'],
+    files: ['**/*.{js,jsx,mjs}'],
     languageOptions: {
       ecmaVersion: 2023,
       sourceType: 'module',
@@ -51,7 +51,7 @@ export default tseslint.config(
   },
   {
     // The web app runs in the browser, not Node.
-    files: ['apps/web/**/*.{js,jsx,ts,tsx}'],
+    files: ['apps/web/**/*.{js,jsx,ts,tsx}', 'supabase/ap-bank/src/**/*.{js,jsx}'],
     languageOptions: {
       globals: globals.browser,
     },

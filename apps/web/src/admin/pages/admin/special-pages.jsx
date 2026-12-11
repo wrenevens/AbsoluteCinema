@@ -2,11 +2,12 @@ import { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { adminApi } from '@/admin/api';
 import { BookingPolicyForm } from './booking-policy-form';
+import { CoreCheckInPage } from './check-in-page';
 import { request } from '@/admin/api/http-client';
 import { auditoriumSeatLayout, seatLayoutChannel } from '@/features/booking/venues';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { ArrowRight, Check, CheckCircle2, Minus, Save, ScanLine } from 'lucide-react';
+import { Check, CheckCircle2, Minus, Save, ScanLine } from 'lucide-react';
 import { AccessDenied, PermissionGate, useAuth } from '@/admin/app/auth-context';
 import {
   ALL_PERMISSIONS,
@@ -25,13 +26,12 @@ import { Button } from '@/admin/components/ui/button';
 import { Card } from '@/admin/components/ui/card';
 import { FormField } from '@/admin/components/forms/form-field';
 import { Input, Select } from '@/admin/components/ui/input';
-import { StatusBadge } from '@/admin/components/ui/status-badge';
 import { Switch } from '@/admin/components/ui/switch';
 import {
   branches,
   calendarDays,
   calendarEvents,
-  calendarRooms,
+  calendarRooms as mockCalendarRooms,
   calendarRoomsByBranch,
   queryAnalytics,
   rooms,
@@ -47,11 +47,11 @@ import {
   normalizeDimensions,
   saveRoomLayout,
 } from '@/admin/api/dataset';
-import { formatCurrency, formatDate, formatTime } from '@/admin/lib/format';
+import { formatCurrency, formatTime } from '@/admin/lib/format';
 import { toCinemaDateTime } from '@/admin/lib/showtimes';
+import { isCalendarDate, todayInCinema } from '@/components/YearCalendar';
 import {
   CalendarTemplate,
-  ListTemplate,
   ReportTemplate,
   ScannerTemplate,
   SettingsTemplate,
@@ -297,76 +297,56 @@ export function SeatMapPage() {
 /* Calendar                                                                    */
 /* -------------------------------------------------------------------------- */
 
-function BranchCalendarPicker() {
-  const [query, setQuery] = useState('');
-  const rows = useMemo(() => {
-    const keyword = query.trim().toLocaleLowerCase('vi-VN');
-    if (!keyword) return branches;
-    return branches.filter((branch) =>
-      [branch.name, branch.address, branch.city]
-        .join(' ')
-        .toLocaleLowerCase('vi-VN')
-        .includes(keyword),
-    );
-  }, [query]);
-
-  return (
-    <ListTemplate
-      title="Lịch chiếu"
-      description="Chọn cụm rạp để xem lịch chiếu của rạp đó theo ngày và phòng chiếu."
-      search={{
-        value: query,
-        onChange: setQuery,
-        placeholder: 'Tìm cụm rạp...',
-        label: 'Tìm cụm rạp',
-      }}
-      summary={`${rows.length} cụm rạp có thể xem lịch chiếu`}
-    >
-      <DataTable
-        columns={[
-          {
-            key: 'name',
-            header: 'Cụm rạp',
-            cell: (row) => <span className="font-medium text-neutral-900">{row.name}</span>,
-          },
-          {
-            key: 'address',
-            header: 'Địa chỉ',
-            cell: (row) => <span className="text-neutral-500">{row.address}</span>,
-          },
-          { key: 'rooms', header: 'Phòng chiếu', cell: (row) => `${row.rooms} phòng` },
-          {
-            key: 'status',
-            header: 'Trạng thái',
-            cell: (row) => <StatusBadge status={row.status} />,
-          },
-          {
-            key: 'actions',
-            header: 'Thao tác',
-            align: 'right',
-            cell: (row) => (
-              <Link
-                to={`/admin/showtimes/calendar/${row.id}`}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3 text-xs font-medium text-primary-700 transition-colors duration-150 hover:bg-primary-50"
-              >
-                Xem lịch chiếu
-                <ArrowRight size={14} aria-hidden="true" />
-              </Link>
-            ),
-          },
-        ]}
-        rows={rows}
-      />
-    </ListTemplate>
-  );
-}
-
-export function ShowtimeCalendarPage({ branchId: branchIdProp }) {
-  const [selectedDate, setSelectedDate] = useState(null);
-  const { branchId: authBranchId, isBranchScoped } = useAuth();
-  const branchId = branchIdProp ?? (isBranchScoped ? authBranchId : null);
-  const branch = branches.find((item) => item.id === branchId);
+export function ShowtimeCalendarRouterPage() {
+  const { branchId: scopedBranchId, isBranchScoped, role } = useAuth();
+  const { branchId: pathBranchId } = useParams();
+  const [params, setParams] = useSearchParams();
   const isHttp = adminApi.source === 'http';
+  const requestedBranch = params.get('cinemaId') ?? pathBranchId;
+  const branchId = isBranchScoped
+    ? scopedBranchId
+    : requestedBranch === 'all'
+      ? null
+      : requestedBranch;
+  const branchOptions = branches.filter((branch) => !branchId || branch.id === branchId);
+  const branch = branchId ? branchOptions[0] : null;
+  const requestedDate = params.get('date');
+  const selectedDate = isCalendarDate(requestedDate)
+    ? requestedDate
+    : isHttp
+      ? todayInCinema()
+      : calendarDays[0].date;
+
+  function change(field, value) {
+    setParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        next.set(field, value);
+        return next;
+      },
+      { replace: true, preventScrollReset: true },
+    );
+  }
+
+  if (branchId && !branch) {
+    return <AccessDenied role={role} message="Cụm rạp không tồn tại hoặc không còn hoạt động." />;
+  }
+
+  const calendarRooms = isHttp
+    ? rooms
+        .filter((room) => !branchId || room.branchId === branchId)
+        .map((room) => ({
+          id: room.id,
+          name: room.name,
+          cinema: room.branch,
+        }))
+    : branchOptions.flatMap((venue) =>
+        (calendarRoomsByBranch[venue.id] ?? mockCalendarRooms).map((name) => ({
+          id: venue.id + ':' + name,
+          name,
+          cinema: venue.name,
+        })),
+      );
   const events = isHttp
     ? showtimes
         .filter((showtime) => (!branchId || showtime.branchId === branchId) && showtime.roomId)
@@ -374,83 +354,58 @@ export function ShowtimeCalendarPage({ branchId: branchIdProp }) {
         .map((showtime) => ({
           id: showtime.id,
           date: toCinemaDateTime(showtime.start).slice(0, 10),
-          room: showtime.room,
+          roomId: showtime.roomId,
           time: formatTime(showtime.start),
           title: showtime.movie,
           status: showtime.status,
         }))
-    : calendarEvents.filter((event) => !branchId || event.branchId === branchId);
-  const roomNames = isHttp
-    ? rooms.filter((room) => !branchId || room.branchId === branchId).map((room) => room.name)
-    : (calendarRoomsByBranch[branchId] ?? calendarRooms);
-  const today = toCinemaDateTime(new Date()).slice(0, 10);
-  const dates = isHttp
-    ? [...new Set([today, ...events.map(({ date }) => date)])].sort().map((date) => ({
-        date,
-        day: '',
-        label: formatDate(date + 'T00:00:00+07:00'),
-      }))
-    : calendarDays;
-  const activeDate = dates.some(({ date }) => date === selectedDate)
-    ? selectedDate
-    : isHttp
-      ? today
-      : dates[0].date;
+    : calendarEvents
+        .filter((event) => !branchId || event.branchId === branchId)
+        .map((event) => ({
+          ...event,
+          roomId: event.branchId + ':' + event.room,
+        }));
 
   return (
     <CalendarTemplate
       title="Lịch chiếu"
-      description={
-        branch
-          ? `Lịch chiếu của ${branch.name}. Chỉ hiển thị suất chiếu thuộc cụm rạp này.`
-          : 'Xem suất chiếu theo ngày và phòng chiếu để điều chỉnh lịch nhanh chóng.'
-      }
-      dates={dates}
-      selectedDate={activeDate}
-      onDateChange={setSelectedDate}
-      rooms={roomNames}
+      description="Chọn ngày để xem lịch theo phòng chiếu. Bạn có thể lọc thêm theo cụm rạp."
+      selectedDate={selectedDate}
+      onDateChange={(date) => change('date', date)}
+      rooms={calendarRooms}
       events={events}
+      filters={
+        !isBranchScoped && (
+          <label className="mb-4 flex max-w-xs items-center gap-3 text-sm font-medium">
+            <span className="shrink-0">Cụm rạp</span>
+            <Select
+              value={branchId ?? 'all'}
+              onChange={(event) => change('cinemaId', event.target.value)}
+            >
+              <option value="all">Tất cả cụm rạp</option>
+              {branches.map((venue) => (
+                <option key={venue.id} value={venue.id}>
+                  {venue.name}
+                </option>
+              ))}
+            </Select>
+          </label>
+        )
+      }
       actions={
-        <div className="flex flex-wrap gap-2">
-          {branchId && !isBranchScoped ? (
-            <Link
-              to="/admin/showtimes/calendar"
-              className="inline-flex h-10 items-center gap-2 rounded-lg border border-neutral-200 bg-white px-4 text-sm font-medium text-neutral-800 shadow-sm transition-colors duration-150 hover:bg-neutral-50"
-            >
-              Đổi cụm rạp
-            </Link>
-          ) : null}
-          <PermissionGate permission={PERMISSIONS.SHOWTIME_CREATE}>
-            <Link
-              to={
-                branchId
-                  ? `/admin/showtimes/create?cinemaId=${branchId}`
-                  : '/admin/showtimes/create'
-              }
-              className="inline-flex h-10 items-center gap-2 rounded-lg bg-primary-600 px-4 text-sm font-medium text-white shadow-sm transition-colors duration-150 hover:bg-primary-700"
-            >
-              Tạo suất chiếu
-            </Link>
-          </PermissionGate>
-        </div>
+        <PermissionGate permission={PERMISSIONS.SHOWTIME_CREATE}>
+          <Link
+            to={
+              branch ? '/admin/showtimes/create?cinemaId=' + branch.id : '/admin/showtimes/create'
+            }
+            className="inline-flex h-10 items-center gap-2 rounded-lg bg-primary-600 px-4 text-sm font-medium text-white shadow-sm transition-colors duration-150 hover:bg-primary-700"
+          >
+            Tạo suất chiếu
+          </Link>
+        </PermissionGate>
       }
     />
   );
-}
-
-/** Admin chọn rạp trước; Manager đi thẳng vào lịch của rạp mình quản lý. */
-export function ShowtimeCalendarRouterPage() {
-  const { branchId, isBranchScoped, role } = useAuth();
-  const { branchId: selectedBranchId } = useParams();
-
-  if (isBranchScoped) return <ShowtimeCalendarPage branchId={branchId} />;
-  if (!selectedBranchId) return <BranchCalendarPicker />;
-
-  const branch = branches.find((item) => item.id === selectedBranchId);
-  if (!branch) {
-    return <AccessDenied role={role} message="Cụm rạp không tồn tại hoặc không còn hoạt động." />;
-  }
-  return <ShowtimeCalendarPage branchId={branch.id} />;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -458,6 +413,10 @@ export function ShowtimeCalendarRouterPage() {
 /* -------------------------------------------------------------------------- */
 
 export function CheckInPage() {
+  return adminApi.source === 'http' ? <CoreCheckInPage /> : <PreviewCheckInPage />;
+}
+
+function PreviewCheckInPage() {
   const { push } = useToast();
   const { branchId, isBranchScoped } = useAuth();
   const visibleShowtimes = useMemo(

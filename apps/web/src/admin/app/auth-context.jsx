@@ -20,9 +20,9 @@ function readInitialRole() {
 
 const AuthContext = createContext(null);
 
-export function AuthProvider({ children }) {
-  const [role, setRoleState] = useState(readInitialRole);
-  const [profile, setProfile] = useState(null);
+export function AuthProvider({ children, profile = null }) {
+  const [demoRole, setRoleState] = useState(readInitialRole);
+  const role = profile?.role ?? demoRole;
 
   const setRole = useCallback((nextRole) => {
     if (!VALID_ROLES.includes(nextRole)) return;
@@ -36,14 +36,10 @@ export function AuthProvider({ children }) {
   );
 
   const value = useMemo(() => {
-    const branchId = getBranchIdForRole(role);
+    const branchId = profile ? profile.cinemaId : getBranchIdForRole(role);
     return {
       role,
       profile,
-      setProfile: (user) => {
-        setProfile(user);
-        if (user) setRoleState(user.role);
-      },
       roleLabel: ROLE_LABELS[role],
       roleDescription: ROLE_DESCRIPTIONS[role],
       permissions: ROLE_PERMISSIONS[role],

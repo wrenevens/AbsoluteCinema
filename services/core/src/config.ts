@@ -7,6 +7,13 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../
 dotenv.config({ path: path.join(repoRoot, '.env') });
 
 const booleanString = z.enum(['true', 'false']).transform((value) => value === 'true');
+const privatePaymentJwk = z.object({
+  kty: z.literal('OKP'),
+  crv: z.literal('Ed25519'),
+  kid: z.string().min(1),
+  x: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+  d: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+});
 
 const schema = z.object({
   NODE_ENV: z.string().default('development'),
@@ -15,6 +22,10 @@ const schema = z.object({
   /** Comma-separated list of allowed SPA origins. */
   SERVICE_API_KEY: z.string().min(1).optional(),
   PAYMENT_INTERNAL_URL: z.url().optional(),
+  PAYMENT_MODE: z.enum(['simulated', 'ap-bank']).default('simulated'),
+  PAYMENT_API_URL: z.url().optional(),
+  PAYMENT_SERVICE_PRIVATE_JWK: z.string().optional(),
+  PAYMENT_WEBHOOK_SECRET: z.string().min(32).optional(),
   PAYMENT_PORT: z.coerce.number().int().positive().default(3001),
   NOTIFICATION_PORT: z.coerce.number().int().positive().default(3002),
   NOTIFICATION_INTERNAL_URL: z.url().optional(),
@@ -54,6 +65,43 @@ if (!parsed.success) {
 }
 
 const env = parsed.data;
+function bankConfig() {
+  if (env.NODE_ENV === 'production' && env.PAYMENT_MODE !== 'ap-bank') {
+    throw new Error('Production Core requires PAYMENT_MODE=ap-bank.');
+  }
+  if (env.PAYMENT_MODE !== 'ap-bank') return null;
+  const {
+    PAYMENT_API_URL: apiUrl,
+    PAYMENT_SERVICE_PRIVATE_JWK: privateJwk,
+    PAYMENT_WEBHOOK_SECRET: webhookSecret,
+  } = env;
+  if (!apiUrl || !webhookSecret)
+    throw new Error('AP Bank mode requires PAYMENT_API_URL and PAYMENT_WEBHOOK_SECRET.');
+  const url = new URL(apiUrl);
+  if (
+    url.username ||
+    url.password ||
+    url.search ||
+    url.hash ||
+    url.pathname.replace(/\/+$/, '') !== '/api/v1' ||
+    (url.protocol !== 'https:' && !(env.NODE_ENV !== 'production' && url.protocol === 'http:'))
+  ) {
+    throw new Error('PAYMENT_API_URL must be a trusted Payment API base URL.');
+  }
+  let key: unknown;
+  try {
+    key = JSON.parse(privateJwk ?? '');
+  } catch {
+    /* Report the invalid field without its value. */
+  }
+  const parsedKey = privatePaymentJwk.safeParse(key);
+  if (!parsedKey.success)
+    throw new Error(
+      'PAYMENT_SERVICE_PRIVATE_JWK must contain a private Ed25519 JWK with a key ID.',
+    );
+  return { apiUrl, privateJwk: parsedKey.data, webhookSecret };
+}
+
 const corsOrigins = env.CORS_ORIGIN.split(',')
   .map((origin) => origin.trim())
   .filter(Boolean);
@@ -64,6 +112,7 @@ export const config = {
   logLevel: env.LOG_LEVEL,
   corsOrigins,
   payment: {
+    bank: bankConfig(),
     serviceKey: env.SERVICE_API_KEY,
     url: env.PAYMENT_INTERNAL_URL ?? 'http://localhost:' + env.PAYMENT_PORT,
   },

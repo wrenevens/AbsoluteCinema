@@ -11,6 +11,10 @@ export const showtimeQuerySchema = z
     format: z.enum(['2D', '3D', 'IMAX']).optional(),
     from: z.iso.date().optional(),
     to: z.iso.date().optional(),
+    historyDate: z.iso
+      .date()
+      .refine((date) => !date.startsWith('0000'))
+      .optional(),
     timeFrom: clockTime.optional(),
     timeTo: clockTime.optional(),
   })

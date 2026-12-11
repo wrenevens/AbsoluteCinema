@@ -11,5 +11,5 @@
     "forceConsistentCasingInFileNames": true,
     "types": ["node"]
   },
-  "include": ["services/*/src/**/*.ts", "types/**/*.d.ts"]
+  "include": ["services/*/src/**/*.ts", "services/core/scripts/*openapi*.ts", "types/**/*.d.ts"]
 }

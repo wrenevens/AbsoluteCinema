@@ -1,4 +1,11 @@
-import { createContext, useContext, useState, useCallback, type PropsWithChildren } from 'react';
+import {
+  createContext,
+  useContext,
+  useRef,
+  useState,
+  useCallback,
+  type PropsWithChildren,
+} from 'react';
 import { adminApi, hydrateAdminDataset } from './index';
 import { clearAdminDataset } from './hydrate';
 import { showtimes } from './dataset';
@@ -6,18 +13,25 @@ import type { Showtime } from './types';
 
 const AdminDataContext = createContext({
   version: 0,
-  reload: async () => {},
+  reload: async (_cinemaId?: string) => {},
   clear: () => {},
   saveShowtime: (_showtime: Showtime) => {},
 });
 export function AdminDataProvider({ children }: PropsWithChildren) {
   const [version, setVersion] = useState(0);
-  const reload = useCallback(async () => {
+  const scope = useRef<string | undefined>(undefined);
+  const revision = useRef(0);
+  const reload = useCallback(async (cinemaId = scope.current) => {
     if (adminApi.source !== 'http') return;
-    await hydrateAdminDataset(adminApi);
-    setVersion((v) => v + 1);
+    scope.current = cinemaId;
+    const next = ++revision.current;
+    const active = () => revision.current === next;
+    await hydrateAdminDataset(adminApi, cinemaId, active);
+    if (active()) setVersion((v) => v + 1);
   }, []);
   const clear = useCallback(() => {
+    revision.current++;
+    scope.current = undefined;
     clearAdminDataset();
     setVersion((v) => v + 1);
   }, []);

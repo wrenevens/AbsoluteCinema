@@ -7,8 +7,8 @@ import { ok } from '../../http/responses.js';
 import { parseOrThrow } from '../../http/validation.js';
 import { authorize, scopeToCinema } from '../../middleware/auth.js';
 
-const params = z.object({ cinemaId: z.uuid(), showtimeId: z.uuid() });
-const body = z.strictObject({ qrToken: z.string().regex(/^[a-f0-9]{64}$/) });
+export const checkInParams = z.object({ cinemaId: z.uuid(), showtimeId: z.uuid() });
+export const checkInBody = z.strictObject({ qrToken: z.string().regex(/^[a-f0-9]{64}$/) });
 
 type TicketRow = {
   id: string;
@@ -30,8 +30,8 @@ export function createCheckInRouter(db: Knex, authenticate: RequestHandler) {
     scopeToCinema(),
     rateLimit,
     async (req, res) => {
-      const { cinemaId, showtimeId } = parseOrThrow(params, req.params, 400);
-      const { qrToken } = parseOrThrow(body, req.body, 422);
+      const { cinemaId, showtimeId } = parseOrThrow(checkInParams, req.params, 400);
+      const { qrToken } = parseOrThrow(checkInBody, req.body, 422);
       const ticket = await db.transaction(async (trx) => {
         const showtime = await trx('core.showtimes')
           .where({ id: showtimeId, cinema_id: cinemaId })

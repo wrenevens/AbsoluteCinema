@@ -5,6 +5,7 @@ import bcrypt from 'bcryptjs';
 import dotenv from 'dotenv';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { populateDemoCatalog } from '../scripts/demo-catalog.js';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 dotenv.config({ path: path.join(repoRoot, '.env') });
@@ -210,6 +211,7 @@ export async function seed(knex) {
       { movie_id: IDS.movie3, genre_id: GENRES[5][0] },
       { movie_id: IDS.movie3, genre_id: GENRES[0][0] },
     ]);
+    await populateDemoCatalog(trx);
 
     // Pricing and concessions.
     await trx('core.seat_prices').insert([

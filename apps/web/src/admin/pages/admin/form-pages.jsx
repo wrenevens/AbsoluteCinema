@@ -86,7 +86,13 @@ const movieSchema = z.object({
   rating: z.string().min(1, 'Vui lòng chọn độ tuổi.'),
   status: z.enum(['showing', 'upcoming', 'ended']),
   description: z.string().trim().min(10, 'Mô tả phải có ít nhất 10 ký tự.'),
-  trailer: z.string().trim(),
+  trailer: z
+    .string()
+    .trim()
+    .max(2048)
+    .refine((value) => !value || z.httpUrl().safeParse(value).success, {
+      message: 'Vui lòng nhập đường dẫn trailer hợp lệ.',
+    }),
 });
 
 export function MovieFormPage() {
@@ -263,12 +269,13 @@ export function MovieFormPage() {
                 label="Link trailer"
                 htmlFor="movie-trailer"
                 className="sm:col-span-2"
-                hint="Để trống nếu chưa có trailer."
+                error={errors.trailer?.message}
+                hint="Dùng link video YouTube để phát trailer ngay trên web."
               >
                 <Input
                   id="movie-trailer"
                   type="url"
-                  placeholder="https://..."
+                  placeholder="https://www.youtube.com/watch?v=..."
                   {...register('trailer')}
                 />
               </FormField>

@@ -15,6 +15,8 @@ export interface Session {
 }
 
 export interface Profile {
+  id: string;
+  cinemaId: string | null;
   email: string;
   fullName: string | null;
   phoneNumber: string | null;

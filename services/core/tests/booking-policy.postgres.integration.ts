@@ -29,13 +29,25 @@ try {
     };
 
     await db.transaction(async (trx) => {
-      const room = await trx('core.auditoriums as a')
-        .join('core.seats as s', 's.auditorium_id', 'a.id')
-        .whereNull('s.archived_at')
-        .first('a.id', 'a.cinema_id', 's.id as seat_id');
+      const cinema = await trx('core.cinemas').first('id');
       const movie = await trx('core.movies').first('id');
       const actor = await trx('core.users').first('id');
-      assert.ok(room && movie && actor, 'Seed your local development database first.');
+      assert.ok(cinema && movie && actor, 'Seed your local development database first.');
+      const room = { id: randomUUID(), cinema_id: cinema.id, seat_id: randomUUID() };
+      await trx('core.auditoriums').insert({
+        id: room.id,
+        cinema_id: room.cinema_id,
+        name: `Test ${room.id}`,
+        width: 1,
+        height: 1,
+      });
+      await trx('core.seats').insert({
+        id: room.seat_id,
+        auditorium_id: room.id,
+        row_no: 1,
+        col_no: 1,
+        type: 'regular',
+      });
       const startsAt = new Date(Date.now() + 180 * 60_000);
       const ops = createShowtimeOperations(trx);
       const showtime = await ops.create(room.cinema_id, actor.id, {
@@ -132,7 +144,11 @@ try {
       assert.equal(layout?.seats.find((seat) => seat.seatId === room.seat_id)?.status, 'available');
       await bookings.hold(showtime.id, other, seatIds);
       const { contactPhone: _phone, ...legacyInput } = input;
-      const { data: legacy } = await bookings.checkout(other, legacyInput, randomUUID());
+      await assert.rejects(bookings.checkout(other, legacyInput, randomUUID()), {
+        code: 'VALIDATION_ERROR',
+      });
+      const { data: legacy } = await bookings.checkout(other, input, randomUUID());
+      await trx('core.bookings').where({ id: legacy.bookingId }).update({ contact_phone: null });
       assert.equal((await bookings.get(legacy.bookingId, other)).status, 'pending');
       await assert.rejects(bookings.lookup({ ...proof, code: legacy.code }), {
         code: 'RESOURCE_NOT_FOUND',

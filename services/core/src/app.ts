@@ -26,6 +26,8 @@ import { createAuditoriumsRouter } from './modules/auditoriums/auditorium.router
 import { createBookingsRouter } from './modules/bookings/booking.router.js';
 import { createBookingOperationsRouter } from './modules/bookings/booking-operations.router.js';
 import { createBookingService } from './modules/bookings/booking.service.js';
+import type { PaymentCoordinator } from './modules/bookings/payment-coordinator.js';
+import { createPaymentWebhook } from './modules/bookings/payment-webhook.js';
 import { createBookingPolicyRouter } from './modules/bookings/policy.js';
 import { createCinemaRepository } from './modules/cinemas/cinema.repository.js';
 import { createCinemasRouter } from './modules/cinemas/cinema.router.js';
@@ -53,7 +55,7 @@ const openapiSpec = YAML.parse(
   fs.readFileSync(path.resolve(here, '../openai.yaml'), 'utf8'),
 ) as Record<string, unknown>;
 
-export function createApp(): express.Express {
+export function createApp(bankPayments?: PaymentCoordinator): express.Express {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', config.trustProxy);
@@ -120,6 +122,7 @@ export function createApp(): express.Express {
   app.use(cors({ origin: config.corsOrigins, credentials: true }));
   // Global per-IP limit; sensitive auth routes add stricter limits of their own.
   app.use(createRateLimiter({ windowMs: 60 * 1000, limit: 300 }));
+  app.use('/api/v1', createPaymentWebhook(db, config.payment?.bank?.webhookSecret));
   app.use(express.json({ limit: '1mb' }));
 
   app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(openapiSpec));
@@ -145,7 +148,7 @@ export function createApp(): express.Express {
       secureCookie: config.auth.secureCookie,
     }),
   );
-  const bookings = createBookingService(db);
+  const bookings = createBookingService(db, undefined, bankPayments);
   app.use('/api/v1', createBookingsRouter(bookings, authenticate));
   app.use('/api/v1', createBookingOperationsRouter(db, authenticate, bookings));
   app.use('/api/v1', createAnalyticsRouter(db, authenticate));

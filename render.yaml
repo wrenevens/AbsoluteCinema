@@ -1,0 +1,49 @@
+# Blueprint for the standalone Payment service. Both resources explicitly use Free.
+services:
+  - type: web
+    name: absolutecinema-payments
+    runtime: node
+    plan: free
+    rootDir: .
+    buildCommand: npm ci --include=dev && npm run check && npm run test:coverage -w services/payment && npm run test:bank && npm run openapi:check -w services/payment && npm run build -w apps/web
+    startCommand: npm run start -w services/payment
+    healthCheckPath: /health
+    autoDeployTrigger: 'off'
+    envVars:
+      - key: NODE_VERSION
+        value: '22'
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: absolutecinema-payments-db
+          property: connectionString
+      - key: DATABASE_SSL_MODE
+        value: require
+      - key: PAY_WORKER_INTERVAL_MS
+        value: '5000'
+      - key: PAY_BANK_URL
+        sync: false
+      - key: PAY_BANK_PUBLISHABLE_KEY
+        sync: false
+      - key: PAY_BANK_KEY
+        sync: false
+      - key: PAY_BANK_APP_URL
+        sync: false
+      - key: PAY_CORE_JWKS
+        sync: false
+      - key: PAY_CORE_WEBHOOK_URL
+        sync: false
+      - key: PAY_CORE_DELIVERY_ENABLED
+        value: 'false'
+      - key: PAY_CORE_WEBHOOK_SECRET
+        sync: false
+      - key: PAY_WORKER_SECRET
+        generateValue: true
+databases:
+  - name: absolutecinema-payments-db
+    plan: free
+    databaseName: cinema_payment
+    user: payment_app
+    postgresMajorVersion: '17'
+    ipAllowList: []

@@ -1,5 +1,4 @@
 import { queryOptions } from '@tanstack/react-query';
-import { useState } from 'react';
 import { listCombos } from '../../customer/api/combos';
 
 export interface BookingCombo {
@@ -35,17 +34,8 @@ export function selectedComboLines(
   });
 }
 
-export function useComboSelection(catalog: readonly BookingCombo[]) {
-  const [quantities, setQuantities] = useState<ComboQuantities>({});
+export function comboSelection(quantities: ComboQuantities, catalog: readonly BookingCombo[]) {
   const selected = selectedComboLines(quantities, catalog);
   const total = selected.reduce((sum, { subtotal }) => sum + subtotal, 0);
-
-  function changeQuantity(id: string, difference: number) {
-    setQuantities((current) => ({
-      ...current,
-      [id]: Math.max(0, (current[id] ?? 0) + difference),
-    }));
-  }
-
-  return { quantities, selected, total, changeQuantity };
+  return { selected, total };
 }

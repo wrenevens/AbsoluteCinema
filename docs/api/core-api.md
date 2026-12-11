@@ -4,14 +4,14 @@
 |---|---|
 | Service | Core (`@cinema/core`) |
 | Base URL | `http://localhost:3000/api/v1` |
-| Specification | OpenAPI 3.1 (generated from Zod schemas) |
+| Specification | [OpenAPI 3.1 for all Core endpoints](../../services/core/openai.yaml), generated from Zod |
 | Status | **Frozen baseline; showtime/booking/payment deferred** |
 | Prerequisite | [conventions.md](./conventions.md) — all shared rules apply |
 | Schema reference | [core.dbml](../database/core.dbml), [core_layout_constraints.sql](../database/core_layout_constraints.sql) |
 
-This document is the contract teammates can implement against **now**. It covers
-only schema-stable modules. Showtime, booking, payment and final auth behavior are
-explicitly deferred so an unfinished design cannot block CRUD work.
+This document records the original CRUD baseline. The generated OpenAPI contract
+and `/api-docs` cover the current Core routes, including showtimes, bookings,
+check-in and reports.
 
 ---
 
@@ -395,6 +395,7 @@ path parameter); negative price → `422 VALIDATION_ERROR` (DB check
 ### 6.8 Showtime reads and scheduling (implemented draft)
 
 - `GET /showtimes` returns future `on_sale` showtimes. Supports `page`, `limit`, `cinemaId`, `movieId`, `format`, inclusive `from`/`to` dates (YYYY-MM-DD), and inclusive `timeFrom`/`timeTo` local minutes (HH:mm) in Asia/Ho_Chi_Minh. Sorts by start time, then ID.
+- `GET /showtimes?historyDate=YYYY-MM-DD` returns showtimes that started on that date in Asia/Ho_Chi_Minh, including completed showtimes. Drafts, unpublished schedules and cancellations are excluded. These records have `canSelect: false`. The date takes precedence over `from` and `to`.
 - `GET /showtimes/:showtimeId` returns `id`, `cinemaId`, `auditoriumId`, `movieId`, `startsAt`, `endsAt`, `format` and `status`.
 - `GET /showtimes/:showtimeId/seats` returns showtime and room details and `seats` with `seatId`, `rowNo`, `colNo`, `type`, `price` and `status`. Paid and checked-in bookings are `sold`. Unexpired holds and pending bookings are `held`. Other active seats are `available`. When `X-Booking-Session` identifies the viewer's hold, its `heldUntil` is returned. The response is a snapshot at read time.
 

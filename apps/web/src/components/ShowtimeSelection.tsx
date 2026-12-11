@@ -1,4 +1,4 @@
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import {
   formatBookingDate,
   movieSeatsPath,
@@ -13,11 +13,17 @@ import {
   readShowtimeFilters,
   showtimeFormats,
 } from '../features/booking/showtimeFilters';
+import {
+  useShowtimeSelection,
+  type ShowtimeVenueFilter,
+} from '../features/booking/showtimeSelection';
 import { CatalogStatus } from './CatalogStatus';
+import { todayInCinema } from './YearCalendar';
 import { ShowtimeSeatCount } from './ShowtimeSeatCount';
-import { ShowtimeVenueFilters, type ShowtimeVenueFilter } from './ShowtimeVenueFilters';
+import { ShowtimeVenueFilters } from './ShowtimeVenueFilters';
 
-const weekdays = ['CN', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'];
+const weekdays = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
+const fullDate = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'full', timeZone: 'UTC' });
 
 function ShowtimeOption({
   slot,
@@ -47,7 +53,13 @@ function ShowtimeOption({
       <span>
         {time}–{endTime}
       </span>
-      <ShowtimeSeatCount id={countId} slot={slot} preview={preview} />
+      {slot.canSelect === false ? (
+        <span className="showtime-option__seats" id={countId}>
+          Đã qua giờ chiếu
+        </span>
+      ) : (
+        <ShowtimeSeatCount id={countId} slot={slot} preview={preview} />
+      )}
       {showMovies && movieTitle && <span>{movieTitle}</span>}
     </button>
   );
@@ -62,9 +74,14 @@ export function ShowtimeSelection({
   preview?: boolean;
   showMovies?: boolean;
 }) {
-  const [params, setParams] = useSearchParams();
+  const { params, dispatch } = useShowtimeSelection();
   const filters = readShowtimeFilters(params);
-  const days = limitShowtimeCalendar(calendar, filters);
+  const today = todayInCinema();
+  const days = limitShowtimeCalendar(calendar, filters)
+    .filter(
+      ({ date, cinemas }) => date >= today && cinemas.some(({ showtimes }) => showtimes.length > 0),
+    )
+    .sort((left, right) => left.date.localeCompare(right.date));
   const emptyMessage = preview
     ? 'Không có suất chiếu mẫu phù hợp với bộ lọc.'
     : 'Không có suất chiếu phù hợp.';
@@ -73,16 +90,20 @@ export function ShowtimeSelection({
     <button
       className="cinema-control"
       type="button"
-      onClick={() => {
-        const next = new URLSearchParams(params);
-        ['dates', 'times', 'date', 'time', 'showtime'].forEach((field) => next.delete(field));
-        setParams(next, { replace: true, preventScrollReset: true });
-      }}
+      onClick={() => dispatch({ type: 'range/cleared' })}
     >
       Bỏ lọc khoảng ngày/giờ
     </button>
   );
-  if (!days.length) {
+  const showtimeId = params.get('showtime');
+  const reference = preview ? readPreviewShowtime(showtimeId) : undefined;
+  const requestedId = reference ? previewShowtimeId(reference) : showtimeId;
+  const restoredDay = days.find((day) =>
+    day.cinemas.some(({ showtimes }) => showtimes.some(({ id }) => id === requestedId)),
+  );
+  const requestedDate = params.get('date');
+  const day = days.find(({ date }) => date === requestedDate) ?? restoredDay ?? days[0];
+  if (!day) {
     return (
       <div className="showtime-selection__filters">
         <CatalogStatus message={emptyMessage} />
@@ -90,14 +111,7 @@ export function ShowtimeSelection({
       </div>
     );
   }
-
-  const showtimeId = params.get('showtime');
-  const reference = preview ? readPreviewShowtime(showtimeId) : undefined;
-  const requestedId = reference ? previewShowtimeId(reference) : showtimeId;
-  const restoredDay = days.find((day) =>
-    day.cinemas.some(({ showtimes }) => showtimes.some(({ id }) => id === requestedId)),
-  );
-  const day = days.find(({ date }) => date === params.get('date')) ?? restoredDay ?? days[0];
+  const { date: selectedDate } = day;
   const cities = cinemaCities(day.cinemas.map(({ cinema }) => cinema));
   const city = cities.includes(filters.city) ? filters.city : '';
   const venuesInCity = day.cinemas.filter(({ cinema }) => !city || cinema.city.trim() === city);
@@ -117,26 +131,17 @@ export function ShowtimeSelection({
   );
 
   function choose(date: string, time?: string, showtime?: string) {
-    const filter = new URLSearchParams(params);
-    filter.set('date', date);
-    if (time) filter.set('time', time);
-    else filter.delete('time');
-    if (showtime) filter.set('showtime', showtime);
-    else filter.delete('showtime');
-    setParams(filter, { replace: true, preventScrollReset: true });
+    dispatch({ type: 'showtime/chosen', date, time, showtime });
   }
 
   function filterVenues(field: ShowtimeVenueFilter, value: string) {
-    const filter = new URLSearchParams(params);
-    filter.set('date', day.date);
-    filter.delete('time');
-    filter.delete('showtime');
-    if (field === 'city' && value && selectedCinema?.city.trim() !== value) {
-      filter.delete('cinema');
-    }
-    if (value) filter.set(field, value);
-    else filter.delete(field);
-    setParams(filter, { replace: true, preventScrollReset: true });
+    dispatch({
+      type: 'venue/filtered',
+      date: selectedDate,
+      field,
+      value,
+      cinemaCity: selectedCinema?.city.trim(),
+    });
   }
 
   return (
@@ -148,19 +153,23 @@ export function ShowtimeSelection({
             {clearRange}
           </div>
         )}
-        <div className="showtime-options" role="group" aria-label="Ngày chiếu">
+        <div className="showtime-dates" role="group" aria-label="Ngày có suất chiếu">
           {days.map(({ date }) => (
             <button
               key={date}
-              className="showtime-option showtime-option--date"
+              className="showtime-date"
               type="button"
-              aria-pressed={date === day.date}
+              aria-label={fullDate.format(new Date(date))}
+              aria-pressed={date === selectedDate}
               onClick={() => {
-                if (date !== day.date) choose(date);
+                if (date !== selectedDate) choose(date);
               }}
             >
-              <span>{weekdays[new Date(date).getUTCDay()]}</span>
-              <time dateTime={date}>{formatBookingDate(date)}</time>
+              <span aria-hidden="true">
+                <span>{date.slice(5, 7)}</span>
+                <span>{weekdays[new Date(date).getUTCDay()]}</span>
+              </span>
+              <time dateTime={date}>{date.slice(8, 10)}</time>
             </button>
           ))}
         </div>
@@ -240,7 +249,7 @@ export function ShowtimeSelection({
             </span>
           </div>
           {selected.canSelect === false ? (
-            <p>Suất này hiện chưa mở bán.</p>
+            <p>Suất này đã qua giờ chiếu.</p>
           ) : (
             <Link
               className="cinema-control cinema-control--primary showtime-ready__next"

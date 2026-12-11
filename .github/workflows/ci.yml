@@ -33,5 +33,22 @@ jobs:
       - name: TypeScript typecheck
         run: npm run typecheck
 
+      - name: Check generated Core OpenAPI
+        run: npm run openapi:check -w services/core
+
       - name: Tests
         run: npm test
+
+  payment-acceptance:
+    name: Payment contracts and AP Bank
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run openapi:check -w services/payment
+      - run: npm run test:coverage -w services/payment
+      - run: npm run test:bank

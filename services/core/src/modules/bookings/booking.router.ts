@@ -25,7 +25,7 @@ function owner(req: Request, requireSession = true) {
   };
 }
 
-const pageQuery = z.strictObject({
+export const bookingHistoryQuery = z.strictObject({
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20),
 });
@@ -91,7 +91,7 @@ export function createBookingsRouter(service: BookingService, authenticate: Requ
   });
   router.get('/me/bookings', authenticate, async (req, res) => {
     res.set('Cache-Control', 'no-store');
-    const { page, limit } = parseOrThrow(pageQuery, req.query, 400);
+    const { page, limit } = parseOrThrow(bookingHistoryQuery, req.query, 400);
     const { data, totalItems } = await service.history(req.user!.id, page, limit);
     ok(res, data, {
       pagination: { page, limit, totalItems, totalPages: Math.ceil(totalItems / limit) },

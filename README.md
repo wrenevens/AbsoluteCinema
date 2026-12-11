@@ -42,7 +42,7 @@ Verify:
 | `http://localhost:3001/health`   | `payment-service` alive      |
 | `http://localhost:3002/health`   | `notification-service` alive |
 | `http://localhost:3000/api-docs` | Core Swagger UI              |
-| `http://localhost:3001/api-docs` | Payment Swagger UI (draft)   |
+| `http://localhost:3001/api-docs` | Payment Swagger UI           |
 | `http://localhost:3002/api-docs` | Notification Swagger UI      |
 | `http://localhost:8025`          | Mailpit inbox                |
 | `http://localhost:5173`          | React SPA                    |
@@ -139,16 +139,23 @@ Run from the repository root:
 | `npm run lint`        | ESLint on JS and TS source (`lint:fix` to auto-fix).   |
 | `npm run format`      | Prettier write (`format:check` to verify only).        |
 | `npm run typecheck`   | `tsc --noEmit` with strict mode.                       |
-| `npm run check`       | All four quality gates locally, in CI order.           |
+| `npm run check`       | Run the same quality checks as CI.                     |
 | `npm test`            | Run Vitest across the repository.                      |
 
 Workspace-level equivalents also work, e.g. `npm run db:migrate -w services/core`.
 Run `npm run check` before opening a PR; CI runs exactly the same commands.
 
-Run `npm run openapi:movies -w services/core` after editing a Movie Catalog
-schema or operation to regenerate its entries in `services/core/openai.yaml`.
-If Core is already running, restart it to load the regenerated Swagger
-specification.
+Run `npm run openapi:generate -w services/core` after changing a Core route or
+Zod schema. The generator writes the complete OpenAPI 3.1 contract to
+[`services/core/openai.yaml`](services/core/openai.yaml). Express serves it at
+`/api-docs` and loads it at startup. CI runs `npm run openapi:check -w services/core`
+to detect stale output.
+
+For a new endpoint, bind its runtime validators and Zod response schema in
+[`core-openapi-contract.ts`](services/core/scripts/core-openapi-contract.ts) and
+add its summary, authorization rules, status codes and examples in
+[`openapi-metadata.yaml`](services/core/scripts/openapi-metadata.yaml). Movie
+operations use their [existing registry](services/core/src/modules/movies/movie.openapi.ts).
 
 Run `npm exec -- tsx services/core/tests/movies.postgres.integration.ts` to verify
 Movie Catalog against a migrated local Core database. The script rolls back
@@ -187,9 +194,14 @@ assignments for booking history and prevents duplicate active assignments.
 ### Demo data
 
 `npm run db:seed` loads 2 cinemas, 3 auditoriums, 213 seats (including one couple
-seat per room), 6 genres, 3 movies, 3 formats of seat prices, 2 combos, 3 upcoming
+seat per room), 19 genres, 10 movies, 3 formats of seat prices, 2 combos, 3 upcoming
 showtimes and one verified account per role. Use `db:seed:local` for the
 non-destructive first-time setup.
+
+For an existing local database, run `npm run db:seed:catalog -w services/core` to add
+missing movie genres and demo movies while preserving existing bookings and catalog edits.
+Run `npm run db:seed:schedule -w services/core` on local data to add four demo cinemas,
+random seat layouts, and showtimes through the end of the current month in Vietnam time.
 
 | Role     | Email                                        | Password                          | Scope          |
 | -------- | -------------------------------------------- | --------------------------------- | -------------- |
@@ -251,7 +263,8 @@ against a migrated local Core database for the lookup, cancellation and seat hol
 regressions. The script creates and cleans up its own fixtures.
 
 See [Customer API](./docs/api/customer-api.md) for the endpoints and status of the
-customer UI integration with checkout and simulated payments.
+customer UI integration with checkout. The [Payment API](./docs/api/payment-api.md)
+describes the local simulator and AP Bank modes.
 
 ---
 

@@ -2,10 +2,19 @@ import { createApp } from './app.js';
 import { config } from './config.js';
 import { db } from './db.js';
 import { processRefunds } from './modules/bookings/payment-client.js';
+import { createBankPaymentClient } from './modules/bookings/bank-payment-client.js';
+import { createPaymentCoordinator } from './modules/bookings/payment-coordinator.js';
 import { createAuthRepository } from './modules/auth/auth.repository.js';
 import { processTicketEmails } from './modules/tickets/ticket-delivery.js';
 
-const app = createApp();
+const bank = config.payment.bank;
+const bankPayments = bank
+  ? createPaymentCoordinator(
+      db,
+      await createBankPaymentClient({ url: bank.apiUrl, privateJwk: bank.privateJwk }),
+    )
+  : undefined;
+const app = createApp(bankPayments);
 const authRepo = createAuthRepository(db);
 let cleanupRunning: Promise<void> | undefined;
 let stopping = false;
@@ -26,7 +35,8 @@ cleanupTimer.unref();
 let refundsRunning: Promise<void> | undefined;
 const refundTimer = setInterval(() => {
   if (stopping || refundsRunning) return;
-  refundsRunning = processRefunds(db)
+  refundsRunning = Promise.all([bankPayments?.process(), processRefunds(db)])
+    .then(() => undefined)
     .catch(() => {
       console.warn('Refund processing failed; will retry.');
     })
