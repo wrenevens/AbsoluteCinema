@@ -2,7 +2,7 @@ import { useDeferredValue, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 import { request, requestPage } from '@/admin/api/http-client';
-import { branches } from '@/admin/api/dataset';
+import { useAdminCatalog } from '@/admin/api/catalog-context';
 import { PermissionGate, useAuth } from '@/admin/app/auth-context';
 import { PERMISSIONS, ROLE_LABELS } from '@/admin/app/permissions';
 import { DataTable } from '@/admin/components/data-table/data-table';
@@ -164,6 +164,7 @@ function ComboFormDialog({ row, trigger }) {
 }
 
 export function UsersPage({ customers = false }) {
+  const { branches } = useAdminCatalog();
   const area = customers ? 'customers' : 'employees';
   const { profile } = useAuth();
   const [selectedRole, setSelectedRole] = useState('staff');
@@ -242,6 +243,7 @@ export function UserFormPage({ customers = false }) {
 }
 
 function UserForm({ user, backTo }) {
+  const { branches } = useAdminCatalog();
   const [role, setRole] = useState(user.role);
   const [cinemaId, setCinemaId] = useState(user.cinemaId ?? '');
   const client = useQueryClient();

@@ -78,7 +78,6 @@ function mapCinema(dto: CinemaDto): Branch {
     address: dto.address,
     city: dto.city,
     phone: dto.phoneNumber ?? '',
-    rooms: 0,
     createdAt: dto.createdAt,
   };
 }
@@ -87,11 +86,10 @@ function mapGenre(dto: GenreDto): Genre {
   return {
     id: dto.id,
     name: dto.name,
-    movieCount: 0,
   };
 }
 
-function mapMovie(dto: MovieDto, genreNames: Map<string, string>): Movie {
+function mapMovie(dto: MovieDto): Movie {
   return {
     id: dto.id,
     title: dto.title,
@@ -99,7 +97,6 @@ function mapMovie(dto: MovieDto, genreNames: Map<string, string>): Movie {
     director: dto.director ?? '',
     cast: dto.actors ?? '',
     genreIds: dto.genreIds,
-    genres: dto.genreIds.map((id) => genreNames.get(id) ?? id),
     releaseDate: dto.releaseDate ?? '',
     language: dto.language ?? '',
     rating: dto.ageRating ?? '',
@@ -109,11 +106,10 @@ function mapMovie(dto: MovieDto, genreNames: Map<string, string>): Movie {
   };
 }
 
-function mapAuditorium(dto: AuditoriumDto, cinemaName: string): Room {
+function mapAuditorium(dto: AuditoriumDto): Room {
   return {
     id: dto.id,
     branchId: dto.cinemaId,
-    branch: cinemaName,
     name: dto.name,
     width: dto.width,
     height: dto.height,
@@ -148,9 +144,9 @@ function movieBody(input: Partial<Movie>) {
   };
 }
 
-async function getOrNull<T>(path: string): Promise<T | null> {
+async function getOrNull<T>(path: string, signal?: AbortSignal): Promise<T | null> {
   try {
-    return await request<T>(path);
+    return await request<T>(path, { signal });
   } catch (error) {
     if (error instanceof AdminApiError && error.status === 404) return null;
     throw error;
@@ -166,28 +162,18 @@ function pageQuery(query: ListQuery = {}, extra: Record<string, QueryValue> = {}
   };
 }
 
-let genreLookupPromise: Promise<Map<string, string>> | null = null;
-
-function genreLookup(): Promise<Map<string, string>> {
-  if (!genreLookupPromise) {
-    genreLookupPromise = requestAll<GenreDto>('/genres')
-      .then((genres) => new Map(genres.map((genre) => [genre.id, genre.name])))
-      .catch((error) => {
-        genreLookupPromise = null;
-        throw error;
-      });
-  }
-  return genreLookupPromise;
-}
-
 export function createHttpAdminApi(): AdminApi {
   const branches: CrudResource<Branch> = {
-    async list(query = {}) {
-      const page = await requestPage<CinemaDto>('/cinemas', pageQuery(query, { city: query.city }));
+    async list(query = {}, signal) {
+      const page = await requestPage<CinemaDto>(
+        '/cinemas',
+        pageQuery(query, { city: query.city }),
+        signal,
+      );
       return { items: page.items.map(mapCinema), meta: page.meta };
     },
-    async get(id) {
-      const dto = await getOrNull<CinemaDto>(`/cinemas/${id}`);
+    async get(id, signal) {
+      const dto = await getOrNull<CinemaDto>(`/cinemas/${id}`, signal);
       return dto ? mapCinema(dto) : null;
     },
     async create(input) {
@@ -220,12 +206,12 @@ export function createHttpAdminApi(): AdminApi {
   };
 
   const genres: CrudResource<Genre> = {
-    async list(query = {}) {
-      const page = await requestPage<GenreDto>('/genres', pageQuery(query));
+    async list(query = {}, signal) {
+      const page = await requestPage<GenreDto>('/genres', pageQuery(query), signal);
       return { items: page.items.map(mapGenre), meta: page.meta };
     },
-    async get(id) {
-      const dto = await getOrNull<GenreDto>(`/genres/${id}`);
+    async get(id, signal) {
+      const dto = await getOrNull<GenreDto>(`/genres/${id}`, signal);
       return dto ? mapGenre(dto) : null;
     },
     async create(input) {
@@ -233,7 +219,6 @@ export function createHttpAdminApi(): AdminApi {
         method: 'POST',
         body: JSON.stringify({ name: input.name }),
       });
-      genreLookupPromise = null;
       return mapGenre(dto);
     },
     async update(id, input) {
@@ -241,48 +226,39 @@ export function createHttpAdminApi(): AdminApi {
         method: 'PATCH',
         body: JSON.stringify({ name: input.name }),
       });
-      genreLookupPromise = null;
       return mapGenre(dto);
     },
     async remove(id) {
       await request<void>(`/genres/${id}`, { method: 'DELETE' });
-      genreLookupPromise = null;
     },
   };
 
   const movies: CrudResource<Movie> = {
-    async list(query = {}) {
-      const [page, names] = await Promise.all([
-        requestPage<MovieDto>(
-          '/movies',
-          pageQuery(query, {
-            genreId: query.genreId,
-            ageRating: query.ageRating,
-          }),
-        ),
-        genreLookup(),
-      ]);
-      return { items: page.items.map((dto) => mapMovie(dto, names)), meta: page.meta };
+    async list(query = {}, signal) {
+      const page = await requestPage<MovieDto>(
+        '/movies',
+        pageQuery(query, { genreId: query.genreId, ageRating: query.ageRating }),
+        signal,
+      );
+      return { items: page.items.map(mapMovie), meta: page.meta };
     },
-    async get(id) {
-      const [dto, names] = await Promise.all([getOrNull<MovieDto>(`/movies/${id}`), genreLookup()]);
-      return dto ? mapMovie(dto, names) : null;
+    async get(id, signal) {
+      const dto = await getOrNull<MovieDto>(`/movies/${id}`, signal);
+      return dto ? mapMovie(dto) : null;
     },
     async create(input) {
-      const names = await genreLookup();
       const dto = await request<MovieDto>('/movies', {
         method: 'POST',
         body: JSON.stringify(movieBody(input)),
       });
-      return mapMovie(dto, names);
+      return mapMovie(dto);
     },
     async update(id, input) {
-      const names = await genreLookup();
       const dto = await request<MovieDto>(`/movies/${id}`, {
         method: 'PATCH',
         body: JSON.stringify(movieBody(input)),
       });
-      return mapMovie(dto, names);
+      return mapMovie(dto);
     },
     async remove(id) {
       await request<void>(`/movies/${id}`, { method: 'DELETE' });
@@ -290,20 +266,12 @@ export function createHttpAdminApi(): AdminApi {
   };
 
   const rooms: CrudResource<Room> = {
-    async list(query = {}) {
-      const cinemas = query.branchId
-        ? [await request<CinemaDto>(`/cinemas/${query.branchId}`)]
-        : await requestAll<CinemaDto>('/cinemas');
-      const scoped = query.branchId
-        ? cinemas.filter((cinema) => cinema.id === query.branchId)
-        : cinemas;
-      const auditoriums = await Promise.all(
-        scoped.map(async (cinema) => {
-          const list = await requestAll<AuditoriumDto>(`/cinemas/${cinema.id}/auditoriums`);
-          return list.map((dto) => mapAuditorium(dto, cinema.name));
-        }),
-      );
-      const items = auditoriums.flat();
+    async list(query = {}, signal) {
+      const items = query.branchId
+        ? (
+            await requestAll<AuditoriumDto>(`/cinemas/${query.branchId}/auditoriums`, {}, signal)
+          ).map(mapAuditorium)
+        : [];
       return {
         items,
         meta: {
@@ -314,18 +282,16 @@ export function createHttpAdminApi(): AdminApi {
         },
       } satisfies Paged<Room>;
     },
-    async get(id) {
-      const dto = await getOrNull<AuditoriumDto>(`/auditoriums/${id}`);
-      if (!dto) return null;
-      const cinema = await getOrNull<CinemaDto>(`/cinemas/${dto.cinemaId}`);
-      return mapAuditorium(dto, cinema?.name ?? dto.cinemaId);
+    async get(id, signal) {
+      const dto = await getOrNull<AuditoriumDto>(`/auditoriums/${id}`, signal);
+      return dto ? mapAuditorium(dto) : null;
     },
     async create(input) {
       const dto = await request<AuditoriumDto>(`/cinemas/${input.branchId}/auditoriums`, {
         method: 'POST',
         body: JSON.stringify({ name: input.name, width: input.width, height: input.height }),
       });
-      return mapAuditorium(dto, input.branch ?? dto.cinemaId);
+      return mapAuditorium(dto);
     },
     async update(id, input) {
       const dto = await request<AuditoriumDto>(`/auditoriums/${id}`, {
@@ -336,7 +302,7 @@ export function createHttpAdminApi(): AdminApi {
           height: input.height,
         }),
       });
-      return mapAuditorium(dto, input.branch ?? dto.cinemaId);
+      return mapAuditorium(dto);
     },
     async remove(id) {
       await request<void>(`/auditoriums/${id}`, { method: 'DELETE' });
@@ -344,8 +310,8 @@ export function createHttpAdminApi(): AdminApi {
   };
 
   const pricingRules: AdminApi['pricingRules'] = {
-    async list() {
-      const items = await requestAll<SeatPriceDto>('/seat-prices');
+    async list(_query, signal) {
+      const items = await requestAll<SeatPriceDto>('/seat-prices', {}, signal);
       return {
         items: items.map(mapSeatPrice),
         meta: {
@@ -356,9 +322,9 @@ export function createHttpAdminApi(): AdminApi {
         },
       } satisfies Paged<PricingRule>;
     },
-    async get(id) {
+    async get(id, signal) {
       const [format, seatType] = id.split('-');
-      const dto = await getOrNull<SeatPriceDto>(`/seat-prices/${format}/${seatType}`);
+      const dto = await getOrNull<SeatPriceDto>(`/seat-prices/${format}/${seatType}`, signal);
       return dto ? mapSeatPrice(dto) : null;
     },
     async update(id, input) {

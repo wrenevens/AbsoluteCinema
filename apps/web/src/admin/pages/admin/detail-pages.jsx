@@ -1,6 +1,5 @@
 import { Link, useParams } from 'react-router-dom';
-import { branches, movies, rooms } from '@/admin/api/dataset';
-import { useAdminData } from '@/admin/api/provider';
+import { useAdminCatalog } from '@/admin/api/catalog-context';
 import { PermissionGate } from '@/admin/app/auth-context';
 import { PERMISSIONS } from '@/admin/app/permissions';
 import { Card } from '@/admin/components/ui/card';
@@ -13,7 +12,6 @@ import { CatalogFormDialog } from './form-pages';
 
 const details = {
   movies: {
-    rows: movies,
     backTo: '/admin/movies',
     edit: PERMISSIONS.MOVIE_UPDATE,
     title: (row) => row.title,
@@ -43,7 +41,6 @@ const details = {
     ),
   },
   branches: {
-    rows: branches,
     backTo: '/admin/branches',
     edit: PERMISSIONS.BRANCH_UPDATE,
     title: (row) => row.name,
@@ -53,7 +50,7 @@ const details = {
       ['Điện thoại', row.phone],
       ['Ngày tạo', formatDate(row.createdAt)],
     ],
-    children: (row) => (
+    children: (row, { rooms }) => (
       <Card className="grid gap-2 p-4">
         <h2 className="font-semibold">Phòng chiếu</h2>
         {row.rooms === 0 && <p>Chưa có phòng chiếu.</p>}
@@ -72,7 +69,6 @@ const details = {
     ),
   },
   rooms: {
-    rows: rooms,
     backTo: '/admin/rooms',
     edit: PERMISSIONS.ROOM_UPDATE,
     title: (row) => row.name,
@@ -89,10 +85,10 @@ const details = {
 };
 
 export function CatalogDetail({ domain }) {
-  useAdminData();
+  const catalog = useAdminCatalog();
   const { id } = useParams();
   const config = details[domain];
-  const row = config.rows.find((item) => item.id === id);
+  const row = catalog[domain].find((item) => item.id === id);
 
   if (!row) return <DetailTemplate title="Không tìm thấy bản ghi" backTo={config.backTo} />;
 
@@ -113,7 +109,7 @@ export function CatalogDetail({ domain }) {
         </PermissionGate>
       }
     >
-      {config.children?.(row)}
+      {config.children?.(row, catalog)}
     </DetailTemplate>
   );
 }

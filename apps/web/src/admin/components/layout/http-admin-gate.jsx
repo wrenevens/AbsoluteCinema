@@ -1,7 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { profileQuery, signIn, useSignOut } from '@/features/auth/session';
-import { useAdminData } from '@/admin/api/provider';
 import { AuthProvider } from '@/admin/app/auth-context';
 import { Button } from '@/admin/components/ui/button';
 import { Card } from '@/admin/components/ui/card';
@@ -84,67 +83,8 @@ export function HttpAdminGate({ children }) {
 }
 
 function AdminSession({ user, children }) {
-  const { reload, clear } = useAdminData();
   const client = useQueryClient();
-  const logout = useSignOut();
-  const [attempt, setAttempt] = useState(0);
-  const [state, setState] = useState('loading');
-  const [loadError, setLoadError] = useState(null);
-
-  useEffect(() => {
-    let active = true;
-    Promise.resolve()
-      .then(() => (active ? reload(user.cinemaId) : undefined))
-      .then(() => {
-        if (active) setState('ready');
-      })
-      .catch((error) => {
-        if (!active) return;
-        setLoadError(error);
-        setState('error');
-      });
-    return () => {
-      active = false;
-      clear();
-      client.removeQueries({ queryKey: ['admin'] });
-    };
-  }, [attempt, clear, client, reload, user.cinemaId]);
-
-  if (state !== 'ready') {
-    return (
-      <div className="admin-theme">
-        <PageShell>
-          {state === 'loading' ? (
-            <p role="status">Đang tải dữ liệu quản trị…</p>
-          ) : (
-            <div className="flex flex-wrap items-center gap-3">
-              <p role="alert">
-                {loadError?.status === 429
-                  ? 'Đã gửi quá nhiều yêu cầu. Vui lòng thử lại sau.'
-                  : 'Không thể tải dữ liệu quản trị.'}
-              </p>
-              <Button
-                onClick={() => {
-                  setState('loading');
-                  setAttempt(attempt + 1);
-                }}
-              >
-                Thử lại
-              </Button>
-              <Button
-                variant="secondary"
-                onClick={() => logout.mutate()}
-                disabled={logout.isPending}
-              >
-                Đăng xuất
-              </Button>
-              {logout.isError && <p role="alert">Không thể đăng xuất. Vui lòng thử lại.</p>}
-            </div>
-          )}
-        </PageShell>
-      </div>
-    );
-  }
+  useEffect(() => () => client.removeQueries({ queryKey: ['admin'] }), [client]);
 
   return <AuthProvider profile={user}>{children}</AuthProvider>;
 }

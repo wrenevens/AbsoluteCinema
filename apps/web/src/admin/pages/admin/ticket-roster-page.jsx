@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { requestPage } from '@/admin/api/http-client';
 import { cinemaShowtimes } from '@/admin/api/showtime-queries';
-import { branches, movies, rooms } from '@/admin/api/dataset';
+import { useAdminCatalog } from '@/admin/api/catalog-context';
 import { Button } from '@/admin/components/ui/button';
 import { Card } from '@/admin/components/ui/card';
 import { Select } from '@/admin/components/ui/input';
@@ -33,6 +33,7 @@ const columns = [
 ];
 
 export function TicketRosterPage() {
+  const { branches, movies, rooms } = useAdminCatalog();
   const { cinema, cinemaLocked, page, params, update, setPage } = useOperationsFilters();
   const selectedCinema = cinema || branches[0]?.id;
   const collection = showtimeCollection(selectedCinema);

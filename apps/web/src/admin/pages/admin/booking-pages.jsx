@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { request, requestPage } from '@/admin/api/http-client';
-import { branches } from '@/admin/api/dataset';
+import { useAdminCatalog } from '@/admin/api/catalog-context';
 import { DataTable } from '@/admin/components/data-table/data-table';
 import { Button } from '@/admin/components/ui/button';
 import { Card } from '@/admin/components/ui/card';
@@ -23,9 +23,10 @@ import {
 const reservationsPath = '/admin/bookings';
 const codePattern = '[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{10}';
 const validCode = new RegExp(`^${codePattern}$`);
-const cinemaName = (id) => branches.find((branch) => branch.id === id)?.name ?? '—';
+const cinemaName = (branches, id) => branches.find((branch) => branch.id === id)?.name ?? '—';
 
 export function BookingsPage() {
+  const { branches } = useAdminCatalog();
   const { cinema, cinemaLocked, page, params, update, setPage } = useOperationsFilters();
   const { search } = useLocation();
   const submittedCode = params.get('code') ?? '';
@@ -51,7 +52,7 @@ export function BookingsPage() {
       ),
     },
     { key: 'movieTitle', header: 'Phim' },
-    { key: 'cinema', header: 'Cụm rạp', cell: (row) => cinemaName(row.cinemaId) },
+    { key: 'cinema', header: 'Cụm rạp', cell: (row) => cinemaName(branches, row.cinemaId) },
     { key: 'startsAt', header: 'Suất chiếu', cell: (row) => formatOperationTime(row.startsAt) },
     { key: 'contactName', header: 'Khách đặt vé', cell: (row) => row.contactName || '—' },
     { key: 'status', header: 'Trạng thái', cell: (row) => <StatusBadge status={row.status} /> },
@@ -145,6 +146,7 @@ const comboColumns = [
 ];
 
 export function BookingDetailPage() {
+  const { branches } = useAdminCatalog();
   const { id } = useParams();
   const { search } = useLocation();
   const backTo = reservationsPath + search;
@@ -171,7 +173,7 @@ export function BookingDetailPage() {
       profile={[
         { label: 'Trạng thái', value: <StatusBadge status={row.status} /> },
         { label: 'Khách đặt vé', value: row.contactName || '—' },
-        { label: 'Cụm rạp', value: cinemaName(row.cinemaId) },
+        { label: 'Cụm rạp', value: cinemaName(branches, row.cinemaId) },
         { label: 'Phim', value: row.movieTitle },
         { label: 'Suất chiếu', value: formatOperationTime(row.startsAt) },
         { label: 'Ghế', value: formatBookingSeats(row.seats) },

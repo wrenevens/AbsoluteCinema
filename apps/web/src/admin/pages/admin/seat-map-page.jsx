@@ -10,7 +10,8 @@ import { useToast } from '@/admin/components/feedback/toast';
 import { SeatLayoutEditor } from '@/admin/components/seat-map/seat-layout-editor';
 import { Button } from '@/admin/components/ui/button';
 import { Select } from '@/admin/components/ui/input';
-import { branches, countSeats, PLACEABLE_SEAT_TYPES, rooms } from '@/admin/api/dataset';
+import { useAdminCatalog } from '@/admin/api/catalog-context';
+import { countSeats, PLACEABLE_SEAT_TYPES } from '@/admin/data/seat-layouts';
 import { VisualEditorTemplate } from '@/admin/templates';
 
 function toEditorLayout({ width, height, seats }) {
@@ -24,6 +25,7 @@ function toEditorLayout({ width, height, seats }) {
 }
 
 export function SeatMapPage() {
+  const { branches, rooms } = useAdminCatalog();
   const { push } = useToast();
   const { can, branchId: authBranchId, isBranchScoped } = useAuth();
   const canEdit = can(PERMISSIONS.SEAT_MAP_UPDATE);

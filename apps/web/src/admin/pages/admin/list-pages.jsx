@@ -1,14 +1,15 @@
 import { adminApi } from '@/admin/api';
-import { useAdminData } from '@/admin/api/provider';
+import { useQueryClient } from '@tanstack/react-query';
+import { refreshCatalog } from '@/admin/api/catalog-queries';
 import { useToast } from '@/admin/components/feedback/toast';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Eye, Pencil, Plus } from 'lucide-react';
 import { PermissionGate, useAuth } from '@/admin/app/auth-context';
 import { PERMISSIONS } from '@/admin/app/permissions';
 import { DataTable } from '@/admin/components/data-table/data-table';
 import { Pagination } from '@/admin/components/list/pagination';
-import { branches, genres, movies, pricingRules, rooms } from '@/admin/api/dataset';
+import { useAdminCatalog } from '@/admin/api/catalog-context';
 import { formatCurrency, formatDate } from '@/admin/lib/format';
 import { paginate } from '@/admin/lib/pagination';
 import { ListTemplate } from '@/admin/templates';
@@ -61,7 +62,7 @@ function RowActions({
   domain,
   deletePermission,
 }) {
-  const { reload } = useAdminData();
+  const client = useQueryClient();
   const { push } = useToast();
   const [busy, setBusy] = useState(false);
   async function remove() {
@@ -70,7 +71,7 @@ function RowActions({
     try {
       await adminApi[domain].remove(row.id);
       push('Đã xóa bản ghi.');
-      await reload().catch(() =>
+      await refreshCatalog(client, domain, row.branchId).catch(() =>
         push('Bản ghi đã xóa. Tải lại trang để cập nhật danh sách.', 'warning'),
       );
     } catch (error) {
@@ -118,51 +119,38 @@ function RowActions({
 
 function createListPage(config) {
   return function ConfiguredListPage() {
-    const { branchId, isBranchScoped } = useAuth();
-    const { version } = useAdminData();
-    const filters = useMemo(
-      () =>
-        (config.filters ?? [])
-          .filter((filter) => !(isBranchScoped && filter.name === 'branch'))
-          .map((filter) => ({ ...filter, options: filter.options() })),
-      [isBranchScoped, version],
-    );
-    const rows = useMemo(() => {
-      if (!isBranchScoped) return [...config.rows];
-      if (config.branchScopeKey === 'id') {
-        return config.rows.filter((row) => row.id === branchId);
-      }
-      return config.rows.filter((row) => !row.branchId || row.branchId === branchId);
-    }, [branchId, isBranchScoped, version]);
+    const { isBranchScoped } = useAuth();
+    const catalog = useAdminCatalog();
+    const rows = catalog[config.domain];
+    const filters = (config.filters ?? [])
+      .filter((filter) => !(isBranchScoped && filter.name === 'branch'))
+      .map((filter) => ({ ...filter, options: filter.options(catalog) }));
     const [query, setQuery] = useState('');
     const [page, setPage] = useState(1);
     const [filterValues, setFilterValues] = useState(() =>
       Object.fromEntries(filters.map((filter) => [filter.name, 'all'])),
     );
 
-    const filteredRows = useMemo(() => {
-      const keyword = query.trim().toLocaleLowerCase('vi-VN');
+    const keyword = query.trim().toLocaleLowerCase('vi-VN');
+    const filteredRows = rows.filter((row) => {
+      const matchesQuery =
+        !keyword ||
+        (config.searchKeys ?? []).some((key) =>
+          String(row[key] ?? '')
+            .toLocaleLowerCase('vi-VN')
+            .includes(keyword),
+        );
 
-      return rows.filter((row) => {
-        const matchesQuery =
-          !keyword ||
-          (config.searchKeys ?? []).some((key) =>
-            String(row[key] ?? '')
-              .toLocaleLowerCase('vi-VN')
-              .includes(keyword),
-          );
-
-        const matchesFilters = filters.every((filter) => {
-          const selected = filterValues[filter.name];
-          if (!selected || selected === 'all') return true;
-          const raw = filter.get ? filter.get(row) : row[filter.field ?? filter.name];
-          const value = Array.isArray(raw) ? raw : [raw];
-          return value.map(String).includes(selected);
-        });
-
-        return matchesQuery && matchesFilters;
+      const matchesFilters = filters.every((filter) => {
+        const selected = filterValues[filter.name];
+        if (!selected || selected === 'all') return true;
+        const raw = filter.get ? filter.get(row) : row[filter.field ?? filter.name];
+        const value = Array.isArray(raw) ? raw : [raw];
+        return value.map(String).includes(selected);
       });
-    }, [filterValues, filters, query, rows]);
+
+      return matchesQuery && matchesFilters;
+    });
 
     const pageSize = config.pageSize ?? 8;
     const visiblePage = Math.min(page, Math.max(1, Math.ceil(filteredRows.length / pageSize)));
@@ -230,7 +218,7 @@ const roomEditPath = (row) => `/admin/rooms/${row.id}/edit`;
 export const MoviesPage = createListPage({
   title: 'Phim',
   description: 'Quản lý thông tin phim, poster và trailer.',
-  rows: movies,
+  domain: 'movies',
   pageSize: 5,
   searchKeys: ['title', 'director', 'cast'],
   searchPlaceholder: 'Tìm theo tên phim, đạo diễn, diễn viên...',
@@ -244,7 +232,7 @@ export const MoviesPage = createListPage({
       name: 'genre',
       label: 'Thể loại',
       field: 'genres',
-      options: () =>
+      options: ({ genres }) =>
         valueOptions(
           genres.map((genre) => genre.name),
           'Tất cả thể loại',
@@ -292,7 +280,7 @@ export const MoviesPage = createListPage({
 export const GenresPage = createListPage({
   title: 'Thể loại phim',
   description: 'Phân loại phim theo thể loại để phục vụ tìm kiếm và lập lịch chiếu.',
-  rows: genres,
+  domain: 'genres',
   searchKeys: ['name'],
   searchPlaceholder: 'Tìm thể loại...',
   dialogDomain: 'genres',
@@ -326,7 +314,7 @@ export const GenresPage = createListPage({
 export const RoomsPage = createListPage({
   title: 'Phòng chiếu',
   description: 'Quản lý phòng chiếu, kích thước sơ đồ ghế của từng cụm rạp.',
-  rows: rooms,
+  domain: 'rooms',
   searchKeys: ['name', 'branch'],
   searchPlaceholder: 'Tìm phòng chiếu, cụm rạp...',
   createTo: '/admin/rooms/create',
@@ -348,7 +336,8 @@ export const RoomsPage = createListPage({
       name: 'branch',
       label: 'Cụm rạp',
       field: 'branch',
-      options: () => valueOptions([...new Set(rooms.map((room) => room.branch))], 'Tất cả cụm rạp'),
+      options: ({ rooms }) =>
+        valueOptions([...new Set(rooms.map((room) => room.branch))], 'Tất cả cụm rạp'),
     },
   ],
   columns: ({ label }) => [
@@ -385,20 +374,20 @@ export const RoomsPage = createListPage({
 export const PricingPage = createListPage({
   title: 'Bảng giá vé',
   description: 'Thiết lập giá theo loại ghế, định dạng phim.',
-  rows: pricingRules,
+  domain: 'pricingRules',
   searchKeys: ['name', 'seatType', 'format'],
   searchPlaceholder: 'Tìm bảng giá, loại ghế...',
   filters: [
     {
       name: 'format',
       label: 'Định dạng',
-      options: () =>
+      options: ({ pricingRules }) =>
         valueOptions([...new Set(pricingRules.map((rule) => rule.format))], 'Tất cả định dạng'),
     },
     {
       name: 'seatType',
       label: 'Loại ghế',
-      options: () =>
+      options: ({ pricingRules }) =>
         valueOptions([...new Set(pricingRules.map((rule) => rule.seatType))], 'Tất cả loại ghế'),
     },
   ],
@@ -441,8 +430,7 @@ export const PricingPage = createListPage({
 export const BranchListPage = createListPage({
   title: 'Cụm rạp',
   description: 'Quản lý cụm rạp, địa điểm và thông tin liên hệ.',
-  rows: branches,
-  branchScopeKey: 'id',
+  domain: 'branches',
   searchKeys: ['name', 'address', 'city', 'phone'],
   searchPlaceholder: 'Tìm cụm rạp, địa chỉ...',
   dialogDomain: 'branches',
@@ -455,7 +443,7 @@ export const BranchListPage = createListPage({
       name: 'city',
       label: 'Tỉnh/thành',
       field: 'city',
-      options: () =>
+      options: ({ branches }) =>
         valueOptions([...new Set(branches.map((branch) => branch.city))], 'Tất cả tỉnh/thành'),
     },
   ],

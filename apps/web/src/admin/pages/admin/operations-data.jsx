@@ -1,5 +1,5 @@
 import { useSearchParams } from 'react-router-dom';
-import { branches } from '@/admin/api/dataset';
+import { useAdminCatalog } from '@/admin/api/catalog-context';
 import { useAuth } from '@/admin/app/auth-context';
 import { DataTable } from '@/admin/components/data-table/data-table';
 import { Pagination } from '@/admin/components/list/pagination';
@@ -19,6 +19,7 @@ export function formatBookingSeats(seats) {
 }
 
 export function useOperationsFilters() {
+  const { branches } = useAdminCatalog();
   const [params, setParams] = useSearchParams();
   const { role, branchId } = useAuth();
   const requestedCinema = params.get('cinema');

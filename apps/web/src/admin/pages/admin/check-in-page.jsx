@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { request } from '@/admin/api/http-client';
 import { cinemaShowtimes } from '@/admin/api/showtime-queries';
-import { branches, movies } from '@/admin/api/dataset';
+import { useAdminCatalog } from '@/admin/api/catalog-context';
 import { useAuth } from '@/admin/app/auth-context';
 import { Button } from '@/admin/components/ui/button';
 import { Card } from '@/admin/components/ui/card';
@@ -15,6 +15,7 @@ import { PageShell } from '@/admin/templates';
 import { parseCheckInCode } from '@/features/booking/checkInCode';
 
 export function CheckInPage() {
+  const { branches, movies } = useAdminCatalog();
   const { branchId } = useAuth();
   const client = useQueryClient();
   const [cinema, setCinema] = useState(branchId ?? branches[0]?.id ?? '');
