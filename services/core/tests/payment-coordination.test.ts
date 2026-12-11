@@ -137,14 +137,14 @@ beforeEach(async () => {
   coordinator = createPaymentCoordinator(db, client);
   service = createBookingService(db, undefined, coordinator);
 });
-async function booking(identity = owner) {
-  await service.hold(showtime, identity, [seats[0]]);
+async function booking(identity = owner, seatId = seats[0]) {
+  await service.hold(showtime, identity, [seatId]);
   return (
     await service.checkout(
       identity,
       {
         showtimeId: showtime,
-        seatIds: [seats[0]],
+        seatIds: [seatId],
         combos: [],
         contactName: 'School customer',
         contactEmail: 'customer@example.test',
@@ -209,6 +209,29 @@ describe('Core payment coordination with production SQL', () => {
     await coordinator.apply(state);
     await coordinator.apply(pending);
     expect((await service.get(id, owner)).status).toBe('paid');
+  });
+  it('rejects a payment ID belonging to a different booking with the same amount', async () => {
+    const first = await booking();
+    await service.pay(first, owner);
+    const firstPayment = state!;
+    state = undefined;
+    const second = await booking(other, seats[1]);
+    await service.pay(second, other);
+    const secondPayment = state!;
+    expect(secondPayment.amount).toBe(firstPayment.amount);
+    expect(secondPayment.id).not.toBe(firstPayment.id);
+
+    await expect(
+      coordinator.apply({ ...firstPayment, id: secondPayment.id, status: 'succeeded' }),
+    ).rejects.toMatchObject({ code: 'PAYMENT_CONFLICT' });
+    for (const [id, identity] of [
+      [first, owner],
+      [second, other],
+    ] as const) {
+      const receipt = await service.get(id, identity);
+      expect(receipt).toMatchObject({ status: 'pending', ticketStatus: 'pending' });
+      expect(receipt).not.toHaveProperty('qrToken');
+    }
   });
   it('cancels an approved pending checkout only after provider confirmation', async () => {
     const id = await booking();

@@ -88,12 +88,25 @@ export function createApp(bankPayments?: PaymentCoordinator): express.Express {
     audience: config.auth.audience,
     accessTtlSeconds: config.auth.accessTtlSeconds,
   });
-  const authenticate = createAuthenticate((token) => tokens.verifyAccessToken(token));
+  const authRepo = createAuthRepository(db);
+  const authenticate = createAuthenticate(async (token) => {
+    const claims = await tokens.verifyAccessToken(token);
+    if (claims.role === 'customer') return claims;
+
+    const account = await authRepo.findAccountById(claims.id);
+    if (!account || account.locked || !account.emailVerified) {
+      throw new ApiError(401, 'UNAUTHORIZED', 'Account is unavailable.');
+    }
+    if (claims.role !== account.role) {
+      throw new ApiError(403, 'FORBIDDEN', 'Your role has changed. Sign in again.');
+    }
+    return { ...claims, cinemaId: account.cinemaId };
+  });
   const mailer =
     config.mailDriver === 'mock' ? createMockAuthMailer(logger) : createSmtpAuthMailer(config.smtp);
 
   const authService = createAuthService({
-    repo: createAuthRepository(db),
+    repo: authRepo,
     tokens,
     mailer,
     appBaseUrl: config.auth.appBaseUrl,

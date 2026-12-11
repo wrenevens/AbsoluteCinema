@@ -6,8 +6,11 @@ import { db } from '../src/db.js';
 import { errorHandler } from '../src/http/errors.js';
 import { createBookingOperationsRouter } from '../src/modules/bookings/booking-operations.router.js';
 import { createBookingService } from '../src/modules/bookings/booking.service.js';
+import { createComboRepository } from '../src/modules/combos/combo.repository.js';
 import { createAnalyticsRouter } from '../src/modules/reports/analytics.router.js';
 import { createShowtimeOperations } from '../src/modules/showtimes/showtime.operations.js';
+import { createShowtimeRepository } from '../src/modules/showtimes/showtime.repository.js';
+import { showtimeQuerySchema } from '../src/modules/showtimes/showtime.schemas.js';
 import { createCheckInRouter } from '../src/modules/tickets/check-in.router.js';
 import { processTicketEmails } from '../src/modules/tickets/ticket-delivery.js';
 import { ADMIN_AUTH, authenticate, bearer, CINEMA_A, CINEMA_B } from './helpers/auth.js';
@@ -16,11 +19,25 @@ const rollback = new Error('Roll back test fixtures');
 try {
   await db.transaction(async (trx) => {
     const room = await trx('core.auditoriums').where('cinema_id', CINEMA_A).first('id');
-    const movie = await trx('core.movies').first('id');
+    const otherRoom = await trx('core.auditoriums').where('cinema_id', CINEMA_B).first('id');
     const admin = await trx('auth.user_roles').where('role', 'admin').first('user_id');
-    assert.ok(room && movie && admin, 'Seed the local Core database before running this check.');
+    assert.ok(
+      room && otherRoom && admin,
+      'Seed the local Core database before running this check.',
+    );
+    const [movie] = await trx('core.movies')
+      .insert({ title: 'Operations test movie' })
+      .returning('id');
     const seats = await trx('core.seats').where('auditorium_id', room.id).orderBy('id').limit(3);
+    const otherSeat = await trx('core.seats')
+      .where('auditorium_id', otherRoom.id)
+      .orderBy('id')
+      .first();
+    assert.equal(seats.length, 3);
+    assert.ok(otherSeat);
     const startsAt = new Date(Date.now() + 16 * 86_400_000);
+    startsAt.setUTCHours(16, 59, 0, 0);
+    const midnight = new Date(startsAt.getTime() + 60_000);
     const endsAt = new Date(startsAt.getTime() + 7_200_000);
     const ops = createShowtimeOperations(trx);
     const show = await ops.create(CINEMA_A, admin.user_id, {
@@ -32,30 +49,47 @@ try {
     });
     await ops.transition(CINEMA_A, show.id, 'scheduled');
     await ops.transition(CINEMA_A, show.id, 'on_sale');
+    const otherShow = await ops.create(CINEMA_B, admin.user_id, {
+      auditoriumId: otherRoom.id,
+      movieId: movie.id,
+      format: '2D',
+      startsAt: midnight.toISOString(),
+      endsAt: new Date(midnight.getTime() + 7_200_000).toISOString(),
+    });
+    await ops.transition(CINEMA_B, otherShow.id, 'scheduled');
+    await ops.transition(CINEMA_B, otherShow.id, 'on_sale');
     const capacity = (await trx('core.showtimes').where('id', show.id).first('sales_capacity'))
       .sales_capacity;
     assert.ok(capacity >= 3);
 
     const service = createBookingService(trx, async () => {});
-    const checkout = async (seatIds: string[]) => {
+    const combo = await createComboRepository(trx).create({
+      name: 'Report test combo',
+      price: 12000,
+    });
+    const checkout = async (showtimeId: string, seatIds: string[], quantity = 0) => {
       const owner = { userId: null, sessionHash: randomUUID().replaceAll('-', '').repeat(2) };
-      await service.hold(show.id, owner, seatIds);
+      await service.hold(showtimeId, owner, seatIds);
       const { data } = await service.checkout(
         owner,
         {
-          showtimeId: show.id,
+          showtimeId,
           seatIds,
           contactName: 'Local test guest',
           contactEmail: 'guest@example.com',
           contactPhone: '0901234567',
-          combos: [],
+          combos: quantity ? [{ comboId: combo.id, quantity }] : [],
         },
         randomUUID(),
       );
       return service.pay(data.bookingId, owner);
     };
-    const paid = await checkout(seats.slice(0, 2).map(({ id }) => id));
-    const cancelled = await checkout([seats[2].id]);
+    const paid = await checkout(
+      show.id,
+      seats.slice(0, 2).map(({ id }) => id),
+      2,
+    );
+    const cancelled = await checkout(show.id, [seats[2].id]);
     await trx('core.booking_policy').update({
       paid_cancellation_enabled: true,
       refund_percent: 50,
@@ -109,7 +143,8 @@ try {
       .expect(404);
     const detail = await api.get(detailPath).set('Authorization', manager).expect(200);
     assert.equal(detail.body.data.seats.length, 2);
-    assert.deepEqual(detail.body.data.combos, []);
+    assert.equal(detail.body.data.combos.length, 1);
+    assert.equal(detail.body.data.combos[0].quantity, 2);
     assert.equal(detail.body.data.qrToken, undefined);
 
     const first = await processTicketEmails(trx, async () => {
@@ -134,11 +169,17 @@ try {
       deferred: 0,
     });
 
-    await api
-      .post(`/api/v1/cinemas/${CINEMA_A}/showtimes/${show.id}/check-in`)
-      .set('Authorization', staff)
-      .send({ qrToken: paid.qrToken })
-      .expect(200);
+    const scan = () =>
+      api
+        .post(`/api/v1/cinemas/${CINEMA_A}/showtimes/${show.id}/check-in`)
+        .set('Authorization', staff)
+        .send({ qrToken: paid.qrToken })
+        .expect(200);
+    const scanned = await scan();
+    const repeated = await scan();
+    assert.equal(scanned.body.data.alreadyCheckedIn, false);
+    assert.equal(repeated.body.data.alreadyCheckedIn, true);
+    assert.equal(scanned.body.data.checkedInAt, repeated.body.data.checkedInAt);
     await api
       .get(roster)
       .set('Authorization', await bearer('staff', CINEMA_B))
@@ -149,7 +190,28 @@ try {
     assert.equal(attendees.body.data[0].qrToken, undefined);
 
     const localDate = new Date(startsAt.getTime() + 7 * 3_600_000).toISOString().slice(0, 10);
+    const nextDate = new Date(midnight.getTime() + 7 * 3_600_000).toISOString().slice(0, 10);
     const query = { from: localDate, to: localDate, movieId: movie.id };
+    const showtimes = createShowtimeRepository(trx);
+    const onDate = async (date: string) =>
+      (
+        await showtimes.list(showtimeQuerySchema.parse({ movieId: movie.id, from: date, to: date }))
+      ).items.map(({ id }) => id);
+    assert.deepEqual(await onDate(localDate), [show.id]);
+    assert.deepEqual(await onDate(nextDate), [otherShow.id]);
+
+    const otherPaid = await checkout(otherShow.id, [otherSeat.id]);
+    const prices = await trx('core.seat_prices')
+      .where({ format: '2D' })
+      .select('seat_type', 'price');
+    const seatPrice = (type: string) => {
+      const row = prices.find(({ seat_type }) => seat_type === type);
+      assert.ok(row);
+      return row.price;
+    };
+    const gross = seats.reduce((total, seat) => total + seatPrice(seat.type), 24_000);
+    assert.equal(paid.totalAmount + cancelled.totalAmount, gross);
+    assert.equal(otherPaid.totalAmount, seatPrice(otherSeat.type));
     await api.get(report).set('Authorization', staff).query(query).expect(403);
     await api
       .get(report)
@@ -160,8 +222,8 @@ try {
     const analytics = await api.get(report).set('Authorization', manager).query(query).expect(200);
     const { totals, records, byBranch, timeSeries } = analytics.body.data;
     assert.deepEqual(totals, {
-      revenue: paid.totalAmount + cancelled.totalAmount - refund,
-      gross: paid.totalAmount + cancelled.totalAmount,
+      revenue: gross - refund,
+      gross,
       refunded: refund,
       tickets: 3,
       sold: 2,
@@ -180,6 +242,37 @@ try {
       .expect(200);
     assert.equal(empty.body.data.totals.showtimes, 0);
     assert.deepEqual(empty.body.data.records, []);
+    const both = (
+      await api
+        .get(report)
+        .set('Authorization', ADMIN_AUTH)
+        .query({ ...query, to: nextDate })
+        .expect(200)
+    ).body.data;
+    assert.deepEqual(
+      both.records.map(({ id, date }: { id: string; date: string }) => [id, date]),
+      [
+        [otherShow.id, nextDate],
+        [show.id, localDate],
+      ],
+    );
+    assert.equal(both.totals.revenue, gross + seatPrice(otherSeat.type) - refund);
+    assert.equal(both.totals.tickets, 4);
+    assert.equal(both.totals.sold, 3);
+    assert.equal(both.totals.confirmed, 2);
+    const branchReport = (
+      await api
+        .get(report)
+        .set('Authorization', ADMIN_AUTH)
+        .query({ ...query, to: nextDate, branchId: CINEMA_B })
+        .expect(200)
+    ).body.data;
+    assert.deepEqual(
+      branchReport.records.map(({ id }: { id: string }) => id),
+      [otherShow.id],
+    );
+    assert.equal(branchReport.totals.revenue, seatPrice(otherSeat.type));
+    assert.equal(branchReport.totals.sold, 1);
     throw rollback;
   });
 } catch (error) {
