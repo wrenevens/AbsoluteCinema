@@ -11,6 +11,8 @@ node_modules/
 *.log
 logs/
 coverage/
+playwright-report/
+test-results/
 
 # Build / caches
 dist/

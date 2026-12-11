@@ -6,8 +6,11 @@ import tseslint from 'typescript-eslint';
 export default tseslint.config(
   {
     ignores: [
+      'supabase/**',
       '**/node_modules/**',
       '**/coverage/**',
+      '**/playwright-report/**',
+      '**/test-results/**',
       '**/dist/**',
       'package-lock.json',
       // Design/reference documents are not executable source.

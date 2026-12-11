@@ -1,11 +1,4 @@
-import type { AdminApi, CrudResource, ReadResource } from './contracts';
-import { AdminApiNotImplementedError } from './contracts';
-import {
-  branches as branchDataset,
-  movies as movieDataset,
-  rooms as roomDataset,
-  showtimes as showtimeDataset,
-} from './dataset';
+import type { AdminApi, CrudResource } from './contracts';
 import { AdminApiError, request, requestAll, requestPage } from './http-client';
 import type {
   Branch,
@@ -16,7 +9,6 @@ import type {
   PricingRule,
   QueryValue,
   Room,
-  Showtime,
 } from './types';
 
 /* -------------------------------------------------------------------------- */
@@ -69,51 +61,6 @@ interface SeatPriceDto {
   price: number;
 }
 
-interface ShowtimeDto {
-  id: string;
-  cinemaId: string;
-  auditoriumId: string | null;
-  movieId: string;
-  startsAt: string;
-  endsAt: string;
-  format: '2D' | '3D' | 'IMAX';
-  status: 'draft' | 'scheduled' | 'on_sale' | 'started' | 'completed' | 'cancelled';
-}
-
-function mapShowtime(dto: ShowtimeDto): Showtime {
-  return {
-    id: dto.id,
-    branchId: dto.cinemaId,
-    branch: branchDataset.find(({ id }) => id === dto.cinemaId)?.name ?? '—',
-    roomId: dto.auditoriumId,
-    room: roomDataset.find(({ id }) => id === dto.auditoriumId)?.name ?? '—',
-    movieId: dto.movieId,
-    movie: movieDataset.find(({ id }) => id === dto.movieId)?.title ?? '—',
-    start: dto.startsAt,
-    end: dto.endsAt,
-    format: dto.format,
-    status: dto.status === 'on_sale' ? 'on-sale' : dto.status,
-    price: null,
-    capacity: null,
-    sold: null,
-  };
-}
-
-const showtimeCollection = (cinemaId: string) => `/cinemas/${cinemaId}/showtimes`;
-
-function showtimeBody({ movieId, roomId, start, end, format }: Partial<Showtime>) {
-  return { movieId, auditoriumId: roomId, startsAt: start, endsAt: end, format };
-}
-
-const findShowtime = (id: string) =>
-  (showtimeDataset as unknown as Showtime[]).find((showtime) => showtime.id === id);
-
-function requireShowtime(id: string) {
-  const showtime = findShowtime(id);
-  if (!showtime) throw new AdminApiError(404, 'RESOURCE_NOT_FOUND', 'Không tìm thấy suất chiếu.');
-  return showtime;
-}
-
 /* -------------------------------------------------------------------------- */
 /* Mapping                                                                      */
 /* -------------------------------------------------------------------------- */
@@ -124,13 +71,6 @@ const SEAT_TYPE_LABELS: Record<string, string> = {
   couple: 'Couple',
 };
 
-const SEAT_TYPE_VALUES: Record<string, SeatPriceDto['seatType']> = {
-  standard: 'regular',
-  regular: 'regular',
-  vip: 'vip',
-  couple: 'couple',
-};
-
 function mapCinema(dto: CinemaDto): Branch {
   return {
     id: dto.id,
@@ -138,12 +78,8 @@ function mapCinema(dto: CinemaDto): Branch {
     address: dto.address,
     city: dto.city,
     phone: dto.phoneNumber ?? '',
-    email: '',
-    hours: '08:00 – 23:30',
     rooms: 0,
-    status: 'active',
-    updatedAt: dto.createdAt,
-    image: '/images/cinema.png',
+    createdAt: dto.createdAt,
   };
 }
 
@@ -151,9 +87,7 @@ function mapGenre(dto: GenreDto): Genre {
   return {
     id: dto.id,
     name: dto.name,
-    description: '',
     movieCount: 0,
-    status: 'active',
   };
 }
 
@@ -164,14 +98,12 @@ function mapMovie(dto: MovieDto, genreNames: Map<string, string>): Movie {
     duration: dto.durationMinutes,
     director: dto.director ?? '',
     cast: dto.actors ?? '',
+    genreIds: dto.genreIds,
     genres: dto.genreIds.map((id) => genreNames.get(id) ?? id),
     releaseDate: dto.releaseDate ?? '',
     language: dto.language ?? '',
-    rating: dto.ageRating ?? 'P',
-    status: 'showing',
-    revenue: 0,
-    tickets: 0,
-    image: dto.posterUrl ?? '/images/cinema.png',
+    rating: dto.ageRating ?? '',
+    image: dto.posterUrl ?? '',
     description: dto.description ?? '',
     trailer: dto.trailerUrl ?? '',
   };
@@ -183,11 +115,9 @@ function mapAuditorium(dto: AuditoriumDto, cinemaName: string): Room {
     branchId: dto.cinemaId,
     branch: cinemaName,
     name: dto.name,
-    format: '2D',
-    capacity: dto.width * dto.height,
+    width: dto.width,
+    height: dto.height,
     seatMap: `${dto.height} × ${dto.width}`,
-    status: 'active',
-    occupied: 0,
   };
 }
 
@@ -199,31 +129,23 @@ function mapSeatPrice(dto: SeatPriceDto): PricingRule {
     seatType: SEAT_TYPE_LABELS[dto.seatType] ?? dto.seatType,
     format: dto.format,
     price: dto.price,
-    status: 'active',
-    effectiveFrom: '',
   };
 }
 
-function movieBody(input: Partial<Movie>, genreIds: string[] | undefined) {
+function movieBody(input: Partial<Movie>) {
   return {
     title: input.title,
-    description: input.description,
+    description: input.description === undefined ? undefined : input.description || null,
     durationMinutes: input.duration,
-    releaseDate: input.releaseDate,
-    ageRating: input.rating,
-    director: input.director,
-    actors: input.cast,
-    language: input.language,
-    posterUrl: input.image,
-    trailerUrl: input.trailer,
-    genreIds,
+    releaseDate: input.releaseDate === undefined ? undefined : input.releaseDate || null,
+    ageRating: input.rating || undefined,
+    director: input.director === undefined ? undefined : input.director || null,
+    actors: input.cast === undefined ? undefined : input.cast || null,
+    language: input.language === undefined ? undefined : input.language || null,
+    posterUrl: input.image === undefined ? undefined : input.image || null,
+    trailerUrl: input.trailer === undefined ? undefined : input.trailer || null,
+    genreIds: input.genreIds,
   };
-}
-
-function parseSeatMap(value: string | undefined): { width: number; height: number } {
-  const match = String(value ?? '').match(/^(\d+)\s*[x×]\s*(\d+)$/i);
-  if (!match) return { height: 8, width: 12 };
-  return { height: Number(match[1]), width: Number(match[2]) };
 }
 
 async function getOrNull<T>(path: string): Promise<T | null> {
@@ -244,31 +166,6 @@ function pageQuery(query: ListQuery = {}, extra: Record<string, QueryValue> = {}
   };
 }
 
-/* -------------------------------------------------------------------------- */
-/* Unsupported domains                                                         */
-/* -------------------------------------------------------------------------- */
-
-function unsupportedCrud<T>(domain: string): CrudResource<T> {
-  return {
-    list: () => Promise.reject(new AdminApiNotImplementedError(domain)),
-    get: () => Promise.reject(new AdminApiNotImplementedError(domain)),
-    create: () => Promise.reject(new AdminApiNotImplementedError(domain)),
-    update: () => Promise.reject(new AdminApiNotImplementedError(domain)),
-    remove: () => Promise.reject(new AdminApiNotImplementedError(domain)),
-  };
-}
-
-function unsupportedRead<T>(domain: string): ReadResource<T> {
-  return {
-    list: () => Promise.reject(new AdminApiNotImplementedError(domain)),
-    get: () => Promise.reject(new AdminApiNotImplementedError(domain)),
-  };
-}
-
-/* -------------------------------------------------------------------------- */
-/* Resources                                                                   */
-/* -------------------------------------------------------------------------- */
-
 let genreLookupPromise: Promise<Map<string, string>> | null = null;
 
 function genreLookup(): Promise<Map<string, string>> {
@@ -281,15 +178,6 @@ function genreLookup(): Promise<Map<string, string>> {
       });
   }
   return genreLookupPromise;
-}
-
-async function resolveGenreIds(names: string[]): Promise<string[]> {
-  if (names.length === 0) return [];
-  const genres = await requestAll<GenreDto>('/genres');
-  const byName = new Map(genres.map((genre) => [genre.name.toLocaleLowerCase('vi-VN'), genre.id]));
-  return names
-    .map((name) => byName.get(name.toLocaleLowerCase('vi-VN')))
-    .filter((id): id is string => Boolean(id));
 }
 
 export function createHttpAdminApi(): AdminApi {
@@ -381,19 +269,20 @@ export function createHttpAdminApi(): AdminApi {
       return dto ? mapMovie(dto, names) : null;
     },
     async create(input) {
+      const names = await genreLookup();
       const dto = await request<MovieDto>('/movies', {
         method: 'POST',
-        body: JSON.stringify(movieBody(input, await resolveGenreIds(input.genres ?? []))),
+        body: JSON.stringify(movieBody(input)),
       });
-      return mapMovie(dto, await genreLookup());
+      return mapMovie(dto, names);
     },
     async update(id, input) {
-      const genreIds = input.genres ? await resolveGenreIds(input.genres) : undefined;
+      const names = await genreLookup();
       const dto = await request<MovieDto>(`/movies/${id}`, {
         method: 'PATCH',
-        body: JSON.stringify(movieBody(input, genreIds)),
+        body: JSON.stringify(movieBody(input)),
       });
-      return mapMovie(dto, await genreLookup());
+      return mapMovie(dto, names);
     },
     async remove(id) {
       await request<void>(`/movies/${id}`, { method: 'DELETE' });
@@ -402,7 +291,9 @@ export function createHttpAdminApi(): AdminApi {
 
   const rooms: CrudResource<Room> = {
     async list(query = {}) {
-      const cinemas = await requestAll<CinemaDto>('/cinemas');
+      const cinemas = query.branchId
+        ? [await request<CinemaDto>(`/cinemas/${query.branchId}`)]
+        : await requestAll<CinemaDto>('/cinemas');
       const scoped = query.branchId
         ? cinemas.filter((cinema) => cinema.id === query.branchId)
         : cinemas;
@@ -430,20 +321,19 @@ export function createHttpAdminApi(): AdminApi {
       return mapAuditorium(dto, cinema?.name ?? dto.cinemaId);
     },
     async create(input) {
-      const size = parseSeatMap(input.seatMap);
       const dto = await request<AuditoriumDto>(`/cinemas/${input.branchId}/auditoriums`, {
         method: 'POST',
-        body: JSON.stringify({ name: input.name, ...size }),
+        body: JSON.stringify({ name: input.name, width: input.width, height: input.height }),
       });
-      return mapAuditorium(dto, input.branch);
+      return mapAuditorium(dto, input.branch ?? dto.cinemaId);
     },
     async update(id, input) {
-      const size = input.seatMap ? parseSeatMap(input.seatMap) : undefined;
       const dto = await request<AuditoriumDto>(`/auditoriums/${id}`, {
         method: 'PATCH',
         body: JSON.stringify({
           name: input.name,
-          ...(size ?? {}),
+          width: input.width,
+          height: input.height,
         }),
       });
       return mapAuditorium(dto, input.branch ?? dto.cinemaId);
@@ -453,7 +343,7 @@ export function createHttpAdminApi(): AdminApi {
     },
   };
 
-  const pricingRules: CrudResource<PricingRule> = {
+  const pricingRules: AdminApi['pricingRules'] = {
     async list() {
       const items = await requestAll<SeatPriceDto>('/seat-prices');
       return {
@@ -471,7 +361,6 @@ export function createHttpAdminApi(): AdminApi {
       const dto = await getOrNull<SeatPriceDto>(`/seat-prices/${format}/${seatType}`);
       return dto ? mapSeatPrice(dto) : null;
     },
-    create: () => Promise.reject(new AdminApiNotImplementedError('seat-prices:create')),
     async update(id, input) {
       const [format, seatType] = id.split('-');
       const dto = await request<SeatPriceDto>(`/seat-prices/${format}/${seatType}`, {
@@ -480,104 +369,7 @@ export function createHttpAdminApi(): AdminApi {
       });
       return mapSeatPrice(dto);
     },
-    remove: () => Promise.reject(new AdminApiNotImplementedError('seat-prices:delete')),
   };
 
-  const showtimes: AdminApi['showtimes'] = {
-    async list(query = {}) {
-      const { branchId, page = 1, limit = 100 } = query;
-      if (branchId && branchId !== 'all') {
-        const result = await requestPage<ShowtimeDto>(showtimeCollection(branchId), {
-          page,
-          limit,
-        });
-        return { ...result, items: result.items.map(mapShowtime) };
-      }
-      const cinemas = await requestAll<CinemaDto>('/cinemas');
-      const lists = await Promise.all(
-        cinemas.map(({ id }) => requestAll<ShowtimeDto>(showtimeCollection(id))),
-      );
-      const entries = lists.flat().sort((a, b) => b.startsAt.localeCompare(a.startsAt));
-      return {
-        items: entries.slice((page - 1) * limit, page * limit).map(mapShowtime),
-        meta: {
-          page,
-          limit,
-          totalItems: entries.length,
-          totalPages: Math.ceil(entries.length / limit),
-        },
-      };
-    },
-    async get(id) {
-      return findShowtime(id) ?? null;
-    },
-    async create(input) {
-      const dto = await request<ShowtimeDto>(showtimeCollection(input.branchId), {
-        method: 'POST',
-        body: JSON.stringify(showtimeBody(input)),
-      });
-      return mapShowtime(dto);
-    },
-    async update(id, input) {
-      const current = requireShowtime(id);
-      const dto = await request<ShowtimeDto>(`${showtimeCollection(current.branchId)}/${id}`, {
-        method: 'PUT',
-        body: JSON.stringify(showtimeBody({ ...current, ...input })),
-      });
-      return mapShowtime(dto);
-    },
-    remove: () => Promise.reject(new AdminApiNotImplementedError('showtimes:delete')),
-    async transition(id, status) {
-      const current = requireShowtime(id);
-      const dto = await request<ShowtimeDto>(
-        `${showtimeCollection(current.branchId)}/${id}/status`,
-        {
-          method: 'PATCH',
-          body: JSON.stringify({ status: status === 'on-sale' ? 'on_sale' : status }),
-        },
-      );
-      return mapShowtime(dto);
-    },
-  };
-
-  return {
-    source: 'http',
-    branches,
-    genres,
-    movies,
-    rooms,
-    pricingRules,
-    showtimes,
-    surcharges: unsupportedCrud('surcharges'),
-    concessions: unsupportedCrud('concessions'),
-    combos: unsupportedCrud('combos'),
-    customers: unsupportedCrud('customers'),
-    employees: unsupportedCrud('employees'),
-    bookings: {
-      ...unsupportedRead('bookings'),
-      cancel: () => Promise.reject(new AdminApiNotImplementedError('bookings:cancel')),
-    },
-    tickets: {
-      ...unsupportedRead('tickets'),
-      checkIn: () => Promise.reject(new AdminApiNotImplementedError('tickets:check-in')),
-    },
-    auditLogs: {
-      ...unsupportedRead('audit-logs'),
-      activities: () => Promise.reject(new AdminApiNotImplementedError('audit-logs:activities')),
-    },
-    calendar: {
-      days: () => Promise.reject(new AdminApiNotImplementedError('calendar')),
-      events: () => Promise.reject(new AdminApiNotImplementedError('calendar')),
-    },
-    settings: {
-      get: () => Promise.reject(new AdminApiNotImplementedError('settings')),
-      update: () => Promise.reject(new AdminApiNotImplementedError('settings')),
-    },
-    analytics: {
-      query: () => Promise.reject(new AdminApiNotImplementedError('analytics')),
-    },
-  };
+  return { branches, genres, movies, rooms, pricingRules };
 }
-
-// Keep the seat type map referenced so future write mappers can reuse it.
-export { SEAT_TYPE_VALUES };

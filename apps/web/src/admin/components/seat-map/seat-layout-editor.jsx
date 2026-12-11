@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import Konva from 'konva';
 import { Group, Layer, Rect, Stage, Text } from 'react-konva';
 import { Check, Trash2 } from 'lucide-react';
-import { seatTypeMeta } from '@/admin/api/dataset';
 import {
   applySeatType,
   clearSeat,
@@ -10,13 +9,9 @@ import {
   isCoupleEnd,
   isCoupleStart,
   isEmptyCell,
-  MAX_SEAT_COLUMNS,
-  MAX_SEAT_ROWS,
   PLACEABLE_SEAT_TYPES,
+  seatTypeMeta,
 } from '@/admin/api/dataset';
-import { FormField } from '@/admin/components/forms/form-field';
-import { Button } from '@/admin/components/ui/button';
-import { Input } from '@/admin/components/ui/input';
 import { cn } from '@/admin/lib/utils';
 
 const CELL_SIZE = 36;
@@ -30,17 +25,17 @@ export const SEAT_PALETTE = {
   standard: { fill: '#ffffff', stroke: '#cbd5e1', text: '#475569' },
   vip: { fill: '#eff6ff', stroke: '#2563eb', text: '#1d4ed8' },
   couple: { fill: '#f0fdf4', stroke: '#16a34a', text: '#15803d' },
-  broken: { fill: '#fef2f2', stroke: '#dc2626', text: '#dc2626' },
-  booked: { fill: '#cbd5e1', stroke: '#94a3b8', text: '#475569' },
   empty: { fill: 'transparent', stroke: '#94a3b8', text: '#94a3b8' },
 };
 
-const LEGEND_ORDER = ['standard', 'vip', 'couple', 'broken', 'booked', 'empty'];
+const LEGEND_ORDER = ['standard', 'vip', 'couple', 'empty'];
 
 function rowLabel(rowIndex) {
-  return rowIndex < 26
-    ? String.fromCharCode(65 + rowIndex)
-    : `${String.fromCharCode(65 + (rowIndex % 26))}${Math.floor(rowIndex / 26) + 1}`;
+  let label = '';
+  for (let row = rowIndex + 1; row > 0; row = Math.floor((row - 1) / 26)) {
+    label = String.fromCharCode(65 + ((row - 1) % 26)) + label;
+  }
+  return label;
 }
 
 export function SeatTypeSwatch({ type, className }) {
@@ -71,64 +66,6 @@ export function SeatLegend({ className }) {
         </li>
       ))}
     </ul>
-  );
-}
-
-/** Form nhập kích thước, dùng chung cho trang phòng chiếu và trang sơ đồ ghế. */
-export function SeatLayoutSizeForm({
-  idPrefix = 'seat',
-  values,
-  onChange,
-  onContinue,
-  errors = {},
-  continueLabel = 'Tiếp tục',
-  className,
-}) {
-  return (
-    <div className={cn('grid gap-4 sm:grid-cols-3', className)} data-testid="seat-layout-size-form">
-      <FormField
-        label="Chiều dài (số hàng ghế)"
-        htmlFor={`${idPrefix}-rows`}
-        required
-        hint={`Tối đa ${MAX_SEAT_ROWS} hàng`}
-        error={errors.rows}
-      >
-        <Input
-          id={`${idPrefix}-rows`}
-          type="number"
-          min={1}
-          max={MAX_SEAT_ROWS}
-          value={values.rows}
-          onChange={(event) => onChange({ ...values, rows: event.target.value })}
-        />
-      </FormField>
-      <FormField
-        label="Chiều rộng (số ghế đơn mỗi hàng)"
-        htmlFor={`${idPrefix}-columns`}
-        required
-        hint={`Tối đa ${MAX_SEAT_COLUMNS} ghế`}
-        error={errors.columns}
-      >
-        <Input
-          id={`${idPrefix}-columns`}
-          type="number"
-          min={1}
-          max={MAX_SEAT_COLUMNS}
-          value={values.columns}
-          onChange={(event) => onChange({ ...values, columns: event.target.value })}
-        />
-      </FormField>
-      <div className="flex items-end">
-        <Button
-          id={`${idPrefix}-continue`}
-          type="button"
-          onClick={onContinue}
-          className="w-full sm:w-auto"
-        >
-          {continueLabel}
-        </Button>
-      </div>
-    </div>
   );
 }
 
@@ -245,11 +182,9 @@ function SeatTile({
         text={
           isEmpty
             ? '+'
-            : type === 'broken'
-              ? '×'
-              : isCouple
-                ? `${columnIndex + 1}–${columnIndex + 2}`
-                : String(columnIndex + 1)
+            : isCouple
+              ? `${columnIndex + 1}–${columnIndex + 2}`
+              : String(columnIndex + 1)
         }
         width={width}
         y={CELL_SIZE / 2 - 8}

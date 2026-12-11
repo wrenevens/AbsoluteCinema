@@ -1,32 +1,43 @@
 import { useState } from 'react';
-import { useMutation } from '@tanstack/react-query';
-import { request } from '@/admin/api/http-client';
-import { branches, showtimes } from '@/admin/api/dataset';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
+import { request, requestAll } from '@/admin/api/http-client';
+import { branches, movies } from '@/admin/api/dataset';
 import { useAuth } from '@/admin/app/auth-context';
 import { Button } from '@/admin/components/ui/button';
 import { Card } from '@/admin/components/ui/card';
 import { Input, Select } from '@/admin/components/ui/input';
 import { PageHeader } from '@/admin/components/ui/page-header';
 import { formatDate, formatTime } from '@/admin/lib/format';
+import { showtimeCollection } from '@/admin/lib/showtimes';
 import { PageShell } from '@/admin/templates';
 import { parseCheckInCode } from '@/features/booking/checkInCode';
 
-export function CoreCheckInPage() {
+export function CheckInPage() {
   const { branchId } = useAuth();
+  const client = useQueryClient();
   const [cinema, setCinema] = useState(branchId ?? branches[0]?.id ?? '');
   const [showtime, setShowtime] = useState('');
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
-  const slots = showtimes.filter(
-    ({ branchId, status }) => branchId === cinema && ['on-sale', 'started'].includes(status),
-  );
+  const query = useQuery({
+    queryKey: ['admin', 'check-in', cinema],
+    enabled: Boolean(cinema),
+    queryFn: ({ signal }) => requestAll(showtimeCollection(cinema), {}, signal),
+    select: (rows) => rows.filter(({ status }) => ['on_sale', 'started'].includes(status)),
+  });
   const checkIn = useMutation({
     mutationFn: ({ showtimeId, qrToken }) =>
-      request(`/cinemas/${cinema}/showtimes/${showtimeId}/check-in`, {
+      request(`${showtimeCollection(cinema)}/${showtimeId}/check-in`, {
         method: 'POST',
         body: JSON.stringify({ qrToken }),
       }),
-    onSuccess: () => setCode(''),
+    onSuccess: (_result, { showtimeId }) => {
+      setCode('');
+      return client.invalidateQueries({
+        queryKey: ['admin', 'ticket-roster', 'attendees', cinema, showtimeId],
+      });
+    },
   });
 
   function resetResult() {
@@ -51,6 +62,17 @@ export function CoreCheckInPage() {
       <PageHeader
         title="Soát vé"
         description="Quét mã bằng máy quét mã QR hoặc dán nội dung mã QR của vé."
+        actions={
+          cinema && (
+            <Button asChild variant="secondary">
+              <Link
+                to={`/admin/check-in/tickets?${new URLSearchParams({ cinema, ...(showtime ? { showtime } : {}) })}`}
+              >
+                Danh sách vé
+              </Link>
+            </Button>
+          )
+        }
       />
       <Card className="max-w-2xl gap-4 p-5">
         {cinema ? (
@@ -84,13 +106,25 @@ export function CoreCheckInPage() {
                 }}
               >
                 <option value="">Tự nhận từ mã QR</option>
-                {slots.map((row) => (
+                {query.data?.map((row) => (
                   <option key={row.id} value={row.id}>
-                    {row.movie} · {formatDate(row.start)} {formatTime(row.start)}
+                    {movies.find((movie) => movie.id === row.movieId)?.title ??
+                      row.movieTitle ??
+                      'Phim'}{' '}
+                    · {formatDate(row.startsAt)} {formatTime(row.startsAt)}
                   </option>
                 ))}
               </Select>
             </label>
+            {query.isPending && <p role="status">Đang tải suất chiếu…</p>}
+            {query.isError && (
+              <p role="alert">
+                Không tải được danh sách suất chiếu.{' '}
+                <Button type="button" variant="secondary" onClick={() => query.refetch()}>
+                  Thử lại
+                </Button>
+              </p>
+            )}
             <label className="grid gap-2 text-sm">
               Nội dung QR
               <Input

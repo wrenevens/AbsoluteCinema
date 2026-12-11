@@ -31,16 +31,24 @@ jobs:
         run: npm run format:check
 
       - name: TypeScript typecheck
-        run: npm run typecheck
+        run: |
+          npm run typecheck
+          npm run typecheck -w apps/web
 
       - name: Check generated Core OpenAPI
         run: npm run openapi:check -w services/core
 
       - name: Tests
-        run: npm test
+        run: |
+          npm test
+          npm run test:bank
+          npm run test:payments
+
+      - name: Dependency audit
+        run: npm audit --audit-level=moderate
 
   payment-acceptance:
-    name: Payment contracts and AP Bank
+    name: Standalone Payment contracts and coverage
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -51,4 +59,56 @@ jobs:
       - run: npm ci
       - run: npm run openapi:check -w services/payment
       - run: npm run test:coverage -w services/payment
-      - run: npm run test:bank
+
+  integration:
+    name: PostgreSQL integration, coverage and Playwright
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      PAYMENT_MODE: simulated
+      MAIL_DRIVER: smtp
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Start test services
+        run: |
+          cp .env.example .env
+          docker compose up -d --build --wait
+
+      - name: Test with PostgreSQL and collect Core coverage
+        env:
+          RUN_POSTGRES_TESTS: '1'
+          LOG_LEVEL: silent
+        run: npm run test:coverage
+
+      - name: Run browser tests
+        run: npm run test:e2e
+
+      - name: Upload test reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports
+          path: |
+            coverage/
+            playwright-report/
+            test-results/
+
+      - name: Show Compose state on failure
+        if: failure()
+        run: docker compose ps -a
+
+      - name: Stop test services
+        if: always()
+        run: docker compose down --volumes

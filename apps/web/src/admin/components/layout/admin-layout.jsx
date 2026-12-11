@@ -1,42 +1,37 @@
-import { adminApi } from '@/admin/api';
+import { useSignOut } from '@/features/auth/session';
 import { HttpAdminGate } from './http-admin-gate';
 import { useState } from 'react';
-import { Link, Outlet, useLocation } from 'react-router-dom';
+import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
-  ChevronDown,
-  ChevronsUpDown,
   Clapperboard,
   LayoutDashboard,
-  LogOut,
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
   X,
 } from 'lucide-react';
 import { useAuth } from '@/admin/app/auth-context';
-import { useAdminDataVersion } from '@/admin/api/provider';
+import { useAdminData } from '@/admin/api/provider';
 import { navigationGroups, getRouteMeta } from '@/admin/app/navigation';
-import { ROLE_DESCRIPTIONS, ROLE_LABELS, ROLE_PERMISSIONS } from '@/admin/app/permissions';
+import { ROLE_LABELS } from '@/admin/app/permissions';
 import { cn } from '@/admin/lib/utils';
 
 function VisibleNavigation({ collapsed }) {
   const { can } = useAuth();
   const location = useLocation();
-  const [expanded, setExpanded] = useState('Bắp nước & Combo');
 
   const groups = navigationGroups
     .map((group) => ({
       ...group,
-      items: group.items
-        .filter((item) => can(item.permission))
-        .map((item) => ({
-          ...item,
-          children: item.children?.filter((child) => can(child.permission)),
-        })),
+      items: group.items.filter((item) => can(item.permission)),
     }))
     .filter((group) => group.items.length > 0);
 
-  const isItemActive = (item) => location.pathname.startsWith(item.to);
+  const activePath = groups
+    .flatMap((group) => group.items)
+    .map((item) => item.to)
+    .filter((path) => location.pathname === path || location.pathname.startsWith(`${path}/`))
+    .sort((a, b) => b.length - a.length)[0];
 
   return (
     <nav aria-label="Điều hướng quản trị" className="flex-1 overflow-y-auto px-2 pb-4">
@@ -52,17 +47,12 @@ function VisibleNavigation({ collapsed }) {
           <ul className="space-y-1">
             {group.items.map((item) => {
               const Icon = item.icon;
-              const active = isItemActive(item);
-              const hasChildren = Boolean(item.children?.length);
-              const isExpanded = hasChildren && expanded === item.label;
+              const active = item.to === activePath;
 
               return (
                 <li key={item.label}>
                   <Link
                     to={item.to}
-                    onClick={() => {
-                      if (hasChildren) setExpanded(isExpanded ? '' : item.label);
-                    }}
                     title={collapsed ? item.label : undefined}
                     aria-current={active ? 'page' : undefined}
                     className={cn(
@@ -74,51 +64,8 @@ function VisibleNavigation({ collapsed }) {
                     )}
                   >
                     <Icon size={16} strokeWidth={2} className="shrink-0" aria-hidden="true" />
-                    {!collapsed ? (
-                      <>
-                        <span className="flex-1 truncate">{item.label}</span>
-                        {item.badge ? (
-                          <span className="flex h-5 min-w-10 items-center justify-center rounded-full bg-neutral-800 px-1.5 text-[11px] font-medium text-white">
-                            {item.badge}
-                          </span>
-                        ) : null}
-                        {hasChildren ? (
-                          <ChevronDown
-                            size={14}
-                            className={cn(
-                              'shrink-0 transition-transform duration-150',
-                              isExpanded && 'rotate-180',
-                            )}
-                            aria-hidden="true"
-                          />
-                        ) : null}
-                      </>
-                    ) : null}
+                    {!collapsed && <span className="flex-1 truncate">{item.label}</span>}
                   </Link>
-
-                  {hasChildren && isExpanded && !collapsed ? (
-                    <ul className="ml-5 mt-1 space-y-1 border-l border-neutral-200 pl-4">
-                      {item.children.map((child) => {
-                        const childActive = location.pathname === child.to;
-                        return (
-                          <li key={child.label}>
-                            <Link
-                              to={child.to}
-                              aria-current={childActive ? 'page' : undefined}
-                              className={cn(
-                                'flex h-7 items-center rounded-lg px-2 text-sm transition-colors duration-150',
-                                childActive
-                                  ? 'bg-primary-50 font-medium text-primary-700'
-                                  : 'text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900',
-                              )}
-                            >
-                              {child.label}
-                            </Link>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  ) : null}
                 </li>
               );
             })}
@@ -130,7 +77,9 @@ function VisibleNavigation({ collapsed }) {
 }
 
 function Sidebar({ collapsed, mobileOpen, onCloseMobile }) {
-  const { role, setRole } = useAuth();
+  const { role, profile } = useAuth();
+  const logout = useSignOut();
+  const navigate = useNavigate();
 
   return (
     <>
@@ -191,32 +140,31 @@ function Sidebar({ collapsed, mobileOpen, onCloseMobile }) {
                   <p className="truncate text-sm font-medium text-neutral-900">
                     {ROLE_LABELS[role]}
                   </p>
-                  <p className="truncate text-xs text-neutral-500">{ROLE_DESCRIPTIONS[role]}</p>
+                  <p className="truncate text-xs text-neutral-500" title={profile.email}>
+                    {profile.email}
+                  </p>
                 </>
               ) : null}
-              <label htmlFor="demo-role" className="sr-only">
-                Đổi vai trò demo
-              </label>
-              <select
-                disabled={adminApi.source === 'http'}
-                id="demo-role"
-                value={role}
-                onChange={(event) => setRole(event.target.value)}
-                className={cn(
-                  'mt-1 h-8 w-full rounded-lg border border-neutral-200 bg-white px-2 text-xs text-neutral-600 transition-colors duration-150 hover:border-neutral-300',
-                  collapsed && 'mt-0 text-center',
-                )}
+              <button
+                type="button"
+                title="Đăng xuất"
+                aria-label="Đăng xuất"
+                disabled={logout.isPending}
+                onClick={() =>
+                  logout.mutate(undefined, {
+                    onSuccess: () => void navigate('/', { replace: true }),
+                  })
+                }
+                className="mt-1 rounded px-1 py-0.5 text-xs text-primary-700 hover:bg-primary-50"
               >
-                {Object.keys(ROLE_PERMISSIONS).map((key) => (
-                  <option key={key} value={key}>
-                    {ROLE_LABELS[key]}
-                  </option>
-                ))}
-              </select>
+                {collapsed ? 'Thoát' : 'Đăng xuất'}
+              </button>
+              {logout.isError && (
+                <p role="alert" className="text-xs text-error">
+                  Không thể đăng xuất.
+                </p>
+              )}
             </div>
-            {!collapsed ? (
-              <ChevronsUpDown size={16} className="text-neutral-400" aria-hidden="true" />
-            ) : null}
           </div>
         </div>
       </aside>
@@ -225,16 +173,16 @@ function Sidebar({ collapsed, mobileOpen, onCloseMobile }) {
 }
 
 export function AdminLayout() {
-  return adminApi.source === 'http' ? (
-    <HttpAdminGate>{(session) => <AdminContent session={session} />}</HttpAdminGate>
-  ) : (
-    <AdminContent />
+  return (
+    <HttpAdminGate>
+      <AdminContent />
+    </HttpAdminGate>
   );
 }
 
-function AdminContent({ session }) {
+function AdminContent() {
   // Re-render route pages after the HTTP adapter hydrates the local dataset.
-  const dataVersion = useAdminDataVersion();
+  const { version: dataVersion } = useAdminData();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const location = useLocation();
@@ -280,36 +228,15 @@ function AdminContent({ session }) {
             <span className="hidden text-neutral-300 md:inline">/</span>
             <span className="truncate font-medium text-neutral-900">{title}</span>
           </div>
-          <div className="ml-auto flex shrink-0 items-center gap-3">
-            <div className="hidden items-center gap-2 text-xs text-neutral-500 lg:flex">
-              <span className="rounded-full bg-primary-50 px-2 py-1 font-medium text-primary-700">
-                {roleLabel}
-              </span>
-              <span className="hidden xl:inline">{roleDescription}</span>
-            </div>
-            {session && (
-              <button
-                type="button"
-                className="inline-flex items-center gap-2 rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-sm font-medium text-neutral-700 transition-colors hover:bg-neutral-100 disabled:opacity-60"
-                disabled={session.signingOut}
-                onClick={session.logout}
-              >
-                <LogOut size={16} aria-hidden="true" />
-                {session.signingOut ? 'Đang đăng xuất…' : 'Đăng xuất'}
-              </button>
-            )}
+          <div className="ml-auto hidden items-center gap-2 text-xs text-neutral-500 lg:flex">
+            <span className="rounded-full bg-primary-50 px-2 py-1 font-medium text-primary-700">
+              {roleLabel}
+            </span>
+            <span className="hidden xl:inline">{roleDescription}</span>
           </div>
         </header>
 
         <main className="flex-1">
-          {session?.error && (
-            <p
-              role="alert"
-              className="mx-4 mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800 lg:mx-6"
-            >
-              {session.error}
-            </p>
-          )}
           <Outlet key={dataVersion} />
         </main>
       </div>

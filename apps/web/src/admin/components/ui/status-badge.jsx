@@ -19,6 +19,7 @@ const STATUS_META = {
   refunded: { label: 'Đã hoàn tiền', variant: 'neutral', dot: 'bg-neutral-400' },
   confirmed: { label: 'Đã xác nhận', variant: 'success', dot: 'bg-success' },
   'checked-in': { label: 'Đã soát vé', variant: 'primary', dot: 'bg-primary-600' },
+  checked_in: { label: 'Đã soát vé', variant: 'primary', dot: 'bg-primary-600' },
   valid: { label: 'Hợp lệ', variant: 'success', dot: 'bg-success' },
   used: { label: 'Đã sử dụng', variant: 'warning', dot: 'bg-warning' },
   expired: { label: 'Hết hiệu lực', variant: 'error', dot: 'bg-error' },

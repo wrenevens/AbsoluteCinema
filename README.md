@@ -299,12 +299,13 @@ describes the local simulator and AP Bank modes.
 2. `npm run lint` — ESLint 10 flat config with `typescript-eslint`; unused
    parameters prefixed `_` are allowed for middleware interfaces.
 3. `npm run format:check` — Prettier; run `npm run format` to fix failures.
-4. `npm run typecheck` — strict `tsc --noEmit` over `services/*/src`.
-5. `npm test` — Vitest.
+4. TypeScript checks for the Node services and the React workspace.
+5. Vitest, AP Bank and Payment tests, and `npm audit`.
+6. PostgreSQL integration tests and Core coverage on Docker Compose, followed by
+   five Chromium E2E flows with simulated payments and Mailpit.
 
-No database is required by CI yet, so contributors do not need Docker to get a
-green build. Deployment (CD) is intentionally deferred until the services and
-their Docker images exist.
+GitHub Actions uploads the coverage and Playwright reports as `test-reports`.
+See [testing instructions](./docs/testing.md) for local commands and coverage.
 
 ---
 
@@ -341,23 +342,13 @@ their Docker images exist.
 | `403 FORBIDDEN` from `/auth/refresh` or `/auth/logout`  | Send an `Origin` header that is listed in `CORS_ORIGIN` (CSRF protection).                          |
 | `401 TOKEN_REVOKED` after refreshing in two tabs        | Each refresh token is single use; reuse revokes the login. Refresh from one place and log in again. |
 
-## Admin integration (HTTP mode)
+## Admin portal
 
-Only the five existing adapter domains are connected: cinemas, auditoriums,
-genres, movies and seat prices. Other admin pages remain demo/mock pages.
-No migration or backend contract was changed.
+Start the services and web app using the [quick start](#1-quick-start), then
+open `http://localhost:5173/admin`. Sign in with a seeded admin, manager or staff
+account. The portal uses the Core API and respects the account's assigned cinema.
+Set `VITE_CORE_API_URL` in `apps/web/.env.local` if Core uses a different
+address from the default `http://localhost:3000/api/v1`.
 
-1. Use the root `.env` and start the services with `docker compose up -d --build`.
-   For a fresh local DB follow the seed instructions above; do not reseed valuable data.
-2. Create `apps/web/.env.local` with:
-
-   ```env
-   VITE_ADMIN_DATA_SOURCE=http
-   VITE_CORE_API_URL=http://localhost:3000/api/v1
-   ```
-
-3. Run `npm ci` at the root, then `npm run dev:web`. Open
-   `http://localhost:5173/admin`. Sign in with the seeded admin credentials from
-   root `.env`. Keep `CORS_ORIGIN=http://localhost:5173` for local development.
-4. See `ADMIN_INTEGRATION.md` for manual acceptance checks and limitations.
-   Remove the HTTP setting or set it to `mock` to return to demo mode.
+See [Admin integration](ADMIN_INTEGRATION.md) for the local walkthrough and the
+[admin API mapping](docs/api/admin-api.md) for connected and pending screens.

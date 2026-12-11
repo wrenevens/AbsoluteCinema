@@ -29,9 +29,10 @@ Mailpit ở `http://localhost:8025`.
 | Combo | `GET/POST /combos` và `PATCH/DELETE /combos/:comboId`. |
 | Tài khoản | `GET /users`, `GET /users/:userId`, `PUT /users/:userId/role`, `POST /users/:userId/lock` và `POST /users/:userId/unlock`. |
 
-Portal HTTP hiện có cổng đăng nhập dành cho admin. Mở giao diện manager/staff theo quyền
-Core để họ dùng danh sách suất chiếu, khán giả và soát vé. Khi chuyển trạng thái sang
-Core, dùng `on_sale` và `checked_in` trong API, rồi ánh xạ sang nhãn hiển thị của web.
+Portal dùng phiên đăng nhập Core cho admin, manager và staff. Manager lập lịch
+trong phạm vi rạp được phân công. Staff chọn suất đang mở bán hoặc đang chiếu
+trong màn hình soát vé của rạp mình. Màn hình danh sách khán giả, đơn đặt vé và
+báo cáo đang chờ nối API. API dùng trạng thái `on_sale` và `checked_in`.
 
 Báo cáo nhóm theo **ngày chiếu** tại Việt Nam. `tickets` đếm ghế đã phát hành, `sold`
 đếm ghế thanh toán còn hiệu lực, `revenue` trừ tiền đã hoàn. Dùng các tổng do Core trả

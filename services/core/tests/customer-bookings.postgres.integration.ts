@@ -51,6 +51,35 @@ const bearer = async (id: string) =>
   `Bearer ${await tokens.signAccessToken({ id, role: 'customer', cinemaId: null })}`;
 
 try {
+  const foreignOrigin = 'https://untrusted.example';
+  const preflight = await api
+    .options(root + '/auth/refresh')
+    .set('Origin', foreignOrigin)
+    .set('Access-Control-Request-Method', 'POST')
+    .expect(204);
+  assert.equal(preflight.headers['access-control-allow-origin'], undefined);
+  await api
+    .post(root + '/auth/refresh')
+    .set('Origin', foreignOrigin)
+    .expect(403);
+  const oversized = await api
+    .post(root + '/bookings/lookup')
+    .send({ code: 'a'.repeat(1024 * 1024) })
+    .expect(413);
+  assert.equal(oversized.body.error.code, 'PAYLOAD_TOO_LARGE');
+  assert.equal(oversized.headers['x-content-type-options'], 'nosniff');
+
+  const suspiciousQuery = "' OR 1=1 --";
+  const suggestions = await api
+    .get(root + '/movies/suggest')
+    .query({ q: suspiciousQuery })
+    .expect(200);
+  assert.deepEqual(suggestions.body.data, []);
+  await api
+    .get(root + '/movies')
+    .query({ sortBy: suspiciousQuery })
+    .expect(400);
+
   await db('core.users').insert([{ id: owner }, { id: other }]);
   await db('core.cinemas').insert({ id: cinema, name: 'Cinema integration' });
   await db('core.movies').insert({ id: movie, title: 'Booking integration' });

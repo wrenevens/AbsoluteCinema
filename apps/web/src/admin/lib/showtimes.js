@@ -1,20 +1,39 @@
-const vietnamClock = new Intl.DateTimeFormat('sv-SE', {
-  dateStyle: 'short',
-  timeStyle: 'short',
+const vietnamDateTime = new Intl.DateTimeFormat('sv-SE', {
   timeZone: 'Asia/Ho_Chi_Minh',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
   hourCycle: 'h23',
 });
 
-export function toCinemaDateTime(value) {
-  return vietnamClock.format(new Date(value)).replace(' ', 'T');
+export function toVietnamDateTime(instant) {
+  return vietnamDateTime.format(new Date(instant)).replace(' ', 'T');
 }
 
-export function canEditShowtime(status) {
-  return status === 'draft' || status === 'scheduled';
+export function fromVietnamDateTime(value) {
+  return new Date(`${value}+07:00`).toISOString();
 }
 
-export function showtimeSalesLabel({ sold, capacity }) {
-  return sold == null || capacity == null ? '—' : `${sold}/${capacity}`;
+export const showtimeStatuses = {
+  draft: 'Bản nháp',
+  scheduled: 'Đã lên lịch',
+  on_sale: 'Đang mở bán',
+  started: 'Đang chiếu',
+  completed: 'Đã kết thúc',
+  cancelled: 'Đã hủy',
+};
+
+export const nextShowtimeStatus = {
+  draft: 'scheduled',
+  scheduled: 'on_sale',
+  on_sale: 'started',
+  started: 'completed',
+};
+
+export function showtimeCollection(cinemaId) {
+  return `/cinemas/${encodeURIComponent(cinemaId)}/showtimes`;
 }
 
 export function showtimeSaveError(error) {
@@ -24,5 +43,5 @@ export function showtimeSaveError(error) {
   if (error.code === 'INVALID_STATUS_TRANSITION') {
     return 'Không thể đổi trạng thái. Kiểm tra giờ chiếu, sơ đồ và bảng giá ghế của phòng.';
   }
-  return 'Không lưu được suất chiếu. Vui lòng kiểm tra lại thông tin.';
+  return error.message;
 }

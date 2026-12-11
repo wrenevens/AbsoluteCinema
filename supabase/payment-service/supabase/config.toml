@@ -1,0 +1,7 @@
+project_id = "absolute-cinema-payments"
+
+[functions.payments-api]
+verify_jwt = false
+
+[functions.payments-worker]
+verify_jwt = false
