@@ -21,7 +21,8 @@ export function useListParams() {
           }
           return next;
         },
-        { replace },
+        // Commit interactive URL changes before the next control reads the search parameters.
+        { replace, flushSync: resetPage || !replace },
       );
     },
     [setParams],

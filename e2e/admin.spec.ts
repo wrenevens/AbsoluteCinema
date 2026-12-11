@@ -65,7 +65,9 @@ test('admin configures a cinema, auditorium layout, catalog, price, combo and sc
   await cinemaSearch.fill(cinema);
   const cityFilter = page.getByRole('combobox', { name: 'Tỉnh/thành', exact: true });
   await cityFilter.selectOption('Hà Nội');
-  await expect.poll(() => new URL(page.url()).searchParams.get('city')).toBe('Hà Nội');
+  await expect
+    .poll(() => Object.fromEntries(new URL(page.url()).searchParams))
+    .toMatchObject({ city: 'Hà Nội', q: cinema });
   await page.goBack();
   await expect(cityFilter).toHaveValue('all');
   await expect(cinemaSearch).toHaveValue(cinema);
@@ -86,11 +88,12 @@ test('admin configures a cinema, auditorium layout, catalog, price, combo and sc
 
   await adminNav(page, 'Phòng chiếu').click();
   await page.getByRole('link', { name: 'Thêm phòng', exact: true }).click();
-  await page.getByLabel(/^Cụm rạp/).selectOption({ label: cinema });
-  await page.getByLabel('Tên phòng').fill(room);
-  await page.getByLabel('Số hàng').fill('3');
-  await page.getByLabel('Số cột').fill('4');
-  await save(page).click();
+  const roomForm = page.locator('main form').filter({ has: page.getByLabel('Tên phòng') });
+  await roomForm.getByLabel(/^Cụm rạp/).selectOption({ label: cinema });
+  await roomForm.getByLabel('Tên phòng').fill(room);
+  await roomForm.getByLabel('Số hàng').fill('3');
+  await roomForm.getByLabel('Số cột').fill('4');
+  await roomForm.getByRole('button', { name: 'Lưu thay đổi', exact: true }).click();
   await expect(page).toHaveURL(/\/admin\/rooms$/);
 
   await adminNav(page, 'Sơ đồ ghế').click();
