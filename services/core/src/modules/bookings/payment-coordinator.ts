@@ -2,19 +2,49 @@ import { randomUUID } from 'node:crypto';
 import type { Knex } from 'knex';
 import { ApiError } from '../../http/errors.js';
 import type { BankPayment, BankPaymentClient } from './bank-payment-client.js';
+import { paymentViewSchema, unsettledPaymentStatuses } from './bank-payment.schemas.js';
+import type { z } from 'zod';
 
 type Owner = { userId: string | null; sessionHash: string };
-type Binding = {
+export type PaymentBinding = {
   booking_id: string;
   request_id: string;
   payment_id: string | null;
   amount: number;
   expires_at: Date;
-  status: string;
+  status: z.infer<typeof paymentViewSchema>['status'];
   cancel_requested: boolean;
+  cancel_requested_by: string | null;
+  cancel_reason: 'customer' | 'staff' | null;
   response: BankPayment | null;
   lease_id: string | null;
 };
+export function paymentView(binding?: PaymentBinding) {
+  if (!binding) return null;
+  const { status, cancel_requested: cancelRequested, response } = binding;
+  return {
+    status,
+    cancelRequested,
+    qr:
+      status === 'pending' &&
+      !cancelRequested &&
+      !response?.cancelRequested &&
+      response?.bank?.status === 'open' &&
+      binding.expires_at > new Date()
+        ? (response.qr ?? null)
+        : null,
+  };
+}
+
+function cancellation(binding: PaymentBinding, now: Knex.Raw) {
+  return {
+    status: 'cancelled',
+    cancelled_at: now,
+    cancelled_by: binding.cancel_requested_by,
+    cancel_reason: binding.cancel_reason ?? 'customer',
+  };
+}
+
 export type PaymentCoordinator = ReturnType<typeof createPaymentCoordinator>;
 export function createPaymentCoordinator(db: Knex, client: BankPaymentClient) {
   function owned(query: Knex.QueryBuilder, owner: Owner) {
@@ -22,16 +52,14 @@ export function createPaymentCoordinator(db: Knex, client: BankPaymentClient) {
       ? query.where('user_id', owner.userId)
       : query.whereNull('user_id').where('session_token_hash', owner.sessionHash);
   }
-  async function apply(payment: BankPayment) {
-    if (!payment || !['pending', 'succeeded', 'expired', 'cancelled'].includes(payment.status))
-      throw new ApiError(409, 'PAYMENT_CONFLICT', 'Invalid payment state.');
+  async function apply(payment: BankPayment, lease?: string) {
     return db.transaction(async (trx) => {
       const booking = await trx('core.bookings').where({ id: payment.bookingId }).first();
       if (!booking) throw new ApiError(404, 'RESOURCE_NOT_FOUND', 'Booking is unavailable.');
       // Every booking mutation follows showtime -> booking -> binding lock order.
       await trx('core.showtimes').where({ id: booking.showtime_id }).forUpdate().first();
       const current = await trx('core.bookings').where({ id: booking.id }).forUpdate().first();
-      const binding = await trx<Binding>('core.booking_payments')
+      const binding = await trx<PaymentBinding>('core.booking_payments')
         .where({ booking_id: booking.id })
         .forUpdate()
         .first();
@@ -44,6 +72,7 @@ export function createPaymentCoordinator(db: Knex, client: BankPaymentClient) {
       ) {
         throw new ApiError(409, 'PAYMENT_CONFLICT', 'Payment does not match its booking.');
       }
+      if (lease && binding.lease_id !== lease) return;
       if (
         ['succeeded', 'cancelled', 'expired'].includes(binding.status) &&
         payment.status !== binding.status
@@ -68,11 +97,9 @@ export function createPaymentCoordinator(db: Knex, client: BankPaymentClient) {
             .update({ status: 'paid', paid_at: trx.fn.now() });
           // Cancellation requested before capture must be compensated in full.
           if (binding.cancel_requested) {
-            await trx('core.bookings').where({ id: booking.id }).update({
-              status: 'cancelled',
-              cancelled_at: trx.fn.now(),
-              cancel_reason: 'customer',
-            });
+            await trx('core.bookings')
+              .where({ id: booking.id })
+              .update(cancellation(binding, trx.fn.now()));
             await trx('core.booking_seats')
               .where({ booking_id: booking.id })
               .update({ active: false });
@@ -82,6 +109,10 @@ export function createPaymentCoordinator(db: Knex, client: BankPaymentClient) {
               .ignore();
           }
         } else if (!['paid', 'checked_in'].includes(current.status)) {
+          await trx('core.bookings')
+            .where({ id: booking.id })
+            .whereNull('paid_at')
+            .update({ paid_at: trx.fn.now() });
           await trx('core.booking_refunds')
             .insert({ booking_id: booking.id, amount: binding.amount })
             .onConflict('booking_id')
@@ -94,9 +125,7 @@ export function createPaymentCoordinator(db: Knex, client: BankPaymentClient) {
         await trx('core.bookings')
           .where({ id: booking.id })
           .update(
-            binding.cancel_requested
-              ? { status: 'cancelled', cancelled_at: trx.fn.now(), cancel_reason: 'customer' }
-              : { status: 'expired' },
+            binding.cancel_requested ? cancellation(binding, trx.fn.now()) : { status: 'expired' },
           );
         await trx('core.booking_seats').where({ booking_id: booking.id }).update({ active: false });
       }
@@ -106,11 +135,11 @@ export function createPaymentCoordinator(db: Knex, client: BankPaymentClient) {
     const lease = randomUUID();
     const rows = await db('core.booking_payments')
       .where({ booking_id: id })
-      .whereIn('status', ['requested', 'pending', 'reconciliation_pending'])
+      .whereIn('status', unsettledPaymentStatuses)
       .where((q) => q.whereNull('lease_until').orWhere('lease_until', '<', db.fn.now()))
       .update({ lease_id: lease, lease_until: db.raw("clock_timestamp()+interval '45 seconds'") })
       .returning('*');
-    const binding = rows[0] as Binding | undefined;
+    const binding = rows[0] as PaymentBinding | undefined;
     if (!binding) return;
     try {
       const payment = binding.payment_id
@@ -127,19 +156,31 @@ export function createPaymentCoordinator(db: Knex, client: BankPaymentClient) {
             },
             binding.request_id,
           );
-      await apply(payment);
+      await apply(payment, lease);
       if (binding.cancel_requested && payment.status === 'pending')
-        await apply(await client.cancel(payment.id));
+        await apply(await client.cancel(payment.id), lease);
     } catch (error) {
       if (error instanceof ApiError && error.code === 'CHECKOUT_EXPIRED' && !binding.payment_id) {
         await db.transaction(async (trx) => {
           const booking = await trx('core.bookings').where({ id }).first();
           await trx('core.showtimes').where({ id: booking.showtime_id }).forUpdate().first();
-          await trx('core.bookings').where({ id, status: 'pending' }).update({ status: 'expired' });
-          await trx('core.booking_seats').where({ booking_id: id }).update({ active: false });
-          await trx('core.booking_payments')
+          const current = await trx('core.bookings').where({ id }).forUpdate().first();
+          const [closed] = await trx<PaymentBinding>('core.booking_payments')
             .where({ booking_id: id, lease_id: lease })
-            .update({ status: 'expired' });
+            .whereNull('payment_id')
+            .whereIn('status', unsettledPaymentStatuses)
+            .update({ status: 'expired' })
+            .returning('*');
+          if (closed && current.status === 'pending') {
+            await trx('core.bookings')
+              .where({ id })
+              .update(
+                closed.cancel_requested
+                  ? cancellation(closed, trx.fn.now())
+                  : { status: 'expired' },
+              );
+            await trx('core.booking_seats').where({ booking_id: id }).update({ active: false });
+          }
         });
       } else {
         await db('core.booking_payments')
@@ -162,12 +203,20 @@ export function createPaymentCoordinator(db: Knex, client: BankPaymentClient) {
       const query = owned(trx('core.bookings').where({ id }), owner);
       const ref = await query.clone().first();
       if (!ref) throw new ApiError(404, 'RESOURCE_NOT_FOUND', 'Booking is unavailable.');
-      await trx('core.showtimes').where({ id: ref.showtime_id }).forUpdate().first();
+      const showtime = await trx('core.showtimes')
+        .where({ id: ref.showtime_id })
+        .forUpdate()
+        .first('status', 'start_time', trx.raw('clock_timestamp() as now'));
       const booking = await query.clone().forUpdate().first();
       const prior = await trx('core.booking_payments').where({ booking_id: id }).first();
       if (prior) return;
       if (['paid', 'checked_in'].includes(booking.status)) return;
-      if (booking.status !== 'pending' || booking.hold_expires_at <= new Date())
+      if (
+        booking.status !== 'pending' ||
+        booking.hold_expires_at <= showtime.now ||
+        showtime.status !== 'on_sale' ||
+        showtime.start_time <= showtime.now
+      )
         throw new ApiError(409, 'CHECKOUT_EXPIRED', 'Checkout has expired.');
       if (booking.total_amount === 0) {
         await trx('core.bookings').where({ id }).update({ status: 'paid', paid_at: trx.fn.now() });
@@ -185,35 +234,38 @@ export function createPaymentCoordinator(db: Knex, client: BankPaymentClient) {
   async function view(id: string, owner: Owner) {
     const booking = await owned(db('core.bookings').where({ id }), owner).first();
     if (!booking) throw new ApiError(404, 'RESOURCE_NOT_FOUND', 'Booking is unavailable.');
-    const binding = await db<Binding>('core.booking_payments').where({ booking_id: id }).first();
+    const binding = await db<PaymentBinding>('core.booking_payments')
+      .where({ booking_id: id })
+      .first();
     const status =
       booking.status === 'pending' && !binding && booking.hold_expires_at <= new Date()
         ? 'expired'
         : booking.status;
     return {
       bookingId: id,
+      showtimeId: booking.showtime_id as string,
       code: booking.code,
       status,
       totalAmount: booking.total_amount,
       expiresAt: booking.hold_expires_at.toISOString(),
-      payment: binding
-        ? { ...binding.response, status: binding.status, cancelRequested: binding.cancel_requested }
-        : null,
+      paymentMethod: 'ap-bank' as const,
+      payment: paymentView(binding),
       ...(['paid', 'checked_in'].includes(booking.status) ? { qrToken: booking.qr_token } : {}),
     };
-  }
-  async function cancelPending(id: string) {
-    await db('core.booking_payments')
-      .where({ booking_id: id })
-      .whereIn('status', ['requested', 'pending', 'reconciliation_pending'])
-      .update({ cancel_requested: true, next_attempt_at: db.fn.now() });
-    await reconcile(id);
   }
   async function processRefunds() {
     const due = await db('core.booking_refunds')
       .whereNull('refunded_at')
       .whereNotNull('amount')
+      .whereExists(
+        db('core.booking_payments as payment')
+          .select('payment.booking_id')
+          .whereRaw('?? = ??', ['payment.booking_id', 'core.booking_refunds.booking_id'])
+          .whereNotNull('payment.payment_id'),
+      )
       .where('next_attempt_at', '<=', db.fn.now())
+      .where((q) => q.whereNull('lease_until').orWhere('lease_until', '<', db.fn.now()))
+      .orderBy('next_attempt_at')
       .limit(10)
       .select('booking_id');
     for (const { booking_id: id } of due) {
@@ -226,7 +278,7 @@ export function createPaymentCoordinator(db: Knex, client: BankPaymentClient) {
         .returning('*');
       if (!refund) continue;
       try {
-        const binding = await db<Binding>('core.booking_payments')
+        const binding = await db<PaymentBinding>('core.booking_payments')
           .where({ booking_id: id })
           .first();
         if (!binding?.payment_id) throw Error('Payment binding unavailable');
@@ -241,9 +293,10 @@ export function createPaymentCoordinator(db: Knex, client: BankPaymentClient) {
           throw Error('Refund binding mismatch');
         await db('core.booking_refunds')
           .where({ booking_id: id, lease_id: lease })
+          .whereNull('refunded_at')
           .update({
             refund_id: result.id,
-            refunded_at: result.status === 'succeeded' ? db.fn.now() : null,
+            ...(result.status === 'succeeded' ? { refunded_at: db.fn.now() } : {}),
           });
       } catch {
         /* Durable request_id is reused after an ambiguous response. */
@@ -264,12 +317,13 @@ export function createPaymentCoordinator(db: Knex, client: BankPaymentClient) {
     view,
     apply,
     reconcile,
-    cancelPending,
     processRefunds,
     async process() {
       const due = await db('core.booking_payments')
-        .whereIn('status', ['requested', 'pending', 'reconciliation_pending'])
+        .whereIn('status', unsettledPaymentStatuses)
         .where('next_attempt_at', '<=', db.fn.now())
+        .where((q) => q.whereNull('lease_until').orWhere('lease_until', '<', db.fn.now()))
+        .orderBy('next_attempt_at')
         .limit(10)
         .select('booking_id');
       for (const row of due) await reconcile(row.booking_id);

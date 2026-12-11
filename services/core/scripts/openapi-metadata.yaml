@@ -1,0 +1,1710 @@
+# Descriptions, authorization, examples and HTTP statuses for the Core generator.
+# Request and response JSON schemas come from Zod.
+openapi: 3.1.0
+info:
+  title: AbsoluteCinema Core Service API
+  version: 1.1.0
+  description: |
+    Catalog, authentication, showtimes, bookings, cinema operations and analytics. This specification
+    follows the shared API conventions in `docs/api/conventions.md` and the contracts
+    in `docs/api/core-api.md`.
+
+    **Authentication.** Protected endpoints require a JWT
+    access token (`Authorization: Bearer <token>`, 15 minutes) obtained from
+    `POST /auth/login` or `POST /auth/refresh`. The refresh token is an HttpOnly
+    `refreshToken` cookie scoped to `/api/v1/auth`; `/auth/refresh` and `/auth/logout`
+    also require a trusted `Origin` (CSRF protection).
+
+    **Authorization.** Cinema, genre and seat-price writes and `/users` are admin only.
+    Auditorium and seat-layout writes are allowed to admins and to managers of the
+    owning cinema; a manager addressing another cinema's resource receives `404`.
+servers:
+  - url: /api/v1
+    description: Core API on the current host
+tags:
+  - name: Auth
+    description: Registration, login, token refresh and password management
+  - name: Users
+    description: Account administration (admin only)
+  - name: Cinemas
+    description: Cinema catalog CRUD operations
+  - name: Auditoriums
+    description: Auditorium CRUD operations scoped to a cinema
+  - name: Seats
+    description: Seat layout operations scoped to an auditorium
+  - name: Seat Prices
+    description: Price per seat type
+  - name: Genres
+    description: Genre catalog CRUD operations
+  - name: Combos
+  - name: Showtimes
+  - name: Service
+  - name: Bookings
+  - name: Reports
+  - name: Movies
+paths:
+  /health:
+    get:
+      tags:
+        - Service
+      summary: Check Core liveness
+      servers:
+        - url: /
+      security: []
+      responses:
+        '200':
+          description: Core is running.
+  /ready:
+    get:
+      tags:
+        - Service
+      summary: Check Core database readiness
+      servers:
+        - url: /
+      security: []
+      responses:
+        '200':
+          description: The database is ready.
+        '503':
+          description: The database is unavailable.
+  /reports/analytics:
+    get:
+      tags:
+        - Reports
+      summary: Aggregate sales and capacity by cinema, movie, format, status and showtime date
+      description: Admin sees all cinemas. Managers are restricted to their assigned cinema.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Report with paginated showtime records and aggregates across all matching records.
+        '400':
+          description: Invalid filters or date range
+        '401':
+          description: Login required
+        '403':
+          description: Missing reporting permission or cinema assignment
+        '404':
+          description: Cinema outside assigned scope
+  /admin/bookings:
+    get:
+      tags:
+        - Bookings
+      summary: List bookings for admin or the manager's own cinema
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Paginated booking list
+        '400':
+          description: Invalid filters
+        '401':
+          description: Login required
+        '403':
+          description: Missing booking permission or cinema assignment
+        '404':
+          description: Cinema outside assigned scope
+  /admin/bookings/{bookingId}:
+    get:
+      tags:
+        - Bookings
+      summary: Read an operational booking and its concessions
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Booking details
+        '400':
+          description: Invalid booking ID
+        '401':
+          description: Login required
+        '403':
+          description: Missing booking permission or cinema assignment
+        '404':
+          description: Booking not found in assigned cinema
+  /admin/bookings/{bookingId}/cancel:
+    post:
+      tags:
+        - Bookings
+      summary: Cancel a booking as admin using the booking cancellation and refund policy
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Booking cancelled or already cancelled
+        '400':
+          description: Invalid booking ID
+        '401':
+          description: Login required
+        '403':
+          description: Admin role required
+        '404':
+          description: Booking not found
+        '409':
+          description: Current booking or showtime state disallows cancellation
+  /cinemas/{cinemaId}/showtimes/{showtimeId}/attendees:
+    get:
+      tags:
+        - Tickets
+      summary: List paid and checked-in bookings for a showtime
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Paginated attendee list without email, phone or QR token
+        '400':
+          description: Invalid path or pagination
+        '401':
+          description: Login required
+        '403':
+          description: Missing attendee permission or cinema assignment
+        '404':
+          description: Showtime not found in assigned cinema
+  /admin/booking-policy:
+    get:
+      tags:
+        - Booking Policy
+      summary: Read system booking policy
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Successful request
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    put:
+      tags:
+        - Booking Policy
+      summary: Replace system booking policy
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Successful request
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+  /showtimes/{showtimeId}/hold:
+    put:
+      tags:
+        - Bookings
+      summary: Hold up to eight seats for five minutes
+      security:
+        - {}
+        - bearerAuth: []
+      parameters:
+        - name: X-Booking-Session
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 43
+            maxLength: 43
+      responses:
+        '200':
+          description: Successful request
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+    delete:
+      tags:
+        - Bookings
+      summary: Release seats held by this session
+      security:
+        - {}
+        - bearerAuth: []
+      parameters:
+        - name: X-Booking-Session
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 43
+            maxLength: 43
+      responses:
+        '204':
+          description: Hold released
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /bookings:
+    post:
+      tags:
+        - Bookings
+      summary: Create a pending booking from held seats
+      description: Guest bookings require a contactPhone for ticket lookup.
+      security:
+        - {}
+        - bearerAuth: []
+      parameters:
+        - name: X-Booking-Session
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 43
+            maxLength: 43
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Idempotent retry
+        '201':
+          description: Booking created
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /bookings/lookup:
+    post:
+      tags:
+        - Bookings
+      summary: Look up a ticket using its booking contact details
+      description: All three values must match the same booking. Lookup and cancellation share a limit of 10 requests per minute per IP.
+      security: []
+      responses:
+        '200':
+          description: Successful request
+        '404':
+          $ref: '#/components/responses/BookingContactNotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /bookings/lookup/cancel:
+    post:
+      tags:
+        - Bookings
+      summary: Cancel an eligible booking using its booking contact details
+      description: Uses the same three-field verification and rate limit as booking lookup.
+      security: []
+      responses:
+        '200':
+          description: Successful request
+        '404':
+          $ref: '#/components/responses/BookingContactNotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /bookings/{bookingId}:
+    get:
+      tags:
+        - Bookings
+      summary: Read an owned booking and refund state
+      security:
+        - {}
+        - bearerAuth: []
+      parameters:
+        - name: X-Booking-Session
+          in: header
+          required: false
+          schema:
+            type: string
+            minLength: 43
+            maxLength: 43
+      responses:
+        '200':
+          description: Successful request
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /bookings/{bookingId}/cancel:
+    post:
+      tags:
+        - Bookings
+      summary: Cancel an owned booking using the current policy
+      security:
+        - {}
+        - bearerAuth: []
+      parameters:
+        - name: X-Booking-Session
+          in: header
+          required: false
+          schema:
+            type: string
+            minLength: 43
+            maxLength: 43
+      responses:
+        '200':
+          description: Successful request
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /bookings/{bookingId}/payment:
+    post:
+      tags:
+        - Bookings
+      summary: Start or confirm payment for a booking
+      description: Simulated payment confirms immediately. AP Bank may return a pending payment. Poll the booking detail for a ready QR or final status.
+      security:
+        - {}
+        - bearerAuth: []
+      parameters:
+        - name: X-Booking-Session
+          in: header
+          required: false
+          schema:
+            type: string
+            minLength: 43
+            maxLength: 43
+      responses:
+        '200':
+          description: Successful request
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          description: Payment service unavailable
+  /me/bookings:
+    get:
+      tags:
+        - Bookings
+      summary: List bookings for the signed-in account
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Paginated account bookings
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /webhooks/payment-provider:
+    post:
+      tags: [Bookings]
+      summary: Receive a signed Payment service event
+      description: The signature is HMAC-SHA256 over timestamp, event ID and the raw JSON body separated by dots. Events must arrive within five minutes. A repeated event ID has no additional effect.
+      security: []
+      responses:
+        '200':
+          description: Event accepted or previously applied.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          description: Missing, invalid or expired webhook signature.
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          description: Webhook body exceeds 32 KiB.
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+  /cinemas/{cinemaId}/showtimes/{showtimeId}/check-in:
+    post:
+      tags:
+        - Showtimes
+      summary: Check in a paid ticket
+      description: Requires staff, a manager from this cinema, or an admin. A repeated scan keeps the original timestamp.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Ticket checked in
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /cinemas/{cinemaId}/showtimes:
+    get:
+      tags:
+        - Showtimes
+      summary: List showtimes for a cinema
+      description: Admin and assigned managers see all statuses. Assigned staff see on-sale, started and completed showtimes.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Paginated cinema showtimes
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags:
+        - Showtimes
+      summary: Create a draft showtime
+      description: Requires an admin or a manager assigned to this cinema.
+      security:
+        - bearerAuth: []
+      responses:
+        '201':
+          description: Showtime
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+  /cinemas/{cinemaId}/showtimes/{showtimeId}:
+    put:
+      tags:
+        - Showtimes
+      summary: Edit a draft or scheduled showtime
+      description: Requires an admin or a manager assigned to this cinema.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Showtime
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+  /cinemas/{cinemaId}/showtimes/{showtimeId}/status:
+    patch:
+      tags:
+        - Showtimes
+      summary: Advance a showtime status
+      description: Requires an admin or a manager assigned to this cinema.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Showtime
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+  /combos:
+    get:
+      tags:
+        - Combos
+      summary: List active combos
+      responses:
+        '200':
+          description: Paginated combo catalog
+        '400':
+          $ref: '#/components/responses/BadRequest'
+    post:
+      tags:
+        - Combos
+      summary: Create a combo (admin)
+      security:
+        - bearerAuth: []
+      responses:
+        '201':
+          description: Combo created
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+  /combos/{comboId}:
+    patch:
+      tags:
+        - Combos
+      summary: Update an active combo (admin)
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Combo updated
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+    delete:
+      tags:
+        - Combos
+      summary: Archive an active combo (admin)
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: Combo archived
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /showtimes:
+    get:
+      tags:
+        - Showtimes
+      summary: List future showtimes on sale or read a single date's history
+      description: Date and time filters use Asia/Ho_Chi_Minh. Date and minute bounds are inclusive. With historyDate, the response contains showtimes that have already started on that date and cannot be booked.
+      responses:
+        '200':
+          description: Paginated showtime list
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /showtimes/{showtimeId}:
+    get:
+      tags:
+        - Showtimes
+      summary: Read a future showtime on sale
+      responses:
+        '200':
+          description: Showtime detail
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /showtimes/{showtimeId}/seats:
+    get:
+      tags:
+        - Showtimes
+      summary: Read seat availability for a future showtime on sale
+      parameters:
+        - name: X-Booking-Session
+          in: header
+          required: false
+          schema:
+            type: string
+            minLength: 43
+            maxLength: 43
+      responses:
+        '200':
+          description: Room dimensions and seats with available, held or sold status
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /cinemas:
+    get:
+      tags:
+        - Cinemas
+      summary: List cinemas
+      description: Returns a paginated list of cinemas. `search` matches name or city.
+      parameters:
+        - name: search
+          in: query
+          description: Case-insensitive search by cinema name or city.
+        - name: city
+          in: query
+          description: Case-insensitive filter by city.
+      responses:
+        '200':
+          description: Cinemas listed successfully.
+          content:
+            application/json:
+              example:
+                success: true
+                data:
+                  - id: 00000000-0000-4000-8000-000000000010
+                    name: Cinema Central
+                    address: 123 Nguyen Hue
+                    city: Ho Chi Minh City
+                    phoneNumber: 028 3820 1234
+                    createdAt: 2026-11-30T10:00:00Z
+                meta:
+                  pagination:
+                    page: 1
+                    limit: 20
+                    totalItems: 1
+                    totalPages: 1
+        '400':
+          $ref: '#/components/responses/BadRequest'
+    post:
+      tags:
+        - Cinemas
+      summary: Create a cinema
+      description: Writes `core.cinemas` and `core.cinema_details` in one transaction.
+      requestBody:
+        content:
+          application/json:
+            example:
+              name: Cinema Central
+              address: 123 Nguyen Hue
+              city: Ho Chi Minh City
+              phoneNumber: 028 3820 1234
+      security:
+        - bearerAuth: []
+      responses:
+        '201':
+          description: Cinema created.
+          headers:
+            Location:
+              description: URL of the created cinema.
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+  /cinemas/{cinemaId}:
+    get:
+      tags:
+        - Cinemas
+      summary: Get a cinema by ID
+      responses:
+        '200':
+          description: Cinema found.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags:
+        - Cinemas
+      summary: Update a cinema
+      description: Updates the cinema row and its details row in one transaction.
+      requestBody:
+        content:
+          application/json:
+            example:
+              city: Ha Noi
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Cinema updated.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+    delete:
+      tags:
+        - Cinemas
+      summary: Delete a cinema
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: Cinema and its details deleted.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Cinema still has auditoriums.
+          content:
+            application/json:
+              example:
+                success: false
+                error:
+                  code: RESOURCE_IN_USE
+                  message: Cinema has auditoriums and cannot be deleted.
+                  details: null
+                meta:
+                  requestId: req-abc123
+  /cinemas/{cinemaId}/auditoriums:
+    get:
+      tags:
+        - Auditoriums
+      summary: List auditoriums in a cinema
+      responses:
+        '200':
+          description: Auditoriums listed successfully.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags:
+        - Auditoriums
+      summary: Create an auditorium in a cinema
+      requestBody:
+        content:
+          application/json:
+            example:
+              name: Room 3
+              width: 12
+              height: 8
+      security:
+        - bearerAuth: []
+      responses:
+        '201':
+          description: Auditorium created.
+          headers:
+            Location:
+              description: URL of the created auditorium.
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Auditorium name already exists in this cinema.
+          content:
+            application/json:
+              example:
+                success: false
+                error:
+                  code: DUPLICATE_RESOURCE
+                  message: Auditorium name already exists in cinema.
+                  details: null
+                meta:
+                  requestId: req-abc123
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+  /auditoriums/{auditoriumId}:
+    get:
+      tags:
+        - Auditoriums
+      summary: Get an auditorium by ID
+      responses:
+        '200':
+          description: Auditorium found.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags:
+        - Auditoriums
+      summary: Update an auditorium
+      description: Shrinking the grid below an existing seat returns `LAYOUT_CONFLICT`.
+      requestBody:
+        content:
+          application/json:
+            example:
+              width: 14
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Auditorium updated.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Duplicate name or layout conflict.
+          content:
+            application/json:
+              examples:
+                duplicate:
+                  summary: Duplicate name
+                  value:
+                    success: false
+                    error:
+                      code: DUPLICATE_RESOURCE
+                      message: Auditorium name already exists in cinema.
+                      details: null
+                    meta:
+                      requestId: req-abc123
+                layout:
+                  summary: Resize would leave seats outside the grid
+                  value:
+                    success: false
+                    error:
+                      code: LAYOUT_CONFLICT
+                      message: Resize would leave existing seats outside the auditorium grid.
+                      details: null
+                    meta:
+                      requestId: req-abc123
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+    delete:
+      tags:
+        - Auditoriums
+      summary: Delete an auditorium
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: Auditorium deleted.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Auditorium still contains seats or showtimes.
+          content:
+            application/json:
+              example:
+                success: false
+                error:
+                  code: RESOURCE_IN_USE
+                  message: Auditorium contains seats or showtimes and cannot be deleted.
+                  details: null
+                meta:
+                  requestId: req-abc123
+  /auditoriums/{auditoriumId}/seats:
+    get:
+      tags:
+        - Seats
+      summary: List seats in an auditorium
+      responses:
+        '200':
+          description: Seats listed successfully.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags:
+        - Seats
+      summary: Create a seat in an auditorium
+      requestBody:
+        content:
+          application/json:
+            example:
+              rowNo: 2
+              colNo: 3
+              type: vip
+      security:
+        - bearerAuth: []
+      responses:
+        '201':
+          description: Seat created.
+          headers:
+            Location:
+              description: URL of the created seat.
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Seat overlaps an existing seat, including a couple seat cell.
+          content:
+            application/json:
+              example:
+                success: false
+                error:
+                  code: SEAT_OVERLAP
+                  message: The seat overlaps an existing seat (including a couple seat cell).
+                  details: null
+                meta:
+                  requestId: req-abc123
+        '422':
+          description: Seat coordinates exceed the auditorium grid.
+          content:
+            application/json:
+              example:
+                success: false
+                error:
+                  code: SEAT_OUT_OF_BOUNDS
+                  message: Seat coordinates exceed the auditorium grid boundaries.
+                  details: null
+                meta:
+                  requestId: req-abc123
+  /auditoriums/{auditoriumId}/seats/layout:
+    get:
+      tags:
+        - Seats
+      summary: Get the complete seat layout
+      description: Returns the full grid (max 10,000 seats) instead of a paginated list.
+      responses:
+        '200':
+          description: Seat layout found.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags:
+        - Seats
+      summary: Replace the complete seat layout
+      description: Deletes and re-inserts all seats atomically. Never partially applies.
+      requestBody:
+        content:
+          application/json:
+            example:
+              seats:
+                - rowNo: 1
+                  colNo: 1
+                  type: regular
+                - rowNo: 1
+                  colNo: 11
+                  type: couple
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Layout replaced successfully.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Seat overlap.
+          content:
+            application/json:
+              example:
+                success: false
+                error:
+                  code: SEAT_OVERLAP
+                  message: The seat overlaps an existing seat (including a couple seat cell).
+                  details: null
+                meta:
+                  requestId: req-abc123
+        '422':
+          description: Invalid layout, duplicate coordinates, or out-of-grid seats.
+          content:
+            application/json:
+              examples:
+                duplicate:
+                  summary: Duplicate seat coordinates
+                  value:
+                    success: false
+                    error:
+                      code: VALIDATION_ERROR
+                      message: Duplicate seat coordinates in layout.
+                      details:
+                        - field: seats
+                          message: Duplicate seat at row 1, col 1.
+                    meta:
+                      requestId: req-abc123
+                bounds:
+                  summary: Seat outside the grid
+                  value:
+                    success: false
+                    error:
+                      code: SEAT_OUT_OF_BOUNDS
+                      message: Seat coordinates exceed the auditorium grid boundaries.
+                      details: null
+                    meta:
+                      requestId: req-abc123
+  /seats/{seatId}:
+    patch:
+      tags:
+        - Seats
+      summary: Update a seat
+      requestBody:
+        content:
+          application/json:
+            example:
+              type: vip
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Seat updated.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Seat overlap.
+          content:
+            application/json:
+              example:
+                success: false
+                error:
+                  code: SEAT_OVERLAP
+                  message: The seat overlaps an existing seat (including a couple seat cell).
+                  details: null
+                meta:
+                  requestId: req-abc123
+        '422':
+          description: Seat coordinates exceed the auditorium grid.
+          content:
+            application/json:
+              example:
+                success: false
+                error:
+                  code: SEAT_OUT_OF_BOUNDS
+                  message: Seat coordinates exceed the auditorium grid boundaries.
+                  details: null
+                meta:
+                  requestId: req-abc123
+    delete:
+      tags:
+        - Seats
+      summary: Delete a seat
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: Seat deleted.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Seat is referenced by bookings or holds.
+          content:
+            application/json:
+              example:
+                success: false
+                error:
+                  code: RESOURCE_IN_USE
+                  message: Seat is referenced by bookings or holds.
+                  details: null
+                meta:
+                  requestId: req-abc123
+  /seat-prices:
+    get:
+      tags:
+        - Seat Prices
+      summary: List seat prices
+      description: Returns all configured seat prices by showtime format and seat type.
+      responses:
+        '200':
+          description: Seat prices listed successfully.
+          content:
+            application/json:
+              example:
+                success: true
+                data:
+                  - format: 2D
+                    seatType: couple
+                    price: 120000
+                  - format: 2D
+                    seatType: regular
+                    price: 70000
+                  - format: 2D
+                    seatType: vip
+                    price: 95000
+                meta: null
+  /seat-prices/{format}/{seatType}:
+    get:
+      tags:
+        - Seat Prices
+      summary: Get the price for a format and seat type
+      responses:
+        '200':
+          description: Seat price found.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags:
+        - Seat Prices
+      summary: Set the price for a format and seat type
+      requestBody:
+        content:
+          application/json:
+            example:
+              price: 80000
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Seat price updated.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+  /genres:
+    get:
+      tags:
+        - Genres
+      summary: List genres
+      description: Returns a paginated list of genres.
+      parameters:
+        - name: search
+          in: query
+          description: Case-insensitive search by genre name.
+      responses:
+        '200':
+          description: Genres listed successfully.
+          content:
+            application/json:
+              example:
+                success: true
+                data:
+                  - id: 00000000-0000-4000-8000-000000000051
+                    name: Action
+                    createdAt: 2026-11-30T10:00:00Z
+                meta:
+                  pagination:
+                    page: 1
+                    limit: 20
+                    totalItems: 1
+                    totalPages: 1
+        '400':
+          $ref: '#/components/responses/BadRequest'
+    post:
+      tags:
+        - Genres
+      summary: Create a genre
+      description: Creates a new genre. Admin-only in the frozen contract; auth wiring may be added later.
+      requestBody:
+        content:
+          application/json:
+            example:
+              name: Action
+      security:
+        - bearerAuth: []
+      responses:
+        '201':
+          description: Genre created.
+          headers:
+            Location:
+              description: URL of the created genre.
+              schema:
+                type: string
+          content:
+            application/json:
+              example:
+                success: true
+                data:
+                  id: 00000000-0000-4000-8000-000000000051
+                  name: Action
+                  createdAt: 2026-11-30T10:00:00Z
+                meta: null
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+  /genres/{genreId}:
+    get:
+      tags:
+        - Genres
+      summary: Get a genre by ID
+      responses:
+        '200':
+          description: Genre found.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags:
+        - Genres
+      summary: Update a genre
+      requestBody:
+        content:
+          application/json:
+            example:
+              name: Adventure
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Genre updated.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+    delete:
+      tags:
+        - Genres
+      summary: Delete a genre
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: Genre deleted.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Genre is referenced by another resource.
+          content:
+            application/json:
+              example:
+                success: false
+                error:
+                  code: RESOURCE_IN_USE
+                  message: Genre is linked to one or more movies.
+                  details: null
+                meta:
+                  requestId: req-abc123
+  /auth/register:
+    post:
+      tags:
+        - Auth
+      summary: Register a customer account
+      description: |
+        Creates `core.users`, `core.user_profiles`, `auth.accounts` and a `customer`
+        role in one transaction, then emails a verification link. The account cannot
+        log in until the email is verified. Rate limited per IP.
+      requestBody:
+        content:
+          application/json:
+            example:
+              email: customer@example.com
+              password: Passw0rd!
+              fullName: Nguyen Van A
+              phoneNumber: '0901234567'
+      responses:
+        '201':
+          description: Account created; verification email sent.
+        '409':
+          description: '`DUPLICATE_RESOURCE` - the email is already registered.'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /auth/login:
+    post:
+      tags:
+        - Auth
+      summary: Log in with email and password
+      description: |
+        Returns a 15-minute access token and sets the `refreshToken` cookie
+        (`HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth`). Failed attempts are
+        rate limited per IP.
+      requestBody:
+        content:
+          application/json:
+            example:
+              email: admin@cinema.local
+              password: Admin@123456
+      responses:
+        '200':
+          description: Logged in.
+          headers:
+            Set-Cookie:
+              description: HttpOnly refreshToken cookie scoped to /api/v1/auth.
+              schema:
+                type: string
+          content:
+            application/json:
+              example:
+                success: true
+                data:
+                  accessToken: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
+                  tokenType: Bearer
+                  expiresIn: 900
+                meta: null
+        '401':
+          description: '`INVALID_CREDENTIALS` - unknown email or wrong password.'
+        '403':
+          description: '`EMAIL_NOT_VERIFIED` or `ACCOUNT_LOCKED`.'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /auth/refresh:
+    post:
+      tags:
+        - Auth
+      summary: Rotate the refresh token and issue a new access token
+      description: |
+        Reads the `refreshToken` cookie. The presented token is single use: a new one
+        is set in the same family. Presenting an already used token is treated as
+        theft and revokes the whole family (`TOKEN_REVOKED`). Requires an `Origin`
+        (or `Referer`) from `CORS_ORIGIN`.
+      security:
+        - refreshCookie: []
+      responses:
+        '200':
+          description: New access token; the refresh cookie is rotated.
+          headers:
+            Set-Cookie:
+              description: HttpOnly refreshToken cookie scoped to /api/v1/auth.
+              schema:
+                type: string
+        '401':
+          description: '`INVALID_REFRESH_TOKEN` (missing, unknown or expired) or `TOKEN_REVOKED` (reuse, logout, password change, lock).'
+        '403':
+          description: '`FORBIDDEN` - untrusted Origin.'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /auth/logout:
+    post:
+      tags:
+        - Auth
+      summary: Log out
+      description: Clears the cookie and revokes its refresh token family when a cookie is present. Requires a trusted Origin.
+      security:
+        - {}
+        - refreshCookie: []
+      responses:
+        '204':
+          description: Logged out.
+          headers:
+            Set-Cookie:
+              description: HttpOnly refreshToken cookie scoped to /api/v1/auth.
+              schema:
+                type: string
+        '403':
+          description: '`FORBIDDEN` - untrusted Origin.'
+  /auth/verify-email:
+    post:
+      tags:
+        - Auth
+      summary: Verify an email address
+      responses:
+        '200':
+          description: Email verified.
+        '422':
+          description: '`INVALID_TOKEN` (used, expired or unknown) or `VALIDATION_ERROR`.'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /auth/resend-verification:
+    post:
+      tags:
+        - Auth
+      summary: Resend the verification email
+      description: Always returns 202 so the response does not reveal whether the email exists.
+      responses:
+        '202':
+          description: Request accepted.
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /auth/forgot-password:
+    post:
+      tags:
+        - Auth
+      summary: Request a password reset email
+      description: Always returns 202 so the response does not reveal whether the email exists. The link is valid for 30 minutes.
+      responses:
+        '202':
+          description: Request accepted.
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /auth/reset-password:
+    post:
+      tags:
+        - Auth
+      summary: Reset the password with an emailed token
+      description: Sets the new password and revokes every refresh token of the account.
+      responses:
+        '204':
+          description: Password reset; all sessions signed out.
+        '422':
+          description: '`INVALID_TOKEN` or `VALIDATION_ERROR` (password policy).'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /auth/change-password:
+    post:
+      tags:
+        - Auth
+      summary: Change the password of the current user
+      description: Revokes every refresh token of the account, including the current session; the client must log in again.
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: Password changed; all sessions signed out.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          description: '`INVALID_CREDENTIALS` (wrong current password) or `VALIDATION_ERROR`.'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /auth/me:
+    get:
+      tags:
+        - Auth
+      summary: Current user profile
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Profile of the authenticated user. Sent with `Cache-Control - no-store`.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /users:
+    get:
+      tags:
+        - Users
+      summary: List accounts
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: search
+          in: query
+          description: Case-insensitive match on email or full name.
+      responses:
+        '200':
+          description: Accounts listed.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /users/{userId}:
+    get:
+      tags:
+        - Users
+      summary: Get an account
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Account found.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /users/{userId}/role:
+    put:
+      tags:
+        - Users
+      summary: Assign a role and cinema scope
+      description: |
+        `staff` and `manager` require `cinemaId`; `customer` and `admin` must not have
+        one. The new role is applied to access tokens issued from the next login or
+        refresh. Administrators cannot change their own role.
+      security:
+        - bearerAuth: []
+      requestBody:
+        content:
+          application/json:
+            example:
+              role: manager
+              cinemaId: 00000000-0000-4000-8000-000000000010
+      responses:
+        '200':
+          description: Role updated.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+  /users/{userId}/lock:
+    post:
+      tags:
+        - Users
+      summary: Lock an account
+      description: Blocks login and revokes every refresh token of the account. Administrators cannot lock themselves.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Account locked.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /users/{userId}/unlock:
+    post:
+      tags:
+        - Users
+      summary: Unlock an account
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Account unlocked.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: 15-minute access token from /auth/login or /auth/refresh.
+    refreshCookie:
+      type: apiKey
+      in: cookie
+      name: refreshToken
+      description: HttpOnly rotating refresh token, sent only to /api/v1/auth.
+  responses:
+    BadRequest:
+      description: Invalid request format or parameters.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    NotFound:
+      description: Resource not found.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    BookingContactNotFound:
+      description: Không tìm thấy vé hoặc thông tin tra cứu không chính xác.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Conflict:
+      description: Resource conflict.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    UnprocessableContent:
+      description: Semantic validation failed.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Unauthorized:
+      description: '`UNAUTHORIZED` (missing or invalid access token) or `TOKEN_EXPIRED`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Forbidden:
+      description: '`FORBIDDEN` - the role lacks the required permission.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    TooManyRequests:
+      description: '`RATE_LIMIT_EXCEEDED`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'

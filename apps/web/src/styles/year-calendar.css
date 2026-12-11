@@ -1,0 +1,106 @@
+.year-calendar {
+  width: 100%;
+  border: 1px solid #d8e1ed;
+  border-radius: 0.75rem;
+  overflow: hidden;
+  color: #172c49;
+  background: #f8fafc;
+}
+
+.year-calendar__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.25rem 0.45rem;
+  font-size: 0.875rem;
+  background: #eef4fd;
+}
+
+.year-calendar__header button {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 0.375rem;
+}
+
+.year-calendar__months {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.65rem;
+  padding: 0.65rem;
+}
+
+.year-calendar__month {
+  min-width: 0;
+  border: 1px solid #d8e1ed;
+  border-radius: 0.45rem;
+  overflow: hidden;
+}
+
+.year-calendar__month h3 {
+  margin: 0;
+  padding: 0.3rem;
+  text-align: center;
+  background: #eef4fd;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.year-calendar__days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.2rem;
+  padding: 0.4rem;
+}
+
+.year-calendar__weekday {
+  padding: 0.2rem 0;
+  text-align: center;
+  color: #526783;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.year-calendar__day {
+  min-height: 1.65rem;
+  border: 1px solid #e1e7ef;
+  border-radius: 0.35rem;
+  color: #172c49;
+  background: #fff;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.year-calendar__day[data-past='true'] {
+  background: #eceff3;
+  color: #526174;
+}
+
+.year-calendar button:enabled:hover {
+  box-shadow: inset 0 0 0 1px #4376ce;
+}
+
+.year-calendar button:focus-visible {
+  outline: 2px solid #174998;
+  outline-offset: 1px;
+}
+
+.year-calendar__day[aria-pressed='true'] {
+  color: #fff;
+  background: #1859c7;
+  border-color: #1859c7;
+  font-weight: 700;
+}
+
+@media (max-width: 850px) {
+  .year-calendar__months {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 420px) {
+  .year-calendar__months {
+    grid-template-columns: 1fr;
+  }
+}

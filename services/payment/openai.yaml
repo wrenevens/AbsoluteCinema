@@ -1,215 +1,1290 @@
 openapi: 3.1.0
 info:
   title: AbsoluteCinema Payment Service
-  version: 0.1.0-draft
-  description: |
-    Draft OpenAPI spec for the Payment service.
-    This implementation exposes health endpoints and internal simulated capture and refund operations.
+  version: 1.1.0
+  description: 'Bank-backed Payment API. Integer VND; idempotency keys are UUIDs. Durable callbacks:
+    PaymentSucceeded, PaymentExpired, PaymentCancelled, RefundSucceeded. HMAC-SHA256 over
+    timestamp.eventId.rawBody, X-Webhook-Signature v1=<hex>; event IDs survive retry. Delivery is
+    paused explicitly until Core is hosted. Local simulation is a separately selected
+    development-only adapter.'
 servers:
-  - url: http://localhost:3001
-    description: Local development
-tags:
-  - name: Health
-    description: Service health endpoints
-  - name: Payments
-    description: Planned payment endpoints (draft)
-
-paths:
-  /api/v1/internal/simulated-payments/{bookingId}:
-    put:
-      tags:
-        - Payments
-      summary: Capture a simulated payment
-      parameters:
-        - &a1
-          name: bookingId
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
-        - name: X-Service-Key
-          in: header
-          required: true
-          schema: &a2
-            type: string
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              required:
-                - amount
-                - expiresAt
-              properties:
-                amount: &a3
-                  type: integer
-                expiresAt:
-                  type: string
-                  format: date-time
-      responses:
-        '200':
-          description: Successful request
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                  - success
-                  - data
-                  - meta
-                properties:
-                  success:
-                    const: true
-                  data:
-                    type: object
-                    additionalProperties: false
-                    required:
-                      - status
-                    properties:
-                      status:
-                        const: succeeded
-                  meta:
-                    type: 'null'
-        '401':
-          description: Invalid service credentials
-        '404':
-          description: Payment not found
-        '409':
-          description: Conflicting amount or expired checkout
-        '422':
-          description: Invalid payment input
-  /api/v1/internal/simulated-payments/{bookingId}/refund:
-    put:
-      tags:
-        - Payments
-      summary: Record a simulated refund
-      parameters:
-        - *a1
-        - name: X-Service-Key
-          in: header
-          required: true
-          schema: *a2
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              required:
-                - amount
-              properties:
-                amount: *a3
-      responses:
-        '200':
-          description: Successful request
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                  - success
-                  - data
-                  - meta
-                properties:
-                  success:
-                    const: true
-                  data:
-                    type: object
-                    additionalProperties: false
-                    required:
-                      - status
-                    properties:
-                      status:
-                        const: refunded
-                  meta:
-                    type: 'null'
-        '401':
-          description: Invalid service credentials
-        '404':
-          description: Payment not found
-        '409':
-          description: Conflicting amount or expired checkout
-        '422':
-          description: Invalid payment input
-  /health:
-    get:
-      tags: [Health]
-      summary: Liveness check
-      responses:
-        '200':
-          description: Service is alive.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HealthResponse'
-  /ready:
-    get:
-      tags: [Health]
-      summary: Readiness check
-      responses:
-        '200':
-          description: Service is ready.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HealthResponse'
-        '503':
-          description: Dependency not ready.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-
+  - url: https://absolutecinema-payments.onrender.com
+  - url: /
+    description: Current service instance, including local development
 components:
+  securitySchemes:
+    ServiceToken:
+      type: http
+      scheme: bearer
+      bearerFormat: Ed25519 JWT; iss=core-service, sub=absolute-cinema-core, aud=payment-service,
+        TTL<=60s; required scope per operation
+    WorkerKey:
+      type: apiKey
+      in: header
+      name: X-Worker-Key
+    SimulatorKey:
+      type: apiKey
+      in: header
+      name: X-Service-Key
   schemas:
-    HealthResponse:
+    Payment:
       type: object
-      additionalProperties: false
-      required: [success, data, meta]
       properties:
-        success:
+        id:
+          type: string
+          format: uuid
+        bookingId:
+          type: string
+          format: uuid
+        amount:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+        currency:
+          type: string
+          enum:
+            - VND
+        status:
+          type: string
+          enum:
+            - pending
+            - succeeded
+            - expired
+            - cancelled
+        expiresAt:
+          type: string
+        createdAt:
+          type: string
+        cancelRequested:
           type: boolean
-          const: true
-        data:
-          type: object
-          additionalProperties: false
-          required: [status, service]
+        provider:
+          type: string
+          enum:
+            - ap-bank
+        providerReference:
+          type: string
+          format: uuid
+        bank:
+          type:
+            - object
+            - 'null'
           properties:
+            id:
+              type: string
+              format: uuid
             status:
               type: string
-              example: ok
-            service:
+            amount:
               type: string
-              example: payment-service
-        meta:
-          type: 'null'
-    ErrorResponse:
+            currency:
+              type: string
+            description:
+              type: string
+            expiresAt:
+              type: string
+            journalId:
+              type:
+                - string
+                - 'null'
+              format: uuid
+          required:
+            - status
+        succeededAt:
+          type:
+            - string
+            - 'null'
+        qr:
+          type:
+            - object
+            - 'null'
+          properties:
+            payload:
+              type: string
+            bankUrl:
+              type: string
+              format: uri
+          required:
+            - payload
+            - bankUrl
+      required:
+        - id
+        - bookingId
+        - amount
+        - currency
+        - status
+        - expiresAt
+        - createdAt
+        - cancelRequested
+        - provider
+        - providerReference
+        - bank
+        - succeededAt
+        - qr
+    Refund:
       type: object
-      additionalProperties: false
-      required: [success, error, meta]
+      properties:
+        id:
+          type: string
+          format: uuid
+        paymentId:
+          type: string
+          format: uuid
+        bookingId:
+          type: string
+          format: uuid
+        amount:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+        currency:
+          type: string
+          enum:
+            - VND
+        status:
+          type: string
+          enum:
+            - pending
+            - succeeded
+        createdAt:
+          type: string
+        succeededAt:
+          type:
+            - string
+            - 'null'
+      required:
+        - id
+        - paymentId
+        - bookingId
+        - amount
+        - currency
+        - status
+        - createdAt
+        - succeededAt
+    Error:
+      type: object
       properties:
         success:
           type: boolean
-          const: false
+          enum:
+            - false
         error:
           type: object
-          additionalProperties: false
-          required: [code, message, details]
           properties:
             code:
               type: string
             message:
               type: string
-            details:
-              nullable: true
+            details: {}
+          required:
+            - code
+            - message
         meta:
           type: object
-          additionalProperties: false
-          required: [requestId]
           properties:
             requestId:
-              type: [string, 'null']
+              type:
+                - string
+                - 'null'
+          required:
+            - requestId
+      required:
+        - success
+        - error
+        - meta
+  parameters: {}
+paths:
+  /api/v1/payments:
+    post:
+      operationId: post__api_v1_payments
+      summary: payments:create — /api/v1/payments
+      description: 'Service JWT scope required: payments:create'
+      security:
+        - ServiceToken: []
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          required: true
+          name: Idempotency-Key
+          in: header
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                bookingId:
+                  type: string
+                  format: uuid
+                amount:
+                  type: integer
+                  minimum: 1
+                  maximum: 2147483647
+                currency:
+                  type: string
+                  enum:
+                    - VND
+                description:
+                  type: string
+                  minLength: 1
+                  maxLength: 100
+                expiresAt:
+                  type: string
+                  format: date-time
+              required:
+                - bookingId
+                - amount
+                - currency
+                - description
+                - expiresAt
+              additionalProperties: false
+      responses:
+        '201':
+          description: Successful request
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    enum:
+                      - true
+                  data:
+                    $ref: '#/components/schemas/Payment'
+                  meta:
+                    type: 'null'
+                required:
+                  - success
+                  - data
+                  - meta
+        '400':
+          description: Malformed JSON, path or idempotency key
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, expired or invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Insufficient scope or forbidden origin
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Resource unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Idempotency or state conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '413':
+          description: Body exceeds 16 KiB
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Invalid business input
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Rate limit exceeded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Unexpected server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: Invalid Bank response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Dependency temporarily unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/payments/{id}:
+    get:
+      operationId: get__api_v1_payments_id_
+      summary: payments:read — /api/v1/payments/{id}
+      description: 'Service JWT scope required: payments:read'
+      security:
+        - ServiceToken: []
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          required: true
+          name: id
+          in: path
+      responses:
+        '200':
+          description: Successful request
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    enum:
+                      - true
+                  data:
+                    $ref: '#/components/schemas/Payment'
+                  meta:
+                    type: 'null'
+                required:
+                  - success
+                  - data
+                  - meta
+        '400':
+          description: Malformed JSON, path or idempotency key
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, expired or invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Insufficient scope or forbidden origin
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Resource unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Idempotency or state conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '413':
+          description: Body exceeds 16 KiB
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Invalid business input
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Rate limit exceeded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Unexpected server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: Invalid Bank response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Dependency temporarily unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/payments/{id}/sync:
+    post:
+      operationId: post__api_v1_payments_id_sync
+      summary: payments:write — /api/v1/payments/{id}/sync
+      description: 'Service JWT scope required: payments:write'
+      security:
+        - ServiceToken: []
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          required: true
+          name: id
+          in: path
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: {}
+              additionalProperties: false
+      responses:
+        '200':
+          description: Successful request
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    enum:
+                      - true
+                  data:
+                    $ref: '#/components/schemas/Payment'
+                  meta:
+                    type: 'null'
+                required:
+                  - success
+                  - data
+                  - meta
+        '400':
+          description: Malformed JSON, path or idempotency key
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, expired or invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Insufficient scope or forbidden origin
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Resource unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Idempotency or state conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '413':
+          description: Body exceeds 16 KiB
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Invalid business input
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Rate limit exceeded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Unexpected server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: Invalid Bank response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Dependency temporarily unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/payments/{id}/cancel:
+    post:
+      operationId: post__api_v1_payments_id_cancel
+      summary: payments:write — /api/v1/payments/{id}/cancel
+      description: 'Service JWT scope required: payments:write'
+      security:
+        - ServiceToken: []
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          required: true
+          name: id
+          in: path
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: {}
+              additionalProperties: false
+      responses:
+        '200':
+          description: Successful request
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    enum:
+                      - true
+                  data:
+                    $ref: '#/components/schemas/Payment'
+                  meta:
+                    type: 'null'
+                required:
+                  - success
+                  - data
+                  - meta
+        '400':
+          description: Malformed JSON, path or idempotency key
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, expired or invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Insufficient scope or forbidden origin
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Resource unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Idempotency or state conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '413':
+          description: Body exceeds 16 KiB
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Invalid business input
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Rate limit exceeded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Unexpected server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: Invalid Bank response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Dependency temporarily unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/payments/{id}/refunds:
+    post:
+      operationId: post__api_v1_payments_id_refunds
+      summary: refunds:create — /api/v1/payments/{id}/refunds
+      description: 'Service JWT scope required: refunds:create'
+      security:
+        - ServiceToken: []
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          required: true
+          name: id
+          in: path
+        - schema:
+            type: string
+            format: uuid
+          required: true
+          name: Idempotency-Key
+          in: header
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                amount:
+                  type: integer
+                  minimum: 1
+                  maximum: 2147483647
+                reason:
+                  type: string
+                  minLength: 3
+                  maxLength: 200
+              required:
+                - amount
+                - reason
+              additionalProperties: false
+      responses:
+        '202':
+          description: Successful request
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    enum:
+                      - true
+                  data:
+                    $ref: '#/components/schemas/Refund'
+                  meta:
+                    type: 'null'
+                required:
+                  - success
+                  - data
+                  - meta
+        '400':
+          description: Malformed JSON, path or idempotency key
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, expired or invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Insufficient scope or forbidden origin
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Resource unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Idempotency or state conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '413':
+          description: Body exceeds 16 KiB
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Invalid business input
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Rate limit exceeded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Unexpected server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: Invalid Bank response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Dependency temporarily unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/refunds/{id}:
+    get:
+      operationId: get__api_v1_refunds_id_
+      summary: payments:read — /api/v1/refunds/{id}
+      description: 'Service JWT scope required: payments:read'
+      security:
+        - ServiceToken: []
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          required: true
+          name: id
+          in: path
+      responses:
+        '200':
+          description: Successful request
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    enum:
+                      - true
+                  data:
+                    $ref: '#/components/schemas/Refund'
+                  meta:
+                    type: 'null'
+                required:
+                  - success
+                  - data
+                  - meta
+        '400':
+          description: Malformed JSON, path or idempotency key
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, expired or invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Insufficient scope or forbidden origin
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Resource unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Idempotency or state conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '413':
+          description: Body exceeds 16 KiB
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Invalid business input
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Rate limit exceeded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Unexpected server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: Invalid Bank response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Dependency temporarily unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/internal/simulated-payments/{bookingId}:
+    put:
+      operationId: captureSimulatedPayment
+      summary: Capture a payment in local simulator mode
+      security:
+        - SimulatorKey: []
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          required: true
+          name: bookingId
+          in: path
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                amount:
+                  type: integer
+                  minimum: 0
+                  maximum: 2147483647
+                expiresAt:
+                  type: string
+                  format: date-time
+              required:
+                - amount
+                - expiresAt
+              additionalProperties: false
+      responses:
+        '200':
+          description: Successful request
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    enum:
+                      - true
+                  data:
+                    type: object
+                    properties:
+                      status:
+                        type: string
+                        enum:
+                          - succeeded
+                    required:
+                      - status
+                  meta:
+                    type: 'null'
+                required:
+                  - success
+                  - data
+                  - meta
+        '400':
+          description: Malformed JSON, path or idempotency key
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, expired or invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Insufficient scope or forbidden origin
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Resource unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Idempotency or state conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '413':
+          description: Body exceeds 16 KiB
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Invalid business input
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Rate limit exceeded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Unexpected server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: Invalid Bank response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Dependency temporarily unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/internal/simulated-payments/{bookingId}/refund:
+    put:
+      operationId: refundSimulatedPayment
+      summary: Refund a simulator capture
+      security:
+        - SimulatorKey: []
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          required: true
+          name: bookingId
+          in: path
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                amount:
+                  type: integer
+                  minimum: 0
+                  maximum: 2147483647
+              required:
+                - amount
+              additionalProperties: false
+      responses:
+        '200':
+          description: Successful request
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    enum:
+                      - true
+                  data:
+                    type: object
+                    properties:
+                      status:
+                        type: string
+                        enum:
+                          - refunded
+                    required:
+                      - status
+                  meta:
+                    type: 'null'
+                required:
+                  - success
+                  - data
+                  - meta
+        '400':
+          description: Malformed JSON, path or idempotency key
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, expired or invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Insufficient scope or forbidden origin
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Resource unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Idempotency or state conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '413':
+          description: Body exceeds 16 KiB
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Invalid business input
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Rate limit exceeded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Unexpected server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: Invalid Bank response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Dependency temporarily unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/internal/jobs/run:
+    post:
+      operationId: runWorkerPass
+      summary: Request one authenticated worker pass
+      security:
+        - WorkerKey: []
+      responses:
+        '202':
+          description: Successful request
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    enum:
+                      - true
+                  data:
+                    type: object
+                    properties:
+                      accepted:
+                        type: boolean
+                        enum:
+                          - true
+                    required:
+                      - accepted
+                  meta:
+                    type: 'null'
+                required:
+                  - success
+                  - data
+                  - meta
+        '400':
+          description: Malformed JSON, path or idempotency key
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Missing, expired or invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Insufficient scope or forbidden origin
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Resource unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Idempotency or state conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '413':
+          description: Body exceeds 16 KiB
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Invalid business input
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Rate limit exceeded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Unexpected server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: Invalid Bank response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Dependency temporarily unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /health:
+    get:
+      operationId: getHealth
+      security: []
+      summary: Process health
+      responses:
+        '200':
+          description: Successful request
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    enum:
+                      - true
+                  data:
+                    type: object
+                    properties:
+                      service:
+                        type: string
+                        enum:
+                          - absolute-cinema-payments
+                      version:
+                        type: string
+                      runtime:
+                        type: string
+                        enum:
+                          - typescript-express-knex
+                    required:
+                      - service
+                      - version
+                      - runtime
+                  meta:
+                    type: 'null'
+                required:
+                  - success
+                  - data
+                  - meta
+  /ready:
+    get:
+      operationId: getReadiness
+      security: []
+      summary: PostgreSQL readiness
+      responses:
+        '200':
+          description: Successful request
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    enum:
+                      - true
+                  data:
+                    type: object
+                    properties:
+                      status:
+                        type: string
+                        enum:
+                          - ready
+                    required:
+                      - status
+                  meta:
+                    type: 'null'
+                required:
+                  - success
+                  - data
+                  - meta
+        '503':
+          description: Dependency temporarily unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+webhooks: {}

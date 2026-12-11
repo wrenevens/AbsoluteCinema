@@ -16,8 +16,9 @@ type ReceiptRow = {
   status: string;
   showtimeStatus: string;
   holdExpiresAt: Date;
+  cancelRequested: boolean;
   ticketStatus: 'pending' | 'valid' | 'expired' | 'cancelled';
-  paymentStatus: 'pending' | 'paid' | 'unconfirmed';
+  paymentStatus: 'pending' | 'paid' | 'unconfirmed' | 'reconciling';
   refundStatus: 'pending' | 'refunded' | null;
   seats: { rowNo: number; colNo: number }[];
   combos: { name: string; quantity: number }[];
@@ -31,6 +32,7 @@ function bookingDetails(db: Knex) {
     .join('core.cinemas as c', 'c.id', 'b.cinema_id')
     .leftJoin('core.auditoriums as a', 'a.id', 'st.auditorium_id')
     .leftJoin('core.booking_refunds as r', 'r.booking_id', 'b.id')
+    .leftJoin('core.booking_payments as pay', 'pay.booking_id', 'b.id')
     .select<ReceiptRow[]>({
       id: 'b.id',
       bookingCode: 'b.code',
@@ -48,15 +50,20 @@ function bookingDetails(db: Knex) {
     .select(
       db.raw(`
       statement_timestamp() as "serverTime",
+      coalesce(pay.cancel_requested, false) as "cancelRequested",
       case
         when b.status = 'cancelled' or st.status = 'cancelled' then 'cancelled'
         when b.status in ('paid', 'checked_in') and st.end_time <= statement_timestamp() then 'expired'
         when b.status in ('paid', 'checked_in') then 'valid'
+        when b.status = 'pending' and pay.status in ('requested', 'pending', 'reconciliation_pending') then 'pending'
         when b.status = 'expired' or b.hold_expires_at <= statement_timestamp() then 'expired'
         else 'pending'
       end as "ticketStatus",
       case
         when b.paid_at is not null then 'paid'
+        when b.status = 'pending' and pay.status in ('requested', 'pending', 'reconciliation_pending')
+          and (b.hold_expires_at <= statement_timestamp() or pay.status = 'reconciliation_pending'
+            or pay.cancel_requested) then 'reconciling'
         when b.status = 'pending' and b.hold_expires_at > statement_timestamp()
           and st.status <> 'cancelled' then 'pending'
         else 'unconfirmed'
@@ -89,7 +96,16 @@ export function bookingContactMatch(proof: BookingContactProof) {
 }
 
 function toReceipt(row: ReceiptRow, policy: Policy) {
-  const { status, showtimeStatus, holdExpiresAt, startsAt, endsAt, serverTime, ...details } = row;
+  const {
+    status,
+    showtimeStatus,
+    holdExpiresAt,
+    cancelRequested,
+    startsAt,
+    endsAt,
+    serverTime,
+    ...details
+  } = row;
   const deadline = cancellationDeadline(
     { status, hold_expires_at: holdExpiresAt },
     { status: showtimeStatus, start_time: startsAt },
@@ -100,7 +116,7 @@ function toReceipt(row: ReceiptRow, policy: Policy) {
     startsAt: startsAt.toISOString(),
     endsAt: endsAt.toISOString(),
     serverTime: serverTime.toISOString(),
-    canCancel: deadline !== null && serverTime < deadline,
+    canCancel: !cancelRequested && deadline !== null && serverTime < deadline,
     cancelUntil: deadline?.toISOString() ?? null,
   };
 }

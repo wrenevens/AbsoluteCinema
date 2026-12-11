@@ -7,11 +7,11 @@ import { parseOrThrow } from '../../http/validation.js';
 import { authorize, scopeToCinema } from '../../middleware/auth.js';
 import type { BookingService } from './booking.service.js';
 
-const pagination = z.strictObject({
+export const operationsPagination = z.strictObject({
   page: z.coerce.number().int().min(1).max(1_000_000).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20),
 });
-const bookingQuery = pagination.extend({
+export const bookingQuery = operationsPagination.extend({
   cinemaId: z.uuid().optional(),
   showtimeId: z.uuid().optional(),
   status: z.enum(['pending', 'paid', 'checked_in', 'cancelled', 'expired']).optional(),
@@ -22,8 +22,8 @@ const bookingQuery = pagination.extend({
     .regex(/^[0-9A-HJKMNP-TV-Z]{10}$/)
     .optional(),
 });
-const showtimeParams = z.object({ cinemaId: z.uuid(), showtimeId: z.uuid() });
-const bookingParams = z.object({ bookingId: z.uuid() });
+export const showtimeParams = z.object({ cinemaId: z.uuid(), showtimeId: z.uuid() });
+export const bookingParams = z.object({ bookingId: z.uuid() });
 
 function bookingRows(db: Knex) {
   return db('core.bookings as b')
@@ -31,7 +31,10 @@ function bookingRows(db: Knex) {
     .join('core.movies as m', 'm.id', 'st.movie_id');
 }
 
-async function listPage(base: Knex.QueryBuilder, { page, limit }: z.infer<typeof pagination>) {
+async function listPage(
+  base: Knex.QueryBuilder,
+  { page, limit }: z.infer<typeof operationsPagination>,
+) {
   const count = await base
     .clone()
     .clearSelect()
@@ -84,6 +87,8 @@ function operationalRows(db: Knex, cinemaId?: string) {
 
 function operationalStatus(db: Knex) {
   return db.raw(`CASE WHEN b.status = 'pending' AND b.hold_expires_at <= statement_timestamp()
+    AND NOT EXISTS (SELECT 1 FROM core.booking_payments pay WHERE pay.booking_id = b.id
+      AND pay.status IN ('requested', 'pending', 'reconciliation_pending'))
     THEN 'expired' ELSE b.status END`);
 }
 
@@ -164,7 +169,7 @@ export function createBookingOperationsRouter(
     scopeToCinema(),
     async (req, res) => {
       const { cinemaId, showtimeId } = parseOrThrow(showtimeParams, req.params, 400);
-      const query = parseOrThrow(pagination, req.query, 400);
+      const query = parseOrThrow(operationsPagination, req.query, 400);
       const showtime = await db('core.showtimes')
         .where({ id: showtimeId, cinema_id: cinemaId })
         .first('id');

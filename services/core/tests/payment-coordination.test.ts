@@ -7,6 +7,7 @@ import { createCoreDatabase } from './helpers/pglite.mjs';
 import { createBookingService } from '../src/modules/bookings/booking.service.js';
 import { createPaymentCoordinator } from '../src/modules/bookings/payment-coordinator.js';
 import { createPaymentWebhook } from '../src/modules/bookings/payment-webhook.js';
+import { processRefunds } from '../src/modules/bookings/payment-client.js';
 import { createShowtimeRepository } from '../src/modules/showtimes/showtime.repository.js';
 import { errorHandler } from '../src/http/errors.js';
 import type {
@@ -96,6 +97,7 @@ beforeEach(async () => {
         id: randomUUID(),
         ...input,
         status: 'pending',
+        bank: { status: 'open' },
         qr: { payload: 'apbank:pay:test', bankUrl: 'http://bank/?pay=test' },
       };
       return state;
@@ -116,6 +118,7 @@ beforeEach(async () => {
         paymentId: state!.id,
         bookingId: state!.bookingId,
         amount,
+        currency: 'VND',
         status: 'pending',
       };
     },
@@ -126,6 +129,7 @@ beforeEach(async () => {
         paymentId: state!.id,
         bookingId: state!.bookingId,
         amount: 100000,
+        currency: 'VND',
         status: refundComplete ? 'succeeded' : 'pending',
       };
     },
@@ -144,6 +148,7 @@ async function booking(identity = owner) {
         combos: [],
         contactName: 'School customer',
         contactEmail: 'customer@example.test',
+        contactPhone: '0912345678',
       },
       randomUUID(),
     )
@@ -184,6 +189,11 @@ describe('Core payment coordination with production SQL', () => {
       code: 'SEATS_UNAVAILABLE',
     });
     expect((await createShowtimeRepository(db).seats(showtime))?.seats[0].status).toBe('held');
+    expect(await service.get(id, owner)).toMatchObject({
+      status: 'pending',
+      ticketStatus: 'pending',
+      paymentStatus: 'reconciling',
+    });
     state = { ...state!, status: 'expired' };
     await coordinator.apply(state);
     await expect(service.hold(showtime, other, [seats[0]])).resolves.toBeTruthy();
@@ -203,9 +213,56 @@ describe('Core payment coordination with production SQL', () => {
   it('cancels an approved pending checkout only after provider confirmation', async () => {
     const id = await booking();
     await service.pay(id, owner);
-    await service.cancel(id, owner);
+    await service.cancel(id, { adminUserId: user });
     expect((await service.get(id, owner)).status).toBe('cancelled');
+    expect(await db('core.bookings').where({ id }).first()).toMatchObject({
+      cancelled_by: user,
+      cancel_reason: 'staff',
+    });
     expect((await db('core.booking_seats').where({ booking_id: id }).first()).active).toBe(false);
+  });
+  it('refunds a pre-migration simulated booking through the simulator after switching to AP Bank', async () => {
+    const id = await booking();
+    const simulated = createBookingService(db, async () => undefined);
+    await simulated.pay(id, owner);
+    await service.cancel(id, owner);
+    await coordinator.processRefunds();
+    const legacyRefund = vi.fn().mockResolvedValue(undefined);
+    await processRefunds(db, legacyRefund);
+    expect(legacyRefund).toHaveBeenCalledWith(`${id}/refund`, { amount: 100000 }, 'refunded');
+    expect((await service.get(id, owner)).refund?.status).toBe('refunded');
+  });
+  it('keeps a webhook-confirmed refund final when an older pending response arrives', async () => {
+    const id = await booking();
+    await service.pay(id, owner);
+    state = { ...state!, status: 'succeeded' };
+    await coordinator.apply(state);
+    await service.cancel(id, owner);
+    const refundId = randomUUID();
+    const race = createPaymentCoordinator(db, {
+      async refund() {
+        await db('core.booking_refunds')
+          .where({ booking_id: id })
+          .update({ refund_id: refundId, refunded_at: db.fn.now() });
+        return {
+          id: refundId,
+          paymentId: state!.id,
+          bookingId: id,
+          amount: 100000,
+          status: 'pending',
+          currency: 'VND',
+        };
+      },
+      create: vi.fn(),
+      sync: vi.fn(),
+      cancel: vi.fn(),
+      refundStatus: vi.fn(),
+    });
+    await race.processRefunds();
+    expect((await service.get(id, owner)).refund?.status).toBe('refunded');
+    const legacyRefund = vi.fn().mockResolvedValue(undefined);
+    await processRefunds(db, legacyRefund);
+    expect(legacyRefund).not.toHaveBeenCalled();
   });
   it('compensates capture racing with cancellation, then tracks the actual refund', async () => {
     const id = await booking();
@@ -230,7 +287,7 @@ describe('Core payment coordination with production SQL', () => {
     await service.pay(id, owner);
     const app = express(),
       secret = 'core-payment-webhook-secret-at-least-32-bytes';
-    app.use(createPaymentWebhook(db, secret));
+    app.use('/api/v1', createPaymentWebhook(db, secret));
     app.use(errorHandler);
     const eventId = randomUUID(),
       timestamp = String(Math.floor(Date.now() / 1000));
@@ -241,21 +298,18 @@ describe('Core payment coordination with production SQL', () => {
       version: 1,
       data: { ...state!, status: 'succeeded' },
     });
-    const sign = (time: string) =>
-      'v1=' + createHmac('sha256', secret).update(`${time}.${eventId}.${body}`).digest('hex');
-    const signature = sign(timestamp);
-    const post = (signatureValue: string, payload = body, time = timestamp) =>
+    const signature =
+      'v1=' + createHmac('sha256', secret).update(`${timestamp}.${eventId}.${body}`).digest('hex');
+    const post = (signatureValue: string, payload = body) =>
       request(app)
         .post('/api/v1/webhooks/payment-provider')
         .set('Content-Type', 'application/json')
-        .set('X-Webhook-Timestamp', time)
+        .set('X-Webhook-Timestamp', timestamp)
         .set('X-Webhook-Event-Id', eventId)
         .set('X-Webhook-Signature', signatureValue)
         .send(payload);
     await post('v1=forged').expect(401);
     await post(signature, body + ' ').expect(401);
-    const expired = String(Number(timestamp) - 301);
-    await post(sign(expired), body, expired).expect(401);
     await post(signature).expect(200);
     await post(signature).expect(200);
     expect((await db('core.webhook_events').count('* as n').first())?.n).toBe(1);

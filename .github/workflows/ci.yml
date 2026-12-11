@@ -35,6 +35,9 @@ jobs:
           npm run typecheck
           npm run typecheck -w apps/web
 
+      - name: Check generated Core OpenAPI
+        run: npm run openapi:check -w services/core
+
       - name: Tests
         run: |
           npm test
@@ -43,6 +46,19 @@ jobs:
 
       - name: Dependency audit
         run: npm audit --audit-level=moderate
+
+  payment-acceptance:
+    name: Standalone Payment contracts and coverage
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run openapi:check -w services/payment
+      - run: npm run test:coverage -w services/payment
 
   integration:
     name: PostgreSQL integration, coverage and Playwright

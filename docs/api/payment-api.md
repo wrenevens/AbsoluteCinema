@@ -1,77 +1,26 @@
-# Payment Service API — Draft Contract
+# Payment Service API
 
-| Property | Value |
-|---|---|
-| Service | Payment (`@cinema/payment`) |
-| Base URL | `http://localhost:3001/api/v1` |
-| Status | `[ONWORKING WITH THE .dbml, NEED UPDATE SOON]` |
-| Prerequisite | [conventions.md](./conventions.md) |
-| Schema reference | [payment.dbml](../database/payment.dbml) |
+[OpenAPI 3.1](../../services/payment/openai.yaml) describes the HTTP requests and responses. For settings, database ownership and migration rules, see the [Payment README](../../services/payment/README.md).
 
-The database schema is installed by
-`services/payment/migrations/20261130120001_create_payment_schema.js`, but the
-HTTP contract below is **not frozen**. Do not treat it as final until the booking
-and payment state machines are agreed.
+## AP Bank mode
 
----
+The cinema SPA calls Core for checkout, payment and cancellation. Core calls Payment with a scoped Ed25519 service token. Payment owns its PostgreSQL database and talks to the AP Bank mock over its merchant API. Amounts are integer VND.
 
-## 1. Owned data
+| Method | Path under `/api/v1` | Purpose |
+|---|---|---|
+| POST | `/payments` | Create or replay an idempotent payment using a UUID `Idempotency-Key`. |
+| GET | `/payments/{id}` | Read payment status. |
+| POST | `/payments/{id}/sync` | Reconcile the current Bank outcome. |
+| POST | `/payments/{id}/cancel` | Request cancellation at the Bank. |
+| POST | `/payments/{id}/refunds` | Queue or replay a refund using a UUID `Idempotency-Key`. |
+| GET | `/refunds/{id}` | Read refund status. |
 
-| Table | Purpose |
-|---|---|
-| `payment.payments` | One payment attempt per logical booking id (`booking_id`). |
-| `payment.outbox_events` | Transactional outbox; `id` is the webhook event id. |
+`POST /bookings/{bookingId}/payment` on Core starts the payment. The SPA reads `GET /bookings/{bookingId}` for the payment state and presents the payment QR once Bank confirms the checkout is open. Approved and settled bookings return a separate ticket QR. `reconciling` means Core is waiting for a final outcome, and seats stay reserved until that outcome is known.
 
-Booking identifiers are logical UUID references to `cinema_core_db.core.bookings.id`.
-**There is no cross-database foreign key and Payment must never query Core's DB.**
+Payment queues `PaymentSucceeded`, `PaymentExpired`, `PaymentCancelled` and `RefundSucceeded` for `POST /api/v1/webhooks/payment-provider` on Core. It signs `timestamp.eventId.rawBody` with HMAC-SHA256. Core checks the signature, timestamp and payment binding, and records the event ID in the same transaction as its booking update. Core also polls Payment to reconcile missed callbacks.
 
-## 2. Planned endpoints (unfrozen)
+## Simulator and older orders
 
-| Method | Path | Access | Notes |
-|---|---|---|---|
-| POST | `/payments` | Service token or customer | Requires `Idempotency-Key`; creates a pending payment. |
-| GET | `/payments/:paymentId` | Service token | Returns status only. |
-| POST | `/webhooks/payment-provider` | HMAC signature | Provider callback; verifies timestamp, event id and raw-body signature. |
+Compose starts Core and Payment in `simulated` mode. Internal requests use `X-Service-Key` and `PUT /api/v1/internal/simulated-payments/{bookingId}` for capture or `PUT /api/v1/internal/simulated-payments/{bookingId}/refund` for a refund.
 
-Money is an integer amount in VND. Success/error envelopes and status codes follow
-conventions §4. Domain codes reserved for later: `PAYMENT_FAILED`,
-`IDEMPOTENCY_CONFLICT`, `PAYMENT_ALREADY_CAPTURED`.
-
-## 3. Outbox → Core webhook (shape only)
-
-```json
-{
-  "eventId": "00000000-0000-4000-8000-000000000100",
-  "eventType": "PaymentSucceeded",
-  "occurredAt": "2026-11-30T10:00:00Z",
-  "source": "payment-service",
-  "correlationId": "booking-flow-001",
-  "data": {
-    "paymentId": "00000000-0000-4000-8000-000000000101",
-    "bookingId": "00000000-0000-4000-8000-000000000102",
-    "amount": 170000,
-    "currency": "VND"
-  }
-}
-```
-
-Core records the event id in `core.webhook_events` (table deferred with the booking
-migration) using `INSERT ... ON CONFLICT DO NOTHING` for replay protection.
-
-## 4. Blocking decisions before freeze
-
-- Payment state transitions and refund policy.
-- Provider simulation rules (deterministic success/failure for demo).
-- Idempotency key retention period.
-- Exact HMAC canonical payload and header names.
-- Whether guests can create payments without a Core account.
-
-## Implemented simulator
-
-Core calls the internal, API-key-authenticated
-`PUT /api/v1/internal/simulated-payments/:bookingId` with `{amount, expiresAt}`,
-then `PUT /api/v1/internal/simulated-payments/:bookingId/refund` with `{amount}`
-when a refund is requested. The simulator stores a single capture and a single
-refund per booking. Repeating a matching request is idempotent. Core queues
-refunds before calling Payment and retries transient failures. This path uses
-synchronous confirmation and does not use the planned HMAC webhook or service JWT.
+When switching Core to AP Bank, preserve the original simulated transactions. Core sends refunds for bookings without an AP Bank binding to `PAYMENT_INTERNAL_URL` with the legacy `SERVICE_API_KEY`. If those transactions share the deployed Payment database, set `PAY_ENABLE_LEGACY_REFUNDS=true` on Payment and provide the same key to enable its legacy refund route. The simulator can refund only a capture recorded for that booking.

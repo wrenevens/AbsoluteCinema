@@ -6,9 +6,11 @@ export type { Profile } from '../../customer/api/auth';
 
 let session: { token: string; expiresAt: number } | undefined;
 let refreshRequest: Promise<string> | undefined;
+let guestUntil = 0;
 
 function rememberSession({ accessToken, expiresIn }: Session) {
   session = { token: accessToken, expiresAt: Date.now() + expiresIn * 1_000 };
+  guestUntil = 0;
   return accessToken;
 }
 
@@ -35,13 +37,16 @@ export async function withAccessToken<T>(request: (token: string) => Promise<T>)
   }
 }
 
-export async function bookingAccessToken(): Promise<string | undefined> {
-  try {
-    return await accessToken();
-  } catch (error) {
-    if (error instanceof ApiError && error.status === 401) return undefined;
+export async function withOptionalAccessToken<T>(request: (token?: string) => Promise<T>) {
+  if (!session && Date.now() < guestUntil) return request();
+  const token = await accessToken().catch((error: unknown) => {
+    if (error instanceof ApiError && error.status === 401) {
+      guestUntil = Date.now() + 30_000;
+      return undefined;
+    }
     throw error;
-  }
+  });
+  return token ? withAccessToken(request) : request();
 }
 
 export async function signIn(email: string, password: string) {
@@ -62,7 +67,9 @@ export const profileQuery = queryOptions({
   refetchOnWindowFocus: false,
   queryFn: async () => {
     try {
-      return await withAccessToken(customerAuthApi.getProfile);
+      return await withOptionalAccessToken((token) =>
+        token ? customerAuthApi.getProfile(token) : Promise.resolve(null),
+      );
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) return null;
       throw error;
@@ -72,6 +79,9 @@ export const profileQuery = queryOptions({
 
 export async function clearCustomerSession(client: QueryClient) {
   session = undefined;
+  guestUntil = Date.now() + 30_000;
+  await client.cancelQueries({ queryKey: ['showtimes', 'seats'] });
+  client.removeQueries({ queryKey: ['showtimes', 'seats'] });
   await client.cancelQueries({ queryKey: ['customer-bookings'] });
   client.removeQueries({ queryKey: ['customer-bookings'] });
   await client.cancelQueries({ queryKey: profileQuery.queryKey });

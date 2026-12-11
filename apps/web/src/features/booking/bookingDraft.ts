@@ -29,10 +29,9 @@ export function bookingDraftReducer(draft: BookingDraft, action: BookingDraftAct
     case 'combo/quantitySet': {
       const { comboId } = action;
       const previous = draft.quantities[comboId] ?? 0;
-      const quantity = Math.max(
-        0,
-        action.type === 'combo/adjusted' ? previous + action.difference : action.quantity,
-      );
+      const requested =
+        action.type === 'combo/adjusted' ? previous + action.difference : action.quantity;
+      const quantity = Math.min(20, Math.max(0, requested));
       if (quantity === previous) return draft;
       return { ...draft, quantities: { ...draft.quantities, [comboId]: quantity } };
     }

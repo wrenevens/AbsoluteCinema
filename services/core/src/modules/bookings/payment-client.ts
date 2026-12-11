@@ -36,6 +36,11 @@ export async function processRefunds(db: Knex, payment = simulatePayment) {
         .whereNull('refunded_at')
         .whereNotNull('amount')
         .where('next_attempt_at', '<=', trx.fn.now())
+        .whereNotExists(
+          trx('core.booking_payments as payment')
+            .select('payment.booking_id')
+            .whereRaw('?? = ??', ['payment.booking_id', 'core.booking_refunds.booking_id']),
+        )
         .orderBy('next_attempt_at')
         .forUpdate()
         .skipLocked()

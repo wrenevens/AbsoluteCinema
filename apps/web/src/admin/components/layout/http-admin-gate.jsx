@@ -1,3 +1,4 @@
+import { useNavigate } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { profileQuery, signIn, useSignOut } from '@/features/auth/session';
@@ -12,6 +13,7 @@ export function HttpAdminGate({ children }) {
   const profile = useQuery(profileQuery);
   const client = useQueryClient();
   const logout = useSignOut();
+  const navigate = useNavigate();
   const login = useMutation({
     mutationFn: ({ email, password }) => signIn(email, password),
     onSuccess: (user) => client.setQueryData(profileQuery.queryKey, user),
@@ -48,7 +50,14 @@ export function HttpAdminGate({ children }) {
           ) : user ? (
             <>
               <p role="alert">Tài khoản này chưa có quyền truy cập trang quản trị.</p>
-              <Button onClick={() => logout.mutate()} disabled={logout.isPending}>
+              <Button
+                onClick={() =>
+                  logout.mutate(undefined, {
+                    onSuccess: () => void navigate('/', { replace: true }),
+                  })
+                }
+                disabled={logout.isPending}
+              >
                 Đăng xuất
               </Button>
               {logout.isError && <p role="alert">Không thể đăng xuất. Vui lòng thử lại.</p>}
@@ -87,6 +96,7 @@ function AdminSession({ user, children }) {
   const { reload, clear } = useAdminData();
   const client = useQueryClient();
   const logout = useSignOut();
+  const navigate = useNavigate();
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState('loading');
   const [loadError, setLoadError] = useState(null);
@@ -133,7 +143,11 @@ function AdminSession({ user, children }) {
               </Button>
               <Button
                 variant="secondary"
-                onClick={() => logout.mutate()}
+                onClick={() =>
+                  logout.mutate(undefined, {
+                    onSuccess: () => void navigate('/', { replace: true }),
+                  })
+                }
                 disabled={logout.isPending}
               >
                 Đăng xuất

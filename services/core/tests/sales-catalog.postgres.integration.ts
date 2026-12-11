@@ -147,6 +147,23 @@ try {
       .expect(404);
     await trx('core.showtimes').where({ id: showtime.id }).update({ status: 'scheduled' });
     assert.equal(await showtimes.seats(showtime.id), null);
+    const past = new Date(Date.now() - 14 * 86_400_000);
+    const historyDate = new Date(past.getTime() + 7 * 3_600_000).toISOString().slice(0, 10);
+    await trx('core.showtimes')
+      .where({ id: showtime.id })
+      .update({
+        start_time: past,
+        end_time: new Date(past.getTime() + 7_200_000),
+      });
+    const historyQuery = showtimeQuerySchema.parse({ historyDate, cinemaId: room.cinema_id });
+    assert.ok(!(await showtimes.list(historyQuery)).items.some(({ id }) => id === showtime.id));
+    await trx('core.showtimes').where({ id: showtime.id }).update({ status: 'completed' });
+    const historical = (await showtimes.list(historyQuery)).items.find(
+      ({ id }) => id === showtime.id,
+    );
+    assert.equal(historical?.canSelect, false);
+    assert.equal(await showtimes.findById(showtime.id), null);
+    assert.equal(await showtimes.seats(showtime.id), null);
     throw rollback;
   });
 } catch (error) {

@@ -1,7 +1,7 @@
 import { useSignOut } from '@/features/auth/session';
 import { HttpAdminGate } from './http-admin-gate';
 import { useState } from 'react';
-import { Link, Outlet, useLocation } from 'react-router-dom';
+import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   Clapperboard,
   LayoutDashboard,
@@ -79,6 +79,7 @@ function VisibleNavigation({ collapsed }) {
 function Sidebar({ collapsed, mobileOpen, onCloseMobile }) {
   const { role, profile } = useAuth();
   const logout = useSignOut();
+  const navigate = useNavigate();
 
   return (
     <>
@@ -149,7 +150,11 @@ function Sidebar({ collapsed, mobileOpen, onCloseMobile }) {
                 title="Đăng xuất"
                 aria-label="Đăng xuất"
                 disabled={logout.isPending}
-                onClick={() => logout.mutate()}
+                onClick={() =>
+                  logout.mutate(undefined, {
+                    onSuccess: () => void navigate('/', { replace: true }),
+                  })
+                }
                 className="mt-1 rounded px-1 py-0.5 text-xs text-primary-700 hover:bg-primary-50"
               >
                 {collapsed ? 'Thoát' : 'Đăng xuất'}

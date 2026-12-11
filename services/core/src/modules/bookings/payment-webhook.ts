@@ -1,32 +1,29 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import express, { Router } from 'express';
 import type { Knex } from 'knex';
-import { z } from 'zod';
 import { ApiError } from '../../http/errors.js';
-import type { BankPayment } from './bank-payment-client.js';
 import { createPaymentCoordinator } from './payment-coordinator.js';
 import type { BankPaymentClient } from './bank-payment-client.js';
+import { paymentEventHeaders, paymentEventSchema } from './bank-payment.schemas.js';
 
-const eventSchema = z.object({
-  eventId: z.uuid(),
-  source: z.literal('payment-service'),
-  version: z.literal(1),
-  eventType: z.enum(['PaymentSucceeded', 'PaymentExpired', 'PaymentCancelled', 'RefundSucceeded']),
-  data: z.record(z.string(), z.unknown()),
-});
 export function createPaymentWebhook(db: Knex, secret: string | undefined) {
   const router = Router();
   router.post(
-    '/api/v1/webhooks/payment-provider',
+    '/webhooks/payment-provider',
     express.raw({ type: 'application/json', limit: '32kb' }),
     async (req, res) => {
       const timestamp = req.get('X-Webhook-Timestamp') ?? '',
         id = req.get('X-Webhook-Event-Id') ?? '',
         signature = req.get('X-Webhook-Signature') ?? '';
+      const headers = paymentEventHeaders.safeParse({
+        'X-Webhook-Timestamp': timestamp,
+        'X-Webhook-Event-Id': id,
+        'X-Webhook-Signature': signature,
+      });
       if (
         !secret ||
         secret.length < 32 ||
-        !/^\d+$/.test(timestamp) ||
+        !headers.success ||
         Math.abs(Date.now() / 1000 - Number(timestamp)) > 300 ||
         !Buffer.isBuffer(req.body)
       )
@@ -45,7 +42,7 @@ export function createPaymentWebhook(db: Knex, secret: string | undefined) {
       } catch {
         throw new ApiError(400, 'VALIDATION_ERROR', 'Invalid webhook body.');
       }
-      const event = eventSchema.safeParse(parsed);
+      const event = paymentEventSchema.safeParse(parsed);
       if (!event.success || event.data.eventId !== id)
         throw new ApiError(422, 'VALIDATION_ERROR', 'Invalid payment event.');
       await db.transaction(async (trx) => {
@@ -75,17 +72,11 @@ export function createPaymentWebhook(db: Knex, secret: string | undefined) {
             throw new ApiError(409, 'PAYMENT_CONFLICT', 'Refund does not match its booking.');
           await trx('core.booking_refunds')
             .where({ booking_id: data.bookingId })
+            .whereNull('refunded_at')
             .update({ refund_id: data.id, refunded_at: trx.fn.now() });
         } else {
-          const expectedStatus = {
-            PaymentSucceeded: 'succeeded',
-            PaymentExpired: 'expired',
-            PaymentCancelled: 'cancelled',
-          }[eventType];
-          if (data.status !== expectedStatus)
-            throw new ApiError(409, 'PAYMENT_CONFLICT', 'Payment event has inconsistent status.');
           // Nested transaction is a savepoint; inbox insertion and booking effects commit together.
-          await createPaymentCoordinator(trx, {} as BankPaymentClient).apply(data as BankPayment);
+          await createPaymentCoordinator(trx, {} as BankPaymentClient).apply(data);
         }
       });
       res.json({ success: true, data: { received: true }, meta: null });

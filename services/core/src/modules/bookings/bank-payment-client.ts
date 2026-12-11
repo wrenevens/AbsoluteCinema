@@ -1,44 +1,28 @@
 import { randomUUID } from 'node:crypto';
 import { importJWK, SignJWT, type JWK } from 'jose';
+import { z } from 'zod';
 import { ApiError } from '../../http/errors.js';
+import { bankPaymentSchema, bankRefundSchema } from './bank-payment.schemas.js';
 
-export type BankPayment = {
-  id: string;
-  bookingId: string;
-  amount: number;
-  currency: 'VND';
-  status: 'pending' | 'succeeded' | 'cancelled' | 'expired';
-  expiresAt: string;
-  succeededAt?: string;
-  qr?: { payload: string; bankUrl: string };
-};
-export type BankRefund = {
-  id: string;
-  paymentId: string;
-  bookingId: string;
-  amount: number;
-  status: 'pending' | 'succeeded';
-};
-export type BankPaymentClient = ReturnType<typeof createBankPaymentClient>;
+export type BankPayment = z.infer<typeof bankPaymentSchema>;
+export type BankPaymentClient = Awaited<ReturnType<typeof createBankPaymentClient>>;
 
-export function createBankPaymentClient(options: {
+export async function createBankPaymentClient(options: {
   url: string;
-  privateJwk: string | undefined;
+  privateJwk: JWK;
   fetcher?: typeof fetch;
 }) {
+  const signingKey = await importJWK(options.privateJwk, 'EdDSA');
   async function call<T>(
+    schema: z.ZodType<T>,
     path: string,
     scope: string,
     method = 'GET',
     body?: object,
     key?: string,
   ): Promise<T> {
-    if (!options.privateJwk)
-      throw new ApiError(503, 'PAYMENT_UNAVAILABLE', 'Payment credentials are not configured.');
-    const jwk = JSON.parse(options.privateJwk) as JWK;
-    const signingKey = await importJWK(jwk, 'EdDSA');
     const token = await new SignJWT({ scope: [scope] })
-      .setProtectedHeader({ alg: 'EdDSA', typ: 'JWT', kid: jwk.kid })
+      .setProtectedHeader({ alg: 'EdDSA', typ: 'JWT', kid: options.privateJwk.kid })
       .setIssuer('core-service')
       .setSubject('absolute-cinema-core')
       .setAudience('payment-service')
@@ -48,9 +32,10 @@ export function createBankPaymentClient(options: {
       .sign(signingKey);
     let response: Response;
     try {
-      // Preserve /functions/v1/payments-api/api/v1 in a hosted base URL.
+      // Preserve the configured /api/v1 base path on the standalone Payment service.
       response = await (options.fetcher ?? fetch)(options.url.replace(/\/+$/, '') + path, {
         method,
+        redirect: 'error',
         headers: {
           Authorization: `Bearer ${token}`,
           'Content-Type': 'application/json',
@@ -64,7 +49,7 @@ export function createBankPaymentClient(options: {
     }
     const result = (await response.json().catch(() => null)) as {
       success?: boolean;
-      data?: T;
+      data?: unknown;
       error?: { code?: string };
     } | null;
     if (!response.ok || !result?.success || !result.data) {
@@ -74,7 +59,10 @@ export function createBankPaymentClient(options: {
         'Payment could not be confirmed.',
       );
     }
-    return result.data;
+    const parsed = schema.safeParse(result.data);
+    if (!parsed.success)
+      throw new ApiError(503, 'PAYMENT_UNAVAILABLE', 'Invalid payment service response.');
+    return parsed.data;
   }
   return {
     create: (
@@ -86,18 +74,20 @@ export function createBankPaymentClient(options: {
         expiresAt: string;
       },
       key: string,
-    ) => call<BankPayment>('/payments', 'payments:create', 'POST', input, key),
-    sync: (id: string) => call<BankPayment>(`/payments/${id}/sync`, 'payments:write', 'POST', {}),
+    ) => call(bankPaymentSchema, '/payments', 'payments:create', 'POST', input, key),
+    sync: (id: string) =>
+      call(bankPaymentSchema, `/payments/${id}/sync`, 'payments:write', 'POST', {}),
     cancel: (id: string) =>
-      call<BankPayment>(`/payments/${id}/cancel`, 'payments:write', 'POST', {}),
+      call(bankPaymentSchema, `/payments/${id}/cancel`, 'payments:write', 'POST', {}),
     refund: (id: string, amount: number, key: string) =>
-      call<BankRefund>(
+      call(
+        bankRefundSchema,
         `/payments/${id}/refunds`,
         'refunds:create',
         'POST',
         { amount, reason: 'Cinema booking cancellation' },
         key,
       ),
-    refundStatus: (id: string) => call<BankRefund>(`/refunds/${id}`, 'payments:read'),
+    refundStatus: (id: string) => call(bankRefundSchema, `/refunds/${id}`, 'payments:read'),
   };
 }

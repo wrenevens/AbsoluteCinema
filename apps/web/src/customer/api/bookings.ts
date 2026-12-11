@@ -1,4 +1,5 @@
 import { apiClient } from '../../services/apiClient';
+import { withBookingSession } from './bookingSession';
 import { readCoreData, type CorePage } from './core';
 
 export interface BookingTicket {
@@ -15,7 +16,14 @@ export interface BookingTicket {
   serverTime: string;
   totalAmount: number;
   ticketStatus: 'pending' | 'valid' | 'expired' | 'cancelled';
-  paymentStatus: 'pending' | 'paid' | 'unconfirmed';
+  paymentStatus: 'pending' | 'paid' | 'unconfirmed' | 'reconciling';
+  paymentMethod?: 'simulated' | 'ap-bank';
+  payment?: {
+    status:
+      'requested' | 'pending' | 'reconciliation_pending' | 'succeeded' | 'cancelled' | 'expired';
+    cancelRequested: boolean;
+    qr: { payload: string; bankUrl: string } | null;
+  } | null;
   canCancel: boolean;
   cancelUntil: string | null;
   refundStatus: 'pending' | 'refunded' | null;
@@ -23,7 +31,31 @@ export interface BookingTicket {
   combos: { name: string; quantity: number }[];
 }
 
-export type PublicBookingTicket = Omit<BookingTicket, 'id' | 'showtimeId' | 'qrToken'>;
+export type PublicBookingTicket = Omit<
+  BookingTicket,
+  'id' | 'showtimeId' | 'qrToken' | 'paymentMethod' | 'payment'
+>;
+
+type CheckoutInput = {
+  showtimeId: string;
+  seatIds: string[];
+  combos: { comboId: string; quantity: number }[];
+  contactName: string;
+  contactEmail: string;
+  contactPhone: string;
+};
+
+function guestBookingKey(id: string) {
+  return `absolute-cinema:guest-booking:${id}`;
+}
+
+export function isGuestBooking(id: string) {
+  return sessionStorage.getItem(guestBookingKey(id)) === 'true';
+}
+
+function bookingPath(id: string) {
+  return `/bookings/${encodeURIComponent(id)}`;
+}
 
 export interface BookingContactProof {
   code: string;
@@ -36,6 +68,40 @@ function authorized(token: string, signal?: AbortSignal): RequestInit {
 }
 
 export const customerBookingsApi = {
+  checkout(input: CheckoutInput, key: string, guest: boolean) {
+    return withBookingSession(async (headers) => {
+      const result = await readCoreData<{ bookingId: string }>('/bookings', {
+        method: 'POST',
+        headers: { ...headers, 'Idempotency-Key': key },
+        body: JSON.stringify(input),
+      });
+      if (guest) sessionStorage.setItem(guestBookingKey(result.bookingId), 'true');
+      return result;
+    }, guest);
+  },
+
+  getGuest(id: string, signal: AbortSignal) {
+    return withBookingSession(
+      (headers) => readCoreData<BookingTicket>(bookingPath(id), { headers, signal }),
+      true,
+    );
+  },
+
+  pay(id: string) {
+    return withBookingSession(
+      (headers) => readCoreData(`${bookingPath(id)}/payment`, { headers, method: 'POST' }),
+      isGuestBooking(id),
+    );
+  },
+
+  cancelGuest(id: string) {
+    return withBookingSession(
+      (headers) =>
+        readCoreData<BookingTicket>(`${bookingPath(id)}/cancel`, { headers, method: 'POST' }),
+      true,
+    );
+  },
+
   lookup(proof: BookingContactProof, signal: AbortSignal) {
     return readCoreData<PublicBookingTicket>('/bookings/lookup', {
       credentials: 'omit',
