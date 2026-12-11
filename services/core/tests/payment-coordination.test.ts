@@ -241,18 +241,21 @@ describe('Core payment coordination with production SQL', () => {
       version: 1,
       data: { ...state!, status: 'succeeded' },
     });
-    const signature =
-      'v1=' + createHmac('sha256', secret).update(`${timestamp}.${eventId}.${body}`).digest('hex');
-    const post = (signatureValue: string, payload = body) =>
+    const sign = (time: string) =>
+      'v1=' + createHmac('sha256', secret).update(`${time}.${eventId}.${body}`).digest('hex');
+    const signature = sign(timestamp);
+    const post = (signatureValue: string, payload = body, time = timestamp) =>
       request(app)
         .post('/api/v1/webhooks/payment-provider')
         .set('Content-Type', 'application/json')
-        .set('X-Webhook-Timestamp', timestamp)
+        .set('X-Webhook-Timestamp', time)
         .set('X-Webhook-Event-Id', eventId)
         .set('X-Webhook-Signature', signatureValue)
         .send(payload);
     await post('v1=forged').expect(401);
     await post(signature, body + ' ').expect(401);
+    const expired = String(Number(timestamp) - 301);
+    await post(sign(expired), body, expired).expect(401);
     await post(signature).expect(200);
     await post(signature).expect(200);
     expect((await db('core.webhook_events').count('* as n').first())?.n).toBe(1);

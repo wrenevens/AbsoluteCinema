@@ -9,7 +9,6 @@ import {
   Popcorn,
   Receipt,
   ScanLine,
-  ScrollText,
   Settings,
   ShieldCheck,
   Tags,
@@ -110,12 +109,6 @@ export const navigationGroups = [
         permission: PERMISSIONS.TICKET_CHECKIN_READ,
       },
       {
-        label: 'Sản phẩm bắp nước',
-        to: '/admin/concessions',
-        icon: Popcorn,
-        permission: PERMISSIONS.CONCESSION_READ,
-      },
-      {
         label: 'Combo',
         to: '/admin/concessions/combos',
         icon: Popcorn,
@@ -130,12 +123,6 @@ export const navigationGroups = [
         label: 'Bảng giá vé',
         to: '/admin/pricing',
         icon: Wallet,
-        permission: PERMISSIONS.PRICING_READ,
-      },
-      {
-        label: 'Phụ thu',
-        to: '/admin/surcharges',
-        icon: Receipt,
         permission: PERMISSIONS.PRICING_READ,
       },
       {
@@ -178,12 +165,6 @@ export const navigationGroups = [
   {
     label: 'Hệ thống',
     items: [
-      {
-        label: 'Nhật ký hoạt động',
-        to: '/admin/audit-logs',
-        icon: ScrollText,
-        permission: PERMISSIONS.AUDIT_READ,
-      },
       {
         label: 'Chính sách hủy vé',
         to: '/admin/settings',

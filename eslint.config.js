@@ -9,6 +9,8 @@ export default tseslint.config(
       'supabase/**',
       '**/node_modules/**',
       '**/coverage/**',
+      '**/playwright-report/**',
+      '**/test-results/**',
       '**/dist/**',
       'package-lock.json',
       // Design/reference documents are not executable source.

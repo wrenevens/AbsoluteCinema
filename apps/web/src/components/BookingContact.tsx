@@ -17,7 +17,11 @@ export function BookingContact({
 }: {
   profile: UseQueryResult<Profile | null>;
   preview?: boolean;
-  onPaymentSubmit?: () => void;
+  onPaymentSubmit?: (contact: {
+    contactName: string;
+    contactEmail: string;
+    contactPhone?: string;
+  }) => void;
 }) {
   const id = useId();
   const [reviewed, setReviewed] = useState(false);
@@ -39,7 +43,16 @@ export function BookingContact({
           onSubmit={(event) => {
             event.preventDefault();
             if (preview) setReviewed(true);
-            else onPaymentSubmit?.();
+            else {
+              const fields = new FormData(event.currentTarget);
+              const contactPhone =
+                profile.data?.phoneNumber || String(fields.get('contactPhone') ?? '');
+              onPaymentSubmit?.({
+                contactName: profile.data?.fullName ?? String(fields.get('contactName') ?? ''),
+                contactEmail: profile.data?.email ?? String(fields.get('contactEmail') ?? ''),
+                ...(contactPhone ? { contactPhone } : {}),
+              });
+            }
           }}
         >
           {profile.data && (
@@ -53,6 +66,12 @@ export function BookingContact({
                 </>
               )}
             </dl>
+          )}
+          {!preview && !profile.data?.fullName && (
+            <label>
+              Họ và tên
+              <input name="contactName" autoComplete="name" maxLength={100} required />
+            </label>
           )}
           {guest && <TicketContactFields />}
           {preview && guest && (

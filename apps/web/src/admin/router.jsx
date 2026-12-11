@@ -26,6 +26,9 @@ import {
   UsersPage,
 } from '@/admin/pages/admin/management-pages';
 import { CheckInPage } from '@/admin/pages/admin/check-in-page';
+import { BookingDetailPage, BookingsPage } from '@/admin/pages/admin/booking-pages';
+import { TicketRosterPage } from '@/admin/pages/admin/ticket-roster-page';
+import { ReportsPage } from '@/admin/pages/admin/reports-page';
 import { BookingPolicyForm } from '@/admin/pages/admin/booking-policy-form';
 import { ErrorPage, RouteErrorPage } from '@/pages/ErrorPage';
 
@@ -131,26 +134,14 @@ export const adminRoutes = [
           </Card>
         </DetailTemplate>,
       ),
-      unavailable(
-        'bookings/*',
-        P.BOOKING_READ,
-        'Quản lý đặt vé',
-        'API quản lý đặt vé đã có trong Core và đang chờ kết nối với giao diện.',
-      ),
-      unavailable(
-        'check-in/tickets',
-        P.TICKET_CHECKIN_READ,
-        'Danh sách vé',
-        'API danh sách khán giả đã có trong Core và đang chờ kết nối với giao diện.',
-      ),
+      page('bookings', P.BOOKING_READ, <BookingsPage />),
+      page('bookings/:id', P.BOOKING_READ, <BookingDetailPage />),
+      page('check-in/tickets', P.TICKET_CHECKIN_READ, <TicketRosterPage />),
       unavailable('surcharges/*', P.PRICING_READ, 'Phụ thu'),
       unavailable('concessions/*', P.CONCESSION_READ, 'Sản phẩm bắp nước'),
-      unavailable(
-        'reports/*',
-        P.REPORT_READ,
-        'Báo cáo',
-        'API báo cáo đã có trong Core và đang chờ kết nối với giao diện.',
-      ),
+      page('reports', P.REPORT_READ, <Navigate to="summary" replace />),
+      page('reports/revenue', P.REPORT_READ, <ReportsPage revenue />),
+      page('reports/summary', P.REPORT_READ, <ReportsPage />),
       unavailable('audit-logs', P.AUDIT_READ, 'Nhật ký hệ thống'),
       {
         path: '*',

@@ -20,6 +20,7 @@ export type Seat = {
 };
 export type LiveBooking = {
   bookingId: string;
+  showtimeId: string;
   code: string;
   status: string;
   totalAmount: number;
@@ -34,15 +35,17 @@ export type LiveBooking = {
     qr?: { payload: string; bankUrl: string };
   } | null;
 };
-function session() {
-  let value = sessionStorage.getItem('cinema-booking-session');
+export function bookingSession() {
+  const key = 'cinema-booking-session';
+  let value =
+    sessionStorage.getItem(key) ?? sessionStorage.getItem('absolute-cinema:booking-session');
   if (!value || !/^[A-Za-z0-9_-]{43}$/.test(value)) {
     value = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))))
       .replaceAll('+', '-')
       .replaceAll('/', '_')
       .replace(/=+$/, '');
-    sessionStorage.setItem('cinema-booking-session', value);
   }
+  sessionStorage.setItem(key, value);
   return value;
 }
 export async function bookingRequest<T>(
@@ -54,7 +57,7 @@ export async function bookingRequest<T>(
 ) {
   const guest = bookingId && sessionStorage.getItem(`cinema-booking-guest:${bookingId}`) === 'true';
   const token = guest ? undefined : await bookingAccessToken();
-  const headers: Record<string, string> = { 'X-Booking-Session': session() };
+  const headers: Record<string, string> = { 'X-Booking-Session': bookingSession() };
   if (token) headers.Authorization = `Bearer ${token}`;
   if (key) headers['Idempotency-Key'] = key;
   const result = await readCoreData<T>(path, {

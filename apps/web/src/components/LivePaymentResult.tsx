@@ -1,6 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { bookingRequest, type LiveBooking } from '../features/booking/live';
+import { buildCheckInCode } from '../features/booking/checkInCode';
 import { formatBookingPrice } from '../features/booking/preview';
 import { PaymentQr } from './PaymentQr';
 import { CatalogStatus } from './CatalogStatus';
@@ -62,7 +63,10 @@ export function LivePaymentResult({ bookingId }: { bookingId: string }) {
         <div className="checkout-panel checkout-payment">
           {paid && data.qrToken ? (
             <>
-              <PaymentQr value={data.qrToken} label="Mã QR soát vé" />
+              <PaymentQr
+                value={buildCheckInCode(data.showtimeId, data.qrToken)}
+                label="Mã QR soát vé"
+              />
               <p>Mã QR soát vé · xuất trình tại rạp.</p>
             </>
           ) : data.payment?.qr && !closed && remaining > 0 ? (

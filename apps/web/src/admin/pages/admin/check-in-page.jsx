@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import { request, requestAll } from '@/admin/api/http-client';
 import { branches, movies } from '@/admin/api/dataset';
 import { useAuth } from '@/admin/app/auth-context';
@@ -14,6 +15,7 @@ import { parseCheckInCode } from '@/features/booking/checkInCode';
 
 export function CheckInPage() {
   const { branchId } = useAuth();
+  const client = useQueryClient();
   const [cinema, setCinema] = useState(branchId ?? branches[0]?.id ?? '');
   const [showtime, setShowtime] = useState('');
   const [code, setCode] = useState('');
@@ -30,7 +32,12 @@ export function CheckInPage() {
         method: 'POST',
         body: JSON.stringify({ qrToken }),
       }),
-    onSuccess: () => setCode(''),
+    onSuccess: (_result, { showtimeId }) => {
+      setCode('');
+      return client.invalidateQueries({
+        queryKey: ['admin', 'ticket-roster', 'attendees', cinema, showtimeId],
+      });
+    },
   });
 
   function resetResult() {
@@ -55,6 +62,17 @@ export function CheckInPage() {
       <PageHeader
         title="Soát vé"
         description="Quét mã bằng máy quét mã QR hoặc dán nội dung mã QR của vé."
+        actions={
+          cinema && (
+            <Button asChild variant="secondary">
+              <Link
+                to={`/admin/check-in/tickets?${new URLSearchParams({ cinema, ...(showtime ? { showtime } : {}) })}`}
+              >
+                Danh sách vé
+              </Link>
+            </Button>
+          )
+        }
       />
       <Card className="max-w-2xl gap-4 p-5">
         {cinema ? (
