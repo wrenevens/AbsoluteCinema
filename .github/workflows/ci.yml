@@ -35,3 +35,16 @@ jobs:
 
       - name: Tests
         run: npm test
+
+  payment-acceptance:
+    name: Payment contracts and generated OpenAPI
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run test:coverage -w services/payment
+      - run: npm run openapi:check -w services/payment

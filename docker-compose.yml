@@ -145,6 +145,7 @@ services:
     restart: unless-stopped
     environment:
       <<: *backend-env
+      PAYMENT_MODE: simulated
       PAYMENT_PORT: 3001
       SERVICE_API_KEY: ${SERVICE_API_KEY}
       PAYMENT_DB_HOST: postgres
