@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { request, requestAll } from '@/admin/api/http-client';
+import { request } from '@/admin/api/http-client';
+import { cinemaShowtimes } from '@/admin/api/showtime-queries';
 import { branches, movies } from '@/admin/api/dataset';
 import { useAuth } from '@/admin/app/auth-context';
 import { Button } from '@/admin/components/ui/button';
@@ -21,9 +22,7 @@ export function CheckInPage() {
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
   const query = useQuery({
-    queryKey: ['admin', 'check-in', cinema],
-    enabled: Boolean(cinema),
-    queryFn: ({ signal }) => requestAll(showtimeCollection(cinema), {}, signal),
+    ...cinemaShowtimes(cinema),
     select: (rows) => rows.filter(({ status }) => ['on_sale', 'started'].includes(status)),
   });
   const checkIn = useMutation({

@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { request, requestAll, requestPage } from '@/admin/api/http-client';
+import { request, requestPage } from '@/admin/api/http-client';
+import { cinemaShowtimePage, cinemaShowtimes, showtimeKey } from '@/admin/api/showtime-queries';
 import { branches, movies, rooms } from '@/admin/api/dataset';
 import { PermissionGate, useAuth } from '@/admin/app/auth-context';
 import { PERMISSIONS } from '@/admin/app/permissions';
@@ -23,7 +24,6 @@ import { DetailTemplate, FormTemplate, ListTemplate } from '@/admin/templates';
 import { AdminFormFields, readFormFields } from './form-pages';
 import { CoreData } from './core-data';
 
-const showtimeKey = ['admin', 'showtimes'];
 const path = '/admin/showtimes';
 const pageSize = 20;
 const movieName = (row) =>
@@ -46,14 +46,9 @@ export function ShowtimesPage({ calendar = false }) {
     (branches.some((item) => item.id === managedCinema) ? managedCinema : branches[0]?.id);
   const [page, setPage] = useState(1);
   const [date, setDate] = useState(() => toVietnamDateTime(Date.now()).slice(0, 10));
-  const query = useQuery({
-    queryKey: [...showtimeKey, selected, calendar ? 'calendar' : page],
-    enabled: Boolean(selected),
-    queryFn: ({ signal }) =>
-      calendar
-        ? requestAll(showtimeCollection(selected), {}, signal)
-        : requestPage(showtimeCollection(selected), { page, limit: pageSize }, signal),
-  });
+  const query = useQuery(
+    calendar ? cinemaShowtimes(selected) : cinemaShowtimePage(selected, page, pageSize),
+  );
   const columns = [
     { key: 'movie', header: 'Phim', cell: movieName },
     {
