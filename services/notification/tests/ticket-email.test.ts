@@ -1,5 +1,6 @@
 import express from 'express';
 import type { SendMailOptions } from 'nodemailer';
+import QRCode from 'qrcode';
 import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
 import { errorHandler } from '../src/http/errors.js';
@@ -32,6 +33,7 @@ function setup() {
 const endpoint = '/api/v1/notifications/email';
 describe('Ticket email', () => {
   it('sends a Vietnamese message with escaped HTML and an inline PNG QR', async () => {
+    using encodeQr = vi.spyOn(QRCode, 'toBuffer');
     const { api, sendMail } = setup();
     const response = await api.post(endpoint).set('X-Service-Key', key).send(payload).expect(200);
     expect(response.body.data.status).toBe('sent');
@@ -43,6 +45,15 @@ describe('Ticket email', () => {
     expect((mail.attachments?.[0]?.content as Buffer).subarray(0, 8).toString('hex')).toBe(
       '89504e470d0a1a0a',
     );
+    const qrText = encodeQr.mock.calls[0][0] as string;
+    expect(qrText.split(' | ')).toEqual([
+      'Mã vé: 1234567890',
+      expect.stringMatching(/^Giờ chiếu: .*19:00.*2041$/),
+      'Chỗ ngồi: Hàng 1, ghế 2',
+      'Rạp: Central',
+      'Phòng chiếu: Room 1',
+      `Mã soát vé: ${payload.qrToken}`,
+    ]);
   });
 
   it('rejects unauthenticated and malformed requests before sending', async () => {

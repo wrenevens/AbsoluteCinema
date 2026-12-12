@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { BookingTicket } from '../../customer/api/bookings';
+import { parseCheckInCode } from './checkInCode';
 import { bookingCodePattern, ticketQrText, ticketStatusAt } from './tickets';
 
 const ticket: BookingTicket = {
@@ -17,19 +18,33 @@ const ticket: BookingTicket = {
   canCancel: false,
   cancelUntil: '2026-12-06T12:00:00.000Z',
   refundStatus: null,
-  seats: [{ rowNo: 1, colNo: 2 }],
+  seats: [
+    { rowNo: 1, colNo: 2 },
+    { rowNo: 27, colNo: 3 },
+  ],
   combos: [],
   totalAmount: 100_000,
 };
 
 describe('ticket QR and validity', () => {
-  it('encodes only the booking code and showtime in cinema time', () => {
-    expect(ticketQrText(ticket).split('\n\n')).toEqual([
-      'ABSOLUTE CINEMA',
-      'Mã đặt vé: AB3DE7K9P2',
+  it('encodes the public ticket details in Vietnam time', () => {
+    expect(ticketQrText(ticket).split(' | ')).toEqual([
+      'Mã vé: AB3DE7K9P2',
       expect.stringMatching(/^Giờ chiếu: .*19:00.*2026$/),
-      expect.stringMatching(/^Giờ kết thúc: .*21:00.*2026$/),
+      'Chỗ ngồi: A2, AA3',
+      'Rạp: Rạp',
+      'Phòng chiếu: Phòng',
     ]);
+  });
+
+  it('keeps the QR readable and scannable for check-in when a credential is available', () => {
+    const showtimeId = '12a18bb7-fde7-4437-a8d9-687166220a43';
+    const qrToken = 'a'.repeat(64);
+    const qr = ticketQrText({ ...ticket, showtimeId, qrToken });
+
+    expect(qr.startsWith(`${ticketQrText(ticket)} | `)).toBe(true);
+    expect(parseCheckInCode(qr, '')).toEqual({ showtimeId, qrToken });
+    expect(parseCheckInCode(ticketQrText(ticket), showtimeId)).toBeNull();
   });
 
   it('keeps a valid ticket active through the screening and expires it at the exact end', () => {

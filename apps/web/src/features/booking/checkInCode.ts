@@ -8,7 +8,7 @@ export function buildCheckInCode(showtimeId: string, qrToken: string) {
 }
 
 export function parseCheckInCode(value: string, selectedShowtimeId: string) {
-  const code = value.trim();
+  const code = value.trim().split(' | Mã soát vé: ').at(-1) ?? '';
   const ticket = ticketPattern.exec(code);
   if (ticket) return { showtimeId: ticket[1], qrToken: ticket[2] };
   if (tokenPattern.test(code) && showtimePattern.test(selectedShowtimeId)) {

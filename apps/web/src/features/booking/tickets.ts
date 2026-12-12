@@ -7,7 +7,9 @@ import {
 } from '../../customer/api/bookings';
 import type { CorePage } from '../../customer/api/core';
 import { withAccessToken } from '../auth/session';
+import { buildCheckInCode } from './checkInCode';
 import { paymentResultPath, formatReceiptShowtime } from './paymentResult';
+import { seatLabel } from './venues';
 
 export const bookingCodePattern = /^[0-9A-HJKMNP-TV-Z]{10}$/;
 export const bookingLookupNotFound = 'Không tìm thấy vé hoặc thông tin tra cứu không chính xác.';
@@ -70,14 +72,27 @@ export async function recordCancellation(client: QueryClient, ticket: BookingTic
 export function ticketQrText({
   bookingCode,
   startsAt,
-  endsAt,
-}: Pick<PublicBookingTicket, 'bookingCode' | 'startsAt' | 'endsAt'>) {
-  return [
-    'ABSOLUTE CINEMA',
-    `Mã đặt vé: ${bookingCode}`,
+  seats,
+  cinemaName,
+  auditoriumName,
+  showtimeId,
+  qrToken,
+}: Pick<
+  BookingTicket,
+  'bookingCode' | 'startsAt' | 'seats' | 'cinemaName' | 'auditoriumName' | 'showtimeId' | 'qrToken'
+>) {
+  const seatLabels = seats.map(({ rowNo, colNo }) => seatLabel(rowNo, colNo)).join(', ');
+  const fields = [
+    `Mã vé: ${bookingCode}`,
     `Giờ chiếu: ${formatReceiptShowtime(startsAt)}`,
-    `Giờ kết thúc: ${formatReceiptShowtime(endsAt)}`,
-  ].join('\n\n');
+    `Chỗ ngồi: ${seatLabels || 'Chưa có thông tin'}`,
+    `Rạp: ${cinemaName}`,
+    `Phòng chiếu: ${auditoriumName || 'Chưa có thông tin'}`,
+  ];
+  if (showtimeId && qrToken) {
+    fields.push(`Mã soát vé: ${buildCheckInCode(showtimeId, qrToken)}`);
+  }
+  return fields.map((field) => field.replace(/[\s|]+/g, ' ')).join(' | ');
 }
 
 export function ticketStatusAt(

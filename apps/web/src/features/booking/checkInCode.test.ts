@@ -5,7 +5,7 @@ const showtimeId = '12a18bb7-fde7-4437-a8d9-687166220a43';
 const qrToken = 'a'.repeat(64);
 
 describe('ticket check-in code', () => {
-  it('reads the showtime and credential from a scanned owner ticket', () => {
+  it('accepts the previous QR format with an embedded showtime', () => {
     expect(parseCheckInCode(buildCheckInCode(showtimeId, qrToken), '')).toEqual({
       showtimeId,
       qrToken,
@@ -15,6 +15,19 @@ describe('ticket check-in code', () => {
   it('accepts a raw QR token with an explicitly selected showtime', () => {
     expect(parseCheckInCode(` ${qrToken}\n`, showtimeId)).toEqual({ showtimeId, qrToken });
     expect(parseCheckInCode(qrToken, '')).toBeNull();
+  });
+
+  it('uses the selected showtime when scanning a QR from an email', () => {
+    const code = [
+      'Mã vé: G123456789',
+      'Giờ chiếu: 19:00',
+      'Chỗ ngồi: Hàng 1, ghế 2',
+      'Rạp: Central',
+      'Phòng chiếu: Room 1',
+      `Mã soát vé: ${qrToken}`,
+    ].join(' | ');
+    expect(parseCheckInCode(code, showtimeId)).toEqual({ showtimeId, qrToken });
+    expect(parseCheckInCode(code, '')).toBeNull();
   });
 
   it('rejects public booking codes and invalid tokens', () => {

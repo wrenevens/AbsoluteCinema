@@ -10,8 +10,9 @@ Notification nhận dữ liệu vé từ Core, tạo ảnh QR và gửi qua SMTP
 trong [OpenAPI Notification](../../services/notification/openai.yaml).
 
 SMTP chấp nhận thư trả `200` với `data.status = "sent"`. Sai khóa trả `401`, dữ liệu
-không hợp lệ trả `422`, sự cố tạo hoặc gửi thư trả `503`. QR chứa trực tiếp
-`qrToken` để gọi API soát vé. Nội dung thư hiển thị giờ Việt Nam.
+không hợp lệ trả `422`, sự cố tạo hoặc gửi thư trả `503`. QR hiển thị mã vé, giờ
+chiếu theo giờ Việt Nam, chỗ ngồi, rạp và phòng chiếu. Nhân viên chọn suất chiếu
+khi soát vé qua QR trong email. Giao diện đọc `qrToken` từ nội dung mã QR.
 
 Core tìm các đơn còn hiệu lực đã thanh toán hoặc soát vé mà chưa có `ticket_sent_at`.
 Worker khóa theo đơn, chạy mỗi 10 giây và thử lại sau 1 phút khi gặp lỗi. Core cập nhật

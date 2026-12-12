@@ -7,7 +7,6 @@ import {
   type PublicBookingTicket,
 } from '../customer/api/bookings';
 import { withAccessToken } from '../features/auth/session';
-import { buildCheckInCode } from '../features/booking/checkInCode';
 import { formatReceiptShowtime } from '../features/booking/paymentResult';
 import { formatBookingPrice } from '../features/booking/preview';
 import {
@@ -124,10 +123,6 @@ export function BookingTicketView({
   );
   const status = ticketStatusAt(ticket, ended ? end : Date.parse(ticket.serverTime));
   const showQr = ticket.paymentStatus === 'paid' && status === 'valid';
-  const qrValue =
-    'id' in ticket && ticket.showtimeId && ticket.qrToken
-      ? buildCheckInCode(ticket.showtimeId, ticket.qrToken)
-      : ticketQrText(ticket);
   const cancel =
     onCancel ??
     ('id' in ticket
@@ -227,7 +222,7 @@ export function BookingTicketView({
       {showQr && (
         <figure className="booking-ticket__qr">
           <QRCodeSVG
-            value={qrValue}
+            value={ticketQrText(ticket)}
             size={220}
             level="M"
             marginSize={4}

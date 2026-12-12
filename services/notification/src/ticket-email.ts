@@ -41,9 +41,19 @@ const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (char) => escape
 const digest = (value: string) => createHash('sha256').update(value, 'utf8').digest();
 
 async function message(data: z.infer<typeof ticketSchema>, from: string): Promise<SendMailOptions> {
-  const qr = await QRCode.toBuffer(data.qrToken, { type: 'png', width: 280, margin: 3 });
   const when = dateFormat.format(new Date(data.startsAt));
   const seats = data.seats.map(({ rowNo, colNo }) => `Hàng ${rowNo}, ghế ${colNo}`).join(' · ');
+  const qrText = [
+    `Mã vé: ${data.bookingCode}`,
+    `Giờ chiếu: ${when}`,
+    `Chỗ ngồi: ${seats}`,
+    `Rạp: ${data.cinemaName}`,
+    `Phòng chiếu: ${data.auditoriumName}`,
+    `Mã soát vé: ${data.qrToken}`,
+  ]
+    .map((field) => field.replace(/[\s|]+/g, ' '))
+    .join(' | ');
+  const qr = await QRCode.toBuffer(qrText, { type: 'png', width: 280, margin: 4 });
   const lines = [
     'Vé điện tử Absolute Cinema',
     `Mã đặt vé: ${data.bookingCode}`,
