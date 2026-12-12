@@ -21,11 +21,7 @@ import { cn } from '@/admin/lib/utils';
 import { YearCalendar } from '@/components/YearCalendar';
 
 export function PageShell({ children, className }) {
-  return (
-    <div className={cn('mx-auto w-full max-w-[1280px] p-4 md:p-6 lg:p-8', className)}>
-      {children}
-    </div>
-  );
+  return <div className={cn('page-container py-8', className)}>{children}</div>;
 }
 
 function BackLink({ to }) {
@@ -418,10 +414,14 @@ const RESULT_STYLES = {
   idle: { icon: ScanLine, wrapper: 'bg-neutral-50 text-neutral-500', label: 'Chưa quét vé' },
   success: {
     icon: CheckCircle2,
-    wrapper: 'bg-success-bg text-success',
+    wrapper: 'border border-success bg-success-bg text-foreground',
     label: 'Vé hợp lệ',
   },
-  warning: { icon: ScanLine, wrapper: 'bg-warning-bg text-warning', label: 'Cần kiểm tra' },
+  warning: {
+    icon: ScanLine,
+    wrapper: 'border border-warning bg-warning-bg text-foreground',
+    label: 'Cần kiểm tra',
+  },
   error: { icon: X, wrapper: 'bg-error-bg text-error', label: 'Vé không hợp lệ' },
 };
 

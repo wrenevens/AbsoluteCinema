@@ -16,8 +16,11 @@ export function CustomerLayout() {
 
   return (
     <div className="cinema">
+      <a className="skip-link" href="#main-content">
+        Bỏ qua điều hướng
+      </a>
       <Navbar />
-      <main>
+      <main id="main-content" tabIndex={-1}>
         <Outlet />
       </main>
     </div>

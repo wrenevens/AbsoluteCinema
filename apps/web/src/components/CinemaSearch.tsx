@@ -1,3 +1,4 @@
+import { X } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import type { Cinema } from '../features/booking/venues';
 import '../styles/cinema-venue-search.css';
@@ -107,7 +108,7 @@ export function CinemaSearch({
               input.current?.focus();
             }}
           >
-            <span aria-hidden="true">×</span>
+            <X size={16} aria-hidden="true" />
           </button>
         )}
       </div>

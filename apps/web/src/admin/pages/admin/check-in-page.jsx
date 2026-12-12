@@ -77,7 +77,7 @@ export function CheckInPage() {
       <Card className="max-w-2xl gap-4 p-5">
         {cinema ? (
           <form className="grid gap-4" onSubmit={submit}>
-            <label className="grid gap-2 text-sm">
+            <label className="grid gap-2 text-sm font-medium">
               Cụm rạp
               <Select
                 value={cinema}
@@ -95,7 +95,7 @@ export function CheckInPage() {
                 ))}
               </Select>
             </label>
-            <label className="grid gap-2 text-sm">
+            <label className="grid gap-2 text-sm font-medium">
               Suất chiếu
               <Select
                 value={showtime}
@@ -125,7 +125,7 @@ export function CheckInPage() {
                 </Button>
               </p>
             )}
-            <label className="grid gap-2 text-sm">
+            <label className="grid gap-2 text-sm font-medium">
               Nội dung QR
               <Input
                 value={code}
@@ -155,7 +155,11 @@ export function CheckInPage() {
             {checkIn.data && (
               <p
                 role="status"
-                className={checkIn.data.alreadyCheckedIn ? 'text-warning' : 'text-success'}
+                className={
+                  checkIn.data.alreadyCheckedIn
+                    ? 'rounded-lg border border-warning bg-warning-bg p-3 text-sm text-foreground'
+                    : 'rounded-lg border border-success bg-success-bg p-3 text-sm text-foreground'
+                }
               >
                 {checkIn.data.alreadyCheckedIn ? 'Vé đã được soát trước đó' : 'Soát vé thành công'}{' '}
                 lúc {formatTime(checkIn.data.checkedInAt)} ngày{' '}

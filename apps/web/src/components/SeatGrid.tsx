@@ -1,4 +1,4 @@
-import { Clock3, X, type LucideIcon } from 'lucide-react';
+import { Check, Clock3, X, type LucideIcon } from 'lucide-react';
 import type { CSSProperties } from 'react';
 import type { SeatStatus } from '../customer/api/showtimes';
 import { seatLabel, seatLabels, type SeatLayout } from '../features/booking/venues';
@@ -6,7 +6,7 @@ import { seatLabel, seatLabels, type SeatLayout } from '../features/booking/venu
 const statuses = {
   available: { label: 'Ghế trống', icon: null },
   booked: { label: 'Ghế đã được đặt', icon: X },
-  selected: { label: 'Ghế đang được chọn', icon: null },
+  selected: { label: 'Ghế đang được chọn', icon: Check },
   held: { label: 'Ghế đang được giữ', icon: Clock3 },
 } satisfies Record<SeatStatus, { label: string; icon: LucideIcon | null }>;
 
@@ -23,15 +23,18 @@ export function SeatGrid({
   const Seat = selection ? 'button' : 'span';
   return (
     <section className="seat-map" aria-label="Sơ đồ ghế">
+      <div className="seat-map__screen">Màn chiếu</div>
+      <p className="seat-map__dimensions">
+        {height} hàng × {width} cột
+      </p>
+      {width >= 6 && seats.length > 0 && (
+        <p className="seat-map__scroll-hint">Cuộn ngang để xem thêm ghế.</p>
+      )}
       <div className="seat-map__scroll" tabIndex={0} role="region" aria-label="Hàng ghế">
         <div
           className="seat-map__room"
           style={{ '--seat-columns': width, '--seat-rows': height } as CSSProperties}
         >
-          <div className="seat-map__screen" role="img" aria-label="Màn chiếu" />
-          <p className="seat-map__dimensions">
-            {height} hàng × {width} cột
-          </p>
           {seats.length ? (
             <div className="seat-map__grid">
               {seats.map(({ id, rowNo, colNo, type }) => {

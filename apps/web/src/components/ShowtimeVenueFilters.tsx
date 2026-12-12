@@ -24,7 +24,7 @@ export function ShowtimeVenueFilters({
       <label>
         Tỉnh/thành
         <select value={city} onChange={(event) => onFilter('city', event.target.value)}>
-          <option value="">Tất cả tỉnh/thành</option>
+          <option value="">Tất cả</option>
           {cities.map((name) => (
             <option key={name} value={name}>
               {name}
@@ -41,7 +41,7 @@ export function ShowtimeVenueFilters({
       <label>
         Định dạng
         <select value={format} onChange={(event) => onFilter('format', event.target.value)}>
-          <option value="">Tất cả định dạng</option>
+          <option value="">Tất cả</option>
           {showtimeFormats.map((value) => (
             <option key={value}>{value}</option>
           ))}

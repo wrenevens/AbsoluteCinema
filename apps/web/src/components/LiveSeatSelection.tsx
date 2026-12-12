@@ -17,6 +17,7 @@ import { BookingContact, bookingContactFormId } from './BookingContact';
 import { BookingSummary } from './BookingSummary';
 import { CatalogStatus } from './CatalogStatus';
 import { SeatGrid } from './SeatGrid';
+import { formatTime } from '../lib/format';
 
 export function LiveSeatSelection({ layout }: { layout: ShowtimeLayout }) {
   const navigate = useNavigate();
@@ -103,13 +104,7 @@ export function LiveSeatSelection({ layout }: { layout: ShowtimeLayout }) {
           />
           {nextExpiry && (
             <p>
-              Giữ đến{' '}
-              <time dateTime={nextExpiry}>
-                {new Intl.DateTimeFormat('vi-VN', {
-                  timeStyle: 'medium',
-                  timeZone: 'Asia/Ho_Chi_Minh',
-                }).format(new Date(nextExpiry))}
-              </time>
+              Giữ đến <time dateTime={nextExpiry}>{formatTime(nextExpiry)}</time>
             </p>
           )}
           {ids.length > 0 && (

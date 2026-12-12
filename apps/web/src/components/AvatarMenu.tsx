@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { ChevronLeft, X } from 'lucide-react';
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { profileQuery, useSignOut } from '../features/auth/session';
@@ -72,11 +73,13 @@ export function AvatarMenu() {
         <div className="avatar-panel__surface">
           <header className="avatar-panel__header">
             <button
-              className="avatar-panel__icon-button avatar-panel__close"
+              className="avatar-panel__icon-button"
               type="button"
               aria-label="Đóng cửa sổ tài khoản"
               onClick={close}
-            />
+            >
+              <X size={20} aria-hidden="true" />
+            </button>
             <div className="avatar-panel__identity">
               <div>
                 <p className="avatar-panel__name">
@@ -84,7 +87,7 @@ export function AvatarMenu() {
                 </p>
                 {profile.data && <p className="avatar-panel__role">Khách hàng</p>}
               </div>
-              <img className="profile-avatar" src="/avatar.png" width="72" height="72" alt="" />
+              <img className="profile-avatar" src="/avatar.png" width="48" height="48" alt="" />
             </div>
           </header>
 
@@ -95,7 +98,9 @@ export function AvatarMenu() {
                 type="button"
                 aria-label="Quay lại menu tài khoản"
                 onClick={() => setView('menu')}
-              />
+              >
+                <ChevronLeft size={20} aria-hidden="true" />
+              </button>
               <h2 ref={headingRef} tabIndex={-1}>
                 {titles[view]}
               </h2>

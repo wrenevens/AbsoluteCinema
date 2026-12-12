@@ -40,10 +40,10 @@ export function HttpAdminGate({ children }) {
   }
 
   return (
-    <div className="admin-theme">
+    <main>
       <PageShell className="max-w-md">
-        <Card className="gap-4 p-6 text-black">
-          <h1 className="text-xl font-semibold">Đăng nhập quản trị</h1>
+        <Card className="grid gap-4 p-4 md:p-6">
+          <h1 className="text-3xl font-bold tracking-heading">Đăng nhập quản trị</h1>
           {profile.isPending ? (
             <p role="status">Đang kiểm tra phiên đăng nhập…</p>
           ) : user ? (
@@ -62,17 +62,16 @@ export function HttpAdminGate({ children }) {
               {logout.isError && <p role="alert">Không thể đăng xuất. Vui lòng thử lại.</p>}
             </>
           ) : (
-            <form className="grid gap-3" onSubmit={submit}>
+            <form className="grid gap-4" onSubmit={submit}>
               {profile.isError && <p role="alert">Không thể kết nối để khôi phục phiên.</p>}
-              <label className="grid gap-1">
+              <label className="grid gap-2 text-sm font-medium">
                 Email
                 <Input name="email" type="email" autoComplete="username" required />
               </label>
-              <label className="grid gap-1">
+              <label className="grid gap-2 text-sm font-medium">
                 Mật khẩu
                 <Input name="password" type="password" autoComplete="current-password" required />
               </label>
-              <p className="text-sm">Example account: admin@cinema.local / Admin@123456</p>
               <Button type="submit" disabled={login.isPending}>
                 {login.isPending ? 'Đang đăng nhập…' : 'Đăng nhập'}
               </Button>
@@ -87,7 +86,7 @@ export function HttpAdminGate({ children }) {
           )}
         </Card>
       </PageShell>
-    </div>
+    </main>
   );
 }
 

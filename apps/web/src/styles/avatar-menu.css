@@ -1,171 +1,123 @@
-.cinema-header__account,
-.avatar-panel button:where(:not(.cinema-control)) {
-  border: 0;
-  padding: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
+.cinema-header__account {
+  display: grid;
+  place-items: center;
+  justify-self: end;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-full);
 }
 
-.cinema-header__account {
-  justify-self: end;
-  border-radius: 50%;
+.cinema-header__account:hover,
+.cinema-header__account[aria-expanded='true'] {
+  background: var(--accent);
 }
 
 .profile-avatar {
   display: block;
   flex: none;
-  border-radius: 50%;
+  border-radius: var(--radius-full);
   background: var(--surface);
   object-fit: cover;
 }
 
 .avatar-panel {
-  --panel-padding: clamp(16px, 5vw, 24px);
   position: fixed;
-  inset: calc(var(--header-height) + 8px) var(--gutter) auto auto;
+  inset: calc(var(--header-height) + var(--space-2)) var(--gutter) auto auto;
   inline-size: min(400px, calc(100% - 2 * var(--gutter)));
-  block-size: min(624px, calc(100dvh - var(--header-height) - 16px));
   margin: 0;
   padding: 0;
-  overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: var(--radius-2xl);
   background: var(--paper);
   color: var(--foreground);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 12%);
-}
-
-.avatar-panel::backdrop {
-  background: transparent;
+  box-shadow: var(--shadow-lg);
 }
 
 .avatar-panel__surface {
   display: flex;
   flex-direction: column;
-  block-size: 100%;
+  max-block-size: calc(100dvh - var(--header-height) - var(--space-4));
 }
 
-.avatar-panel__header {
+.avatar-panel__header,
+.avatar-panel__toolbar {
   display: flex;
   flex: none;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 16px var(--panel-padding);
+  gap: var(--space-3);
+  padding: var(--space-3) var(--card-padding);
   border-block-end: 1px solid var(--border);
+}
+
+.avatar-panel__header {
+  justify-content: space-between;
 }
 
 .avatar-panel__identity {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-3);
   min-inline-size: 0;
   text-align: end;
   overflow-wrap: anywhere;
 }
 
 .avatar-panel__name {
-  font-size: clamp(20px, 5.6vw, 25px);
-  font-weight: 700;
+  font-size: var(--text-lg);
+  line-height: var(--text-lg--line-height);
+  font-weight: 600;
 }
 
 .avatar-panel__role,
-.avatar-panel__scroll > p,
-.avatar-panel__menu > p {
+.avatar-panel__scroll > p {
   color: var(--muted-ink);
+  font-size: var(--text-sm);
 }
 
-.avatar-panel .avatar-panel__icon-button {
+.avatar-panel__icon-button {
   display: grid;
   flex: none;
   place-items: center;
-  inline-size: 36px;
-  block-size: 36px;
-  border-radius: 8px;
+  inline-size: var(--control-height);
+  block-size: var(--control-height);
+  border-radius: var(--radius-lg);
 }
 
 .avatar-panel__icon-button:hover,
 .avatar-panel__menu :is(button, a):hover {
-  background: var(--surface);
-}
-
-.avatar-panel__close::before,
-.avatar-panel__close::after {
-  grid-area: 1 / 1;
-  inline-size: 14px;
-  block-size: 2px;
-  border-radius: 1px;
-  background: currentColor;
-  rotate: 45deg;
-  content: '';
-}
-
-.avatar-panel__close::after {
-  rotate: -45deg;
-}
-
-.avatar-panel__toolbar {
-  position: relative;
-  display: flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  min-block-size: 64px;
-  margin-inline: var(--panel-padding);
-  padding: 12px 40px;
-}
-
-.avatar-panel__toolbar h2 {
-  font-size: clamp(19px, 5.4vw, 25px);
-  text-align: center;
-}
-
-.avatar-panel__back {
-  position: absolute;
-  inset-inline-start: 0;
-}
-
-.avatar-panel__back::before {
-  inline-size: 10px;
-  block-size: 10px;
-  border-block-end: 2px solid currentColor;
-  border-inline-start: 2px solid currentColor;
-  rotate: 45deg;
-  content: '';
+  background: var(--accent);
 }
 
 .avatar-panel__scroll {
-  flex: 1;
   min-block-size: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 12px var(--panel-padding) 24px;
+  padding: var(--space-3) var(--card-padding) var(--card-padding);
 }
 
 .avatar-panel__menu {
   display: grid;
+  gap: var(--space-1);
 }
 
 .avatar-panel__menu :is(button, a) {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
-  min-block-size: clamp(50px, 16vw, 64px);
-  padding: 8px 10px;
-  border-radius: 9px;
-  font-size: clamp(18px, 4.7vw, 21px);
-  text-align: end;
+  min-block-size: var(--control-height);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-lg);
+  font-size: var(--text-sm);
+  font-weight: 500;
 }
 
-.avatar-panel__menu > p {
-  text-align: end;
-  font-size: 14px;
+.avatar-panel__menu > [role='alert'] {
+  color: var(--color-error);
+  font-size: var(--text-xs);
 }
 
 .avatar-panel .account-details dd {
-  min-block-size: 40px;
-  padding: 8px 12px;
-  border: 2px solid var(--border);
-  border-radius: 12px;
+  min-block-size: var(--control-height);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--control-radius);
 }

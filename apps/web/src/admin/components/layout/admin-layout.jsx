@@ -1,6 +1,6 @@
 import { useSignOut } from '@/features/auth/session';
 import { HttpAdminGate } from './http-admin-gate';
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   Clapperboard,
@@ -15,7 +15,7 @@ import { navigationGroups, getRouteMeta } from '@/admin/app/navigation';
 import { ROLE_LABELS } from '@/admin/app/permissions';
 import { cn } from '@/admin/lib/utils';
 
-function VisibleNavigation({ collapsed }) {
+function VisibleNavigation({ collapsed, onNavigate }) {
   const { can } = useAuth();
   const location = useLocation();
 
@@ -36,13 +36,14 @@ function VisibleNavigation({ collapsed }) {
     <nav aria-label="Điều hướng quản trị" className="flex-1 overflow-y-auto px-2 pb-4">
       {groups.map((group) => (
         <div key={group.label} className="mb-6">
-          {!collapsed ? (
-            <p className="mb-2 flex h-8 items-center px-2 text-xs font-medium text-neutral-500">
-              {group.label}
-            </p>
-          ) : (
-            <div className="mx-auto mb-4 h-px w-8 bg-neutral-200" role="separator" />
-          )}
+          <p
+            className={cn(
+              'mb-2 flex h-8 items-center px-2 text-xs font-medium text-neutral-600',
+              collapsed && 'lg:hidden',
+            )}
+          >
+            {group.label}
+          </p>
           <ul className="space-y-1">
             {group.items.map((item) => {
               const Icon = item.icon;
@@ -53,17 +54,21 @@ function VisibleNavigation({ collapsed }) {
                   <Link
                     to={item.to}
                     title={collapsed ? item.label : undefined}
+                    aria-label={item.label}
                     aria-current={active ? 'page' : undefined}
+                    onClick={onNavigate}
                     className={cn(
-                      'group flex h-8 items-center rounded-lg text-sm transition-colors duration-150',
-                      collapsed ? 'justify-center px-0' : 'gap-3 px-2',
+                      'flex h-(--control-height) items-center gap-2 rounded-lg px-3 text-sm font-medium transition-colors',
+                      collapsed && 'lg:justify-center lg:px-0',
                       active
-                        ? 'bg-primary-50 font-medium text-primary-700'
+                        ? 'bg-primary-50 text-primary-700'
                         : 'text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900',
                     )}
                   >
                     <Icon size={16} strokeWidth={2} className="shrink-0" aria-hidden="true" />
-                    {!collapsed && <span className="flex-1 truncate">{item.label}</span>}
+                    <span className={cn('flex-1 truncate', collapsed && 'lg:hidden')}>
+                      {item.label}
+                    </span>
                   </Link>
                 </li>
               );
@@ -79,6 +84,11 @@ function Sidebar({ collapsed, mobileOpen, onCloseMobile }) {
   const { role, profile } = useAuth();
   const logout = useSignOut();
   const navigate = useNavigate();
+  const close = useRef(null);
+
+  useLayoutEffect(() => {
+    if (mobileOpen) close.current?.focus();
+  }, [mobileOpen]);
 
   return (
     <>
@@ -92,35 +102,37 @@ function Sidebar({ collapsed, mobileOpen, onCloseMobile }) {
       ) : null}
 
       <aside
+        id="admin-navigation"
+        aria-label="Thanh điều hướng quản trị"
         className={cn(
-          'fixed inset-y-0 left-0 z-50 flex flex-col border-r border-neutral-200 bg-neutral-50 transition-[width,transform] duration-200 ease-in-out',
-          collapsed ? 'w-[72px]' : 'w-[249px]',
-          mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0',
+          'fixed inset-y-0 left-0 z-50 flex w-64 flex-col border-r border-neutral-200 bg-card transition-[width,transform] duration-200 ease-in-out',
+          collapsed && 'lg:w-20',
+          mobileOpen ? 'translate-x-0' : 'invisible -translate-x-full lg:visible lg:translate-x-0',
         )}
       >
-        <div className="flex h-[68px] shrink-0 items-center gap-3 px-4">
+        <div className="flex h-16 shrink-0 items-center gap-3 px-4">
           <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary-600 text-white shadow-sm">
-            <Clapperboard size={18} strokeWidth={2} aria-hidden="true" />
+            <Clapperboard size={20} aria-hidden="true" />
           </div>
-          {!collapsed ? (
-            <div className="min-w-0 leading-tight">
-              <p className="truncate text-sm font-bold tracking-tight text-neutral-900">
-                AbsCinema
-              </p>
-              <p className="text-xs text-neutral-500">Admin Portal</p>
-            </div>
-          ) : null}
+          <div className={cn('min-w-0', collapsed && 'lg:hidden')}>
+            <p className="truncate text-sm font-bold tracking-tight text-neutral-900">AbsCinema</p>
+            <p className="text-xs text-neutral-600">Cổng quản trị</p>
+          </div>
           <button
+            ref={close}
             type="button"
             onClick={onCloseMobile}
             aria-label="Đóng thanh điều hướng"
-            className="ml-auto rounded-lg p-1 text-neutral-500 transition-colors duration-150 hover:bg-neutral-100 lg:hidden"
+            className="ml-auto grid size-11 place-items-center rounded-lg text-neutral-600 transition-colors hover:bg-neutral-100 lg:hidden"
           >
-            <X size={18} />
+            <X size={20} aria-hidden="true" />
           </button>
         </div>
 
-        <VisibleNavigation collapsed={collapsed} />
+        <VisibleNavigation
+          collapsed={collapsed}
+          onNavigate={mobileOpen ? onCloseMobile : undefined}
+        />
 
         <div className="shrink-0 border-t border-neutral-200 p-2">
           <div
@@ -182,40 +194,53 @@ export function AdminLayout() {
 function AdminContent() {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const menuButton = useRef(null);
   const location = useLocation();
   const { roleLabel, roleDescription } = useAuth();
   const { title, group } = getRouteMeta(location.pathname);
 
+  function closeMobile() {
+    setMobileOpen(false);
+    menuButton.current?.focus();
+  }
+
   return (
-    <div className="admin-theme min-h-screen bg-neutral-50 font-sans text-neutral-900">
-      <Sidebar
-        collapsed={collapsed}
-        mobileOpen={mobileOpen}
-        onCloseMobile={() => setMobileOpen(false)}
-      />
+    <div
+      className="min-h-screen bg-background text-foreground"
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && mobileOpen) closeMobile();
+      }}
+    >
+      <a className="skip-link" href="#main-content">
+        Bỏ qua điều hướng
+      </a>
+      <Sidebar collapsed={collapsed} mobileOpen={mobileOpen} onCloseMobile={closeMobile} />
 
       <div
         className={cn(
           'flex min-h-screen flex-col transition-[padding] duration-200 ease-in-out',
-          collapsed ? 'lg:pl-[72px]' : 'lg:pl-[249px]',
+          collapsed ? 'lg:pl-20' : 'lg:pl-64',
         )}
       >
-        <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-3 border-b border-neutral-200 bg-white px-4 lg:px-6">
+        <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center gap-3 border-b border-border bg-card px-6">
           <button
+            ref={menuButton}
             type="button"
             aria-label="Mở thanh điều hướng"
+            aria-controls="admin-navigation"
+            aria-expanded={mobileOpen}
             onClick={() => setMobileOpen(true)}
-            className="rounded-lg p-1.5 text-neutral-500 transition-colors duration-150 hover:bg-neutral-100 lg:hidden"
+            className="grid size-11 shrink-0 place-items-center rounded-lg text-neutral-600 transition-colors hover:bg-neutral-100 lg:hidden"
           >
-            <Menu size={20} />
+            <Menu size={20} aria-hidden="true" />
           </button>
           <button
             type="button"
             aria-label={collapsed ? 'Mở rộng thanh điều hướng' : 'Thu gọn thanh điều hướng'}
             onClick={() => setCollapsed((value) => !value)}
-            className="hidden rounded-lg p-1.5 text-neutral-500 transition-colors duration-150 hover:bg-neutral-100 hover:text-neutral-900 lg:inline-flex"
+            className="hidden size-10 shrink-0 place-items-center rounded-lg text-neutral-600 transition-colors hover:bg-neutral-100 hover:text-neutral-900 lg:grid"
           >
-            {collapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
+            {collapsed ? <PanelLeftOpen size={20} /> : <PanelLeftClose size={20} />}
           </button>
           <div className="flex min-w-0 items-center gap-2 text-sm">
             <LayoutDashboard size={16} className="shrink-0 text-neutral-400" aria-hidden="true" />
@@ -233,7 +258,7 @@ function AdminContent() {
           </div>
         </header>
 
-        <main className="flex-1">
+        <main id="main-content" className="flex-1" tabIndex={-1}>
           <Outlet />
         </main>
       </div>

@@ -6,7 +6,7 @@ function Card({ className, ...props }) {
     <div
       data-slot="card"
       className={cn(
-        'overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-sm transition-shadow duration-150 hover:shadow-md',
+        'overflow-hidden rounded-xl border border-border bg-card text-card-foreground',
         className,
       )}
       {...props}
@@ -16,16 +16,16 @@ function Card({ className, ...props }) {
 
 function CardHeader({ className, ...props }) {
   return (
-    <div data-slot="card-header" className={cn('flex flex-col gap-2 p-6', className)} {...props} />
+    <div
+      data-slot="card-header"
+      className={cn('flex flex-col gap-4 p-4 md:p-6', className)}
+      {...props}
+    />
   );
 }
 function CardTitle({ className, ...props }) {
   return (
-    <div
-      data-slot="card-title"
-      className={cn('font-semibold leading-none', className)}
-      {...props}
-    />
+    <div data-slot="card-title" className={cn('text-xl font-semibold', className)} {...props} />
   );
 }
 function CardDescription({ className, ...props }) {
@@ -38,7 +38,7 @@ function CardDescription({ className, ...props }) {
   );
 }
 function CardContent({ className, ...props }) {
-  return <div data-slot="card-content" className={cn('px-6', className)} {...props} />;
+  return <div data-slot="card-content" className={cn('px-4 md:px-6', className)} {...props} />;
 }
 function CardAction({ className, ...props }) {
   return <div data-slot="card-action" className={cn('ml-auto', className)} {...props} />;
