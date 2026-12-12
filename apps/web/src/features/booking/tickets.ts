@@ -1,13 +1,18 @@
 import { queryOptions, type QueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import {
+  formatTicketQr,
+  type TicketQrDetails,
+} from '../../../../../services/shared/ticket-format.js';
+import {
   customerBookingsApi,
   type BookingTicket,
   type PublicBookingTicket,
 } from '../../customer/api/bookings';
 import type { CorePage } from '../../customer/api/core';
 import { withAccessToken } from '../auth/session';
-import { paymentResultPath, formatReceiptShowtime } from './paymentResult';
+import { buildCheckInCode } from './checkInCode';
+import { paymentResultPath } from './paymentResult';
 
 export const bookingCodePattern = /^[0-9A-HJKMNP-TV-Z]{10}$/;
 export const bookingLookupNotFound = 'Không tìm thấy vé hoặc thông tin tra cứu không chính xác.';
@@ -67,17 +72,12 @@ export async function recordCancellation(client: QueryClient, ticket: BookingTic
   await client.invalidateQueries({ queryKey: ticketQueryKey });
 }
 
-export function ticketQrText({
-  bookingCode,
-  startsAt,
-  endsAt,
-}: Pick<PublicBookingTicket, 'bookingCode' | 'startsAt' | 'endsAt'>) {
-  return [
-    'ABSOLUTE CINEMA',
-    `Mã đặt vé: ${bookingCode}`,
-    `Giờ chiếu: ${formatReceiptShowtime(startsAt)}`,
-    `Giờ kết thúc: ${formatReceiptShowtime(endsAt)}`,
-  ].join('\n\n');
+export function ticketQrText(
+  ticket: TicketQrDetails & Pick<BookingTicket, 'showtimeId' | 'qrToken'>,
+) {
+  const { showtimeId, qrToken } = ticket;
+  const credential = showtimeId && qrToken ? buildCheckInCode(showtimeId, qrToken) : undefined;
+  return formatTicketQr(ticket, credential);
 }
 
 export function ticketStatusAt(

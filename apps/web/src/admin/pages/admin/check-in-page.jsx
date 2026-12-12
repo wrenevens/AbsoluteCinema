@@ -130,7 +130,7 @@ export function CheckInPage() {
               <Input
                 value={code}
                 required
-                maxLength={200}
+                maxLength={2048}
                 autoComplete="off"
                 disabled={checkIn.isPending}
                 onChange={(event) => {

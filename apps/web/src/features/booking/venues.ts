@@ -7,6 +7,7 @@ import {
 } from '../../customer/api/venues';
 
 export type { Auditorium, Cinema, SeatLayout, SeatType } from '../../customer/api/venues';
+export { seatLabel } from '../../../../../services/shared/ticket-format.js';
 
 export interface BookingVenue extends Cinema {
   auditoriums: Auditorium[];
@@ -59,14 +60,4 @@ export function auditoriumSeatLayout(id?: string) {
     queryFn: id ? ({ signal }) => customerVenuesApi.getSeatLayout(id, signal) : skipToken,
     staleTime: 0,
   });
-}
-
-export function seatLabel(row: number, column: number) {
-  let letters = '';
-  while (row > 0) {
-    row -= 1;
-    letters = String.fromCharCode(65 + (row % 26)) + letters;
-    row = Math.floor(row / 26);
-  }
-  return `${letters}${column}`;
 }

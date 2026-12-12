@@ -1,5 +1,6 @@
 import express from 'express';
 import type { SendMailOptions } from 'nodemailer';
+import QRCode from 'qrcode';
 import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
 import { errorHandler } from '../src/http/errors.js';
@@ -14,6 +15,7 @@ const payload = {
   cinemaName: 'Central',
   auditoriumName: 'Room 1',
   startsAt: '2041-06-04T12:00:00.000Z',
+  endsAt: '2041-06-04T14:00:00.000Z',
   seats: [{ rowNo: 1, colNo: 2 }],
   qrToken: 'a'.repeat(64),
 };
@@ -32,6 +34,7 @@ function setup() {
 const endpoint = '/api/v1/notifications/email';
 describe('Ticket email', () => {
   it('sends a Vietnamese message with escaped HTML and an inline PNG QR', async () => {
+    using encodeQr = vi.spyOn(QRCode, 'toBuffer');
     const { api, sendMail } = setup();
     const response = await api.post(endpoint).set('X-Service-Key', key).send(payload).expect(200);
     expect(response.body.data.status).toBe('sent');
@@ -43,6 +46,22 @@ describe('Ticket email', () => {
     expect((mail.attachments?.[0]?.content as Buffer).subarray(0, 8).toString('hex')).toBe(
       '89504e470d0a1a0a',
     );
+    expect(encodeQr.mock.calls[0][0]).toBe(
+      `1234567890 | 19:00–21:00 04/06/2041 | A2 | Central | Room 1 | ${payload.qrToken}`,
+    );
+  });
+
+  it('still sends a ticket for callers that provide only the start time', async () => {
+    using encodeQr = vi.spyOn(QRCode, 'toBuffer');
+    const { api } = setup();
+    await api
+      .post(endpoint)
+      .set('X-Service-Key', key)
+      .send({ ...payload, endsAt: undefined })
+      .expect(200);
+    expect(encodeQr.mock.calls[0][0]).toBe(
+      `1234567890 | 19:00 04/06/2041 | A2 | Central | Room 1 | ${payload.qrToken}`,
+    );
   });
 
   it('rejects unauthenticated and malformed requests before sending', async () => {
@@ -53,6 +72,11 @@ describe('Ticket email', () => {
       .post(endpoint)
       .set('X-Service-Key', key)
       .send({ ...payload, qrToken: 'invalid' })
+      .expect(422);
+    await api
+      .post(endpoint)
+      .set('X-Service-Key', key)
+      .send({ ...payload, endsAt: payload.startsAt })
       .expect(422);
     expect(sendMail).not.toHaveBeenCalled();
   });

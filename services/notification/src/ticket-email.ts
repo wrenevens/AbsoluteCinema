@@ -3,27 +3,33 @@ import { Router } from 'express';
 import type { SendMailOptions, Transporter } from 'nodemailer';
 import QRCode from 'qrcode';
 import { z } from 'zod';
+import { formatTicketQr } from '../../shared/ticket-format.js';
 import { ApiError } from './http/errors.js';
 
-const ticketSchema = z.strictObject({
-  bookingId: z.uuid(),
-  to: z.email().max(254),
-  bookingCode: z.string().regex(/^[0-9A-HJKMNP-TV-Z]{10}$/),
-  movieTitle: z.string().min(1).max(300),
-  cinemaName: z.string().min(1).max(300),
-  auditoriumName: z.string().min(1).max(300),
-  startsAt: z.iso.datetime(),
-  seats: z
-    .array(
-      z.strictObject({
-        rowNo: z.number().int().positive(),
-        colNo: z.number().int().positive(),
-      }),
-    )
-    .min(1)
-    .max(8),
-  qrToken: z.string().regex(/^[a-f0-9]{64}$/),
-});
+const ticketSchema = z
+  .strictObject({
+    bookingId: z.uuid(),
+    to: z.email().max(254),
+    bookingCode: z.string().regex(/^[0-9A-HJKMNP-TV-Z]{10}$/),
+    movieTitle: z.string().min(1).max(300),
+    cinemaName: z.string().min(1).max(300),
+    auditoriumName: z.string().min(1).max(300),
+    startsAt: z.iso.datetime(),
+    endsAt: z.iso.datetime().optional(),
+    seats: z
+      .array(
+        z.strictObject({
+          rowNo: z.number().int().positive(),
+          colNo: z.number().int().positive(),
+        }),
+      )
+      .min(1)
+      .max(8),
+    qrToken: z.string().regex(/^[a-f0-9]{64}$/),
+  })
+  .refine(({ startsAt, endsAt }) => !endsAt || Date.parse(endsAt) > Date.parse(startsAt), {
+    path: ['endsAt'],
+  });
 
 const dateFormat = new Intl.DateTimeFormat('vi-VN', {
   dateStyle: 'full',
@@ -41,9 +47,10 @@ const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (char) => escape
 const digest = (value: string) => createHash('sha256').update(value, 'utf8').digest();
 
 async function message(data: z.infer<typeof ticketSchema>, from: string): Promise<SendMailOptions> {
-  const qr = await QRCode.toBuffer(data.qrToken, { type: 'png', width: 280, margin: 3 });
   const when = dateFormat.format(new Date(data.startsAt));
   const seats = data.seats.map(({ rowNo, colNo }) => `Hàng ${rowNo}, ghế ${colNo}`).join(' · ');
+  const qrText = formatTicketQr(data, data.qrToken);
+  const qr = await QRCode.toBuffer(qrText, { type: 'png', width: 280, margin: 4 });
   const lines = [
     'Vé điện tử Absolute Cinema',
     `Mã đặt vé: ${data.bookingCode}`,
