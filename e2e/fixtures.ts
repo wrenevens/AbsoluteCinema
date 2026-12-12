@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { expect, type APIRequestContext, type APIResponse, type Page } from '@playwright/test';
+import { coreURL } from './environment';
 
-export const coreURL = process.env.VITE_CORE_API_URL ?? 'http://localhost:3000/api/v1';
+export { coreURL } from './environment';
 const mailURL = process.env.E2E_MAILPIT_URL ?? 'http://localhost:8025';
 export const demoPassword = process.env.SEED_DEMO_PASSWORD ?? 'Demo@123456';
 export const adminEmail = process.env.SEED_ADMIN_EMAIL ?? 'admin@cinema.local';
