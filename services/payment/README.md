@@ -33,7 +33,9 @@ npm run build -w apps/web
 and Vitest tests, including Payment's API and migration-preservation tests.
 Render explicitly installs check tools with `npm ci --include=dev` even when
 `NODE_ENV=production`. Its build command runs all the commands above with `&&`, so a failure stops
-deployment. Render root directory is the repository root; start command is
+deployment. Check and test commands use command-scoped `NODE_ENV=test` so React
+tests load the test-capable build; the production environment and service startup
+remain unchanged. Render root directory is the repository root; start command is
 `npm run start -w services/payment`. Startup runs Knex migrations before listening
 on `0.0.0.0:$PORT`. No paid pre-deploy job or separate worker is required.
 
@@ -96,11 +98,10 @@ is refused in production. To test the bank-backed adapter locally, select
 Payment PostgreSQL database. HTTP/TLS-disabled development requires both
 `PAY_LOCAL=true` and a non-production environment.
 
-To refund older simulated bookings after switching to AP Bank, keep the original
-simulated transactions available at Core's `PAYMENT_INTERNAL_URL`. If the same
-Payment instance owns those rows, enable `PAY_ENABLE_LEGACY_REFUNDS` and set
-`SERVICE_API_KEY` on both services. AP Bank mode then exposes only the legacy
-refund endpoint alongside its bank-backed endpoints.
+The deployed Bank-backed API exposes payment and refund operations only. Background
+processing starts automatically inside the service; it has no HTTP trigger. Local
+cinema simulator compatibility is not part of this deployed API or its OpenAPI.
+Historical simulator tables are retained; removing an endpoint does not erase data.
 
 ## OpenAPI and tests
 

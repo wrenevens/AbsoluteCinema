@@ -28,7 +28,8 @@
     "test:bank": "npm --prefix supabase/ap-bank test",
     "test:payments": "npm --prefix supabase/payment-service test",
     "test:coverage": "npm test -- --coverage",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "dev:bank": "concurrently -k -n core,web -c cyan,green \"npm run dev -w services/core\" \"npm run dev:web\""
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.1",

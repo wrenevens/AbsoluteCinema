@@ -50,12 +50,6 @@ export async function createRuntime({
     app: createApp({
       routes: { store, bank, worker, jwks: config.jwks },
       ready,
-      scheduler,
-      workerSecret: config.workerSecret,
-      simulation:
-        config.legacyRefunds && sql.knex
-          ? { db: sql.knex, serviceKey: config.serviceKey, refundOnly: true }
-          : undefined,
       corsOrigins: config.corsOrigins,
       rateLimitMax: config.rateLimit,
       logger: pino({ name: 'payment-service', level: config.logLevel }),

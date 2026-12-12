@@ -23,7 +23,6 @@ const configSchema = z.object({
   PAY_BANK_KEY: z.string().regex(/^[0-9a-f-]{36}\.[0-9a-f]{64}$/i),
   PAY_CORE_JWKS: z.string().min(1),
   PAY_CORE_WEBHOOK_SECRET: z.string().min(32),
-  PAY_WORKER_SECRET: z.string().min(32).optional(),
   PAY_CORE_DELIVERY_ENABLED: z.enum(['true', 'false']).default('true'),
   PAY_CORE_WEBHOOK_URL: z.string().url().optional(),
   CORS_ORIGIN: z.string().default(''),
@@ -31,7 +30,6 @@ const configSchema = z.object({
   PAY_RATE_LIMIT: z.coerce.number().int().min(1).max(10000).default(300),
   PAYMENT_MODE: z.enum(['ap-bank', 'simulated']).default('ap-bank'),
   SERVICE_API_KEY: z.string().min(1).optional(),
-  PAY_ENABLE_LEGACY_REFUNDS: z.enum(['true', 'false']).default('false'),
 });
 export function settings(env: NodeJS.ProcessEnv = process.env) {
   const databaseUrl =
@@ -76,15 +74,12 @@ export function settings(env: NodeJS.ProcessEnv = process.env) {
   if (!jwks.success) throw Error('PAY_CORE_JWKS must contain only public Ed25519 keys');
   if (c.PAY_CORE_DELIVERY_ENABLED === 'true' && !c.PAY_CORE_WEBHOOK_URL)
     throw Error('Missing PAY_CORE_WEBHOOK_URL');
-  if (c.PAY_ENABLE_LEGACY_REFUNDS === 'true' && !c.SERVICE_API_KEY)
-    throw Error('Missing SERVICE_API_KEY for legacy refunds');
   return {
     databaseUrl: c.DATABASE_URL,
     sslMode: c.DATABASE_SSL_MODE,
     port: c.PORT,
     interval: c.PAY_WORKER_INTERVAL_MS,
     jwks: jwks.data as { keys: JWK[] },
-    workerSecret: c.PAY_WORKER_SECRET,
     bankKey: c.PAY_BANK_KEY,
     bankUrl: url(c.PAY_BANK_URL, 'PAY_BANK_URL'),
     bankAppUrl: url(c.PAY_BANK_APP_URL, 'PAY_BANK_APP_URL'),
@@ -101,7 +96,6 @@ export function settings(env: NodeJS.ProcessEnv = process.env) {
     rateLimit: c.PAY_RATE_LIMIT,
     mode: c.PAYMENT_MODE,
     serviceKey: c.SERVICE_API_KEY,
-    legacyRefunds: c.PAY_ENABLE_LEGACY_REFUNDS === 'true',
   };
 }
 export type PaymentConfig = ReturnType<typeof settings>;
