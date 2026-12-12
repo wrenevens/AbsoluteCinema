@@ -1,4 +1,5 @@
-import { expect, type APIRequestContext, type Page } from '@playwright/test';
+import { randomUUID } from 'node:crypto';
+import { expect, type APIRequestContext, type APIResponse, type Page } from '@playwright/test';
 import { coreURL } from './environment';
 
 export { coreURL } from './environment';
@@ -7,6 +8,11 @@ export const demoPassword = process.env.SEED_DEMO_PASSWORD ?? 'Demo@123456';
 export const adminEmail = process.env.SEED_ADMIN_EMAIL ?? 'admin@cinema.local';
 export const adminPassword = process.env.SEED_ADMIN_PASSWORD ?? 'Admin@123456';
 export const contactPhone = '0901234567';
+
+export async function apiData<T>(response: APIResponse, status = 200): Promise<T> {
+  expect(response.status()).toBe(status);
+  return (await response.json()).data;
+}
 
 export async function login(page: Page, path: string, email: string, password = demoPassword) {
   await page.goto(path);
@@ -50,6 +56,35 @@ export async function readMail(api: APIRequestContext, email: string, subject: R
     Text: string;
     Inline: { ContentType: string }[] | null;
   };
+}
+
+export async function registerCustomer(page: Page, request: APIRequestContext) {
+  const email = `register-${randomUUID()}@example.test`;
+  const password = 'CinemaE2E123';
+  await page.goto('/register');
+  await page.getByLabel('Email', { exact: true }).fill(email);
+  await page.getByLabel(/^Mật khẩu/).fill(password);
+  await page.getByLabel('Họ và tên').fill('Khách kiểm thử');
+  await page.getByLabel('Số điện thoại').fill(contactPhone);
+  const registration = page.waitForResponse(
+    (response) =>
+      response.url() === `${coreURL}/auth/register` && response.request().method() === 'POST',
+  );
+  await page.getByRole('button', { name: 'Đăng ký', exact: true }).click();
+  const response = await registration;
+  expect(response.status()).toBe(201);
+  const { data } = (await response.json()) as { data: { id: string } };
+  await expect(page.getByText('Tài khoản đã được tạo.')).toBeVisible();
+
+  const mail = await readMail(request, email, /xác thực/i);
+  const link = mail.Text.match(/\/verify-email\?token=[A-Za-z0-9_%=-]+/)?.[0];
+  expect(link).toBeTruthy();
+  await page.goto(link!);
+  await page.getByRole('button', { name: 'Xác thực email' }).click();
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Xác thực email thành công' }),
+  ).toBeVisible();
+  return { id: data.id, email, password };
 }
 
 type Booking = {
@@ -97,8 +132,57 @@ export async function buyTicket(page: Page, guestEmail?: string) {
   return data;
 }
 
-export async function chooseSeededShowtime(page: Page) {
-  await page.goto('/showtimes');
+export async function createCustomerScreening(request: APIRequestContext) {
+  const { accessToken } = await apiData<{ accessToken: string }>(
+    await request.post(`${coreURL}/auth/login`, {
+      data: { email: adminEmail, password: adminPassword },
+    }),
+  );
+  const headers = { Authorization: `Bearer ${accessToken}` };
+  const cinemas = await apiData<{ id: string; name: string }[]>(
+    await request.get(`${coreURL}/cinemas`),
+  );
+  const cinema = cinemas.find(({ name }) => name === 'Cinema Central');
+  expect(cinema).toBeDefined();
+  const cinemaPath = `${coreURL}/cinemas/${cinema!.id}`;
+  const [rooms, genres, existing] = await Promise.all([
+    request.get(cinemaPath + '/auditoriums').then(apiData<{ id: string }[]>),
+    request.get(`${coreURL}/genres`).then(apiData<{ id: string }[]>),
+    request.get(cinemaPath + '/showtimes', { headers }).then(apiData<{ endsAt: string }[]>),
+  ]);
+  const title = `Phim đặt vé E2E ${randomUUID()}`;
+  const movie = await apiData<{ id: string }>(
+    await request.post(`${coreURL}/movies`, {
+      headers,
+      data: { title, durationMinutes: 90, genreIds: [genres[0].id] },
+    }),
+    201,
+  );
+  const start = Math.max(
+    Date.now() + 3 * 86_400_000,
+    ...existing.map(({ endsAt }) => Date.parse(endsAt) + 3_600_000),
+  );
+  const showtime = await apiData<{ id: string }>(
+    await request.post(cinemaPath + '/showtimes', {
+      headers,
+      data: {
+        auditoriumId: rooms[0].id,
+        movieId: movie.id,
+        format: '2D',
+        startsAt: new Date(start).toISOString(),
+        endsAt: new Date(start + 3 * 3_600_000).toISOString(),
+      },
+    }),
+    201,
+  );
+  const statusURL = `${cinemaPath}/showtimes/${showtime.id}/status`;
+  await apiData(await request.patch(statusURL, { headers, data: { status: 'scheduled' } }));
+  await apiData(await request.patch(statusURL, { headers, data: { status: 'on_sale' } }));
+  return movie.id;
+}
+
+export async function chooseShowtime(page: Page, movieId: string) {
+  await page.goto(`/movie/${movieId}/showtimes`);
   await page
     .getByRole('button', { name: /, Cinema Central, / })
     .first()

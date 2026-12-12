@@ -61,6 +61,16 @@ Các kịch bản trình duyệt dùng dịch vụ thanh toán giả lập của
 Payment và AP Bank kiểm tra luồng tích hợp riêng. Test SQL dành cho môi trường
 Supabase hosted cần môi trường tương ứng.
 
+## Tính đúng đắn của luồng nghiệp vụ
+
+| Nơi kiểm tra | Kịch bản |
+| --- | --- |
+| PostgreSQL, đặt vé và hoàn tiền | Hai ca giữ ghế theo lô và thay lựa chọn bị xung đột. Lỗi khi ghi ghế của đơn phải rollback và cho phép thử lại cùng khóa. Dùng lại khóa với số lượng combo khác bị từ chối. Hủy lại đơn cũ sau khi ghế đã bán cho người khác giữ nguyên ghế của đơn mới và chỉ ghi một khoản hoàn cho đơn cũ. |
+| Điều phối Payment | Từ chối ID thanh toán của đơn khác dù hai đơn có cùng số tiền. Cả hai đơn vẫn chờ thanh toán sau khi sự kiện bị từ chối. |
+| PostgreSQL, lịch chiếu và báo cáo | Phân ngày của hai suất chiếu lúc 23:59 và 00:00 giờ Việt Nam. Đối soát doanh thu, vé và hoàn tiền qua hai rạp, với đơn có combo, vé đã soát và vé đã hủy. |
+| Playwright, khách hàng | Đăng xuất rồi dùng lịch sử trình duyệt. Đăng nhập bằng tài khoản khác trong cùng trình duyệt và mở lại URL vé của tài khoản trước. |
+| Playwright, quản trị | Hai phiên soát cùng mã vé, admin và manager xếp lịch trùng phòng cùng lúc, và manager lưu form sau khi bị chuyển sang rạp khác. |
+
 ## Kiểm thử bảo mật theo mục 3.1
 
 | Hạng mục | Bằng chứng và giới hạn |

@@ -539,7 +539,7 @@ responses are sent with `Cache-Control: no-store`.
 | Access token | JWT HS256, `JWT_ACCESS_SECRET` ≥ 32 bytes, 15 min. Claims: `sub`, `role`, `cinemaId`, `iss`, `aud`, `iat`, `exp`, `jti`. Verified with an algorithm allowlist (`alg: none` / other algs → 401). Expired → `TOKEN_EXPIRED`. |
 | Refresh token | 32 random bytes (base64url), stored as SHA-256 in `auth.refresh_tokens`. Cookie `refreshToken`: `HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth`, 7 days (`REFRESH_TOKEN_TTL_DAYS`). |
 | Rotation | Every refresh marks the presented token used and issues a new one in the same `family_id` (row locked `FOR UPDATE`). Presenting a used or revoked token revokes the whole family → `TOKEN_REVOKED`. Role and `cinemaId` are re-read from the DB on every refresh. |
-| Revocation | Logout revokes the cookie's family. Password change, password reset and admin lock revoke **all** of the user's refresh tokens. Access tokens stay valid until they expire (≤ 15 min). |
+| Revocation | Logout revokes the cookie's family. Password change, password reset and admin lock revoke **all** of the user's refresh tokens. Access tokens expire within 15 minutes. Requests using admin, manager or staff claims also check the current account status, role and assigned cinema. A role change requires a current token, and a cinema reassignment takes effect on the next authorized request. |
 | One-time tokens | Email verification (15 min from registration) and password reset (30 min); 32 random bytes, SHA-256 stored in `auth.one_time_tokens`, single use, a new request invalidates older unused tokens of the same purpose. |
 
 ### 9.3 Rules
