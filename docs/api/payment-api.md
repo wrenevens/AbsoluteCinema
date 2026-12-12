@@ -19,8 +19,8 @@ The cinema SPA calls Core for checkout, payment and cancellation. Core calls Pay
 
 Payment queues `PaymentSucceeded`, `PaymentExpired`, `PaymentCancelled` and `RefundSucceeded` for `POST /api/v1/webhooks/payment-provider` on Core. It signs `timestamp.eventId.rawBody` with HMAC-SHA256. Core checks the signature, timestamp and payment binding, and records the event ID in the same transaction as its booking update. Core also polls Payment to reconcile missed callbacks.
 
-## Simulator and older orders
+## Background processing
 
-Compose starts Core and Payment in `simulated` mode. Internal requests use `X-Service-Key` and `PUT /api/v1/internal/simulated-payments/{bookingId}` for capture or `PUT /api/v1/internal/simulated-payments/{bookingId}/refund` for a refund.
-
-When switching Core to AP Bank, preserve the original simulated transactions. Core sends refunds for bookings without an AP Bank binding to `PAYMENT_INTERNAL_URL` with the legacy `SERVICE_API_KEY`. If those transactions share the deployed Payment database, set `PAY_ENABLE_LEGACY_REFUNDS=true` on Payment and provide the same key to enable its legacy refund route. The simulator can refund only a capture recorded for that booking.
+Payment reconciliation, refund retries and callback delivery run automatically
+inside the service. There are no internal HTTP endpoints in the deployed Payment
+API. Swagger documents the Bank-backed payment/refund operations and health checks.

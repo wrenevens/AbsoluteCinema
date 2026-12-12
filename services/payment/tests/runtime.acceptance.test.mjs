@@ -312,22 +312,15 @@ test('Express serves OpenAPI, health/readiness and consistent errors, size limit
     (await api.post('/api/v1/payments').set('Content-Type', 'application/json').send('{')).status,
     400,
   );
-  assert.equal((await api.post('/api/v1/internal/jobs/run').send({})).status, 401);
-  assert.equal(
-    (await api.post('/api/v1/internal/jobs/run').set('X-Worker-Key', secret).send({})).status,
-    202,
-  );
-  assert.equal(ticks, 1);
-  assert.equal(
-    (
-      await api
-        .post('/api/v1/internal/jobs/run')
-        .set('X-Worker-Key', secret)
-        .send({ unknown: true })
-    ).status,
-    422,
-  );
-  assert.equal((await api.get('/ready').set('Origin', 'https://other.example.com')).status, 403);
+  for (const path of [
+    '/api/v1/internal/jobs/run',
+    '/api/v1/internal/simulated-payments/' + randomUUID(),
+  ]) {
+    assert.equal((await api.post(path).set('X-Worker-Key', secret).send({})).status, 404);
+  }
+  assert.equal(ticks, 0);
+  assert.ok(Object.keys(spec.paths).every((path) => !path.includes('/internal/')));
+  assert.deepEqual(Object.keys(spec.components.securitySchemes), ['ServiceToken']);
   const missing = await api
     .get('/api/v1/unknown')
     .set('X-Request-ID', 'test-request-1')

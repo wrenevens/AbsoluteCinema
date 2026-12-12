@@ -4,7 +4,6 @@ import {
   type RouteConfig,
 } from '@asteasolutions/zod-to-openapi';
 import { z } from 'zod';
-import { simulationCharge, simulationParams, simulationRefund } from './simulation.js';
 import {
   createPaymentSchema,
   refundRequestSchema,
@@ -21,16 +20,6 @@ export function paymentOpenApi() {
     scheme: 'bearer',
     bearerFormat:
       'Ed25519 JWT; iss=core-service, sub=absolute-cinema-core, aud=payment-service, TTL<=60s; required scope per operation',
-  });
-  registry.registerComponent('securitySchemes', 'WorkerKey', {
-    type: 'apiKey',
-    in: 'header',
-    name: 'X-Worker-Key',
-  });
-  registry.registerComponent('securitySchemes', 'SimulatorKey', {
-    type: 'apiKey',
-    in: 'header',
-    name: 'X-Service-Key',
   });
   const paymentDto = registry.register('Payment', paymentSchema);
   const refundDto = registry.register('Refund', refundSchema);
@@ -111,43 +100,6 @@ export function paymentOpenApi() {
     key,
   );
   route('get', '/api/v1/refunds/{id}', 'payments:read', 200, refundDto);
-  for (const operation of [
-    {
-      suffix: '',
-      id: 'captureSimulatedPayment',
-      summary: 'Capture a payment in local simulator mode',
-      body: simulationCharge,
-      status: 'succeeded',
-    },
-    {
-      suffix: '/refund',
-      id: 'refundSimulatedPayment',
-      summary: 'Refund a simulator capture',
-      body: simulationRefund,
-      status: 'refunded',
-    },
-  ]) {
-    registry.registerPath({
-      method: 'put',
-      path: '/api/v1/internal/simulated-payments/{bookingId}' + operation.suffix,
-      operationId: operation.id,
-      summary: operation.summary,
-      security: [{ SimulatorKey: [] }],
-      request: {
-        params: simulationParams,
-        body: { required: true, content: { 'application/json': { schema: operation.body } } },
-      },
-      responses: { ...errors, 200: response(z.object({ status: z.literal(operation.status) })) },
-    });
-  }
-  registry.registerPath({
-    method: 'post',
-    path: '/api/v1/internal/jobs/run',
-    operationId: 'runWorkerPass',
-    summary: 'Request one authenticated worker pass',
-    security: [{ WorkerKey: [] }],
-    responses: { ...errors, 202: response(z.object({ accepted: z.literal(true) })) },
-  });
   registry.registerPath({
     method: 'get',
     path: '/health',
@@ -178,7 +130,7 @@ export function paymentOpenApi() {
       title: 'AbsoluteCinema Payment Service',
       version: '1.1.0',
       description:
-        'Bank-backed Payment API. Integer VND; idempotency keys are UUIDs. Durable callbacks: PaymentSucceeded, PaymentExpired, PaymentCancelled, RefundSucceeded. HMAC-SHA256 over timestamp.eventId.rawBody, X-Webhook-Signature v1=<hex>; event IDs survive retry. Delivery is paused explicitly until Core is hosted. Local simulation is a separately selected development-only adapter.',
+        'Bank-backed Payment API. Integer VND; idempotency keys are UUIDs. Durable callbacks: PaymentSucceeded, PaymentExpired, PaymentCancelled, RefundSucceeded. HMAC-SHA256 over timestamp.eventId.rawBody, X-Webhook-Signature v1=<hex>; event IDs survive retry. Delivery is paused explicitly until Core is hosted.',
     },
     servers: [
       { url: 'https://absolutecinema-payments.onrender.com' },

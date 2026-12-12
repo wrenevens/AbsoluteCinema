@@ -11,15 +11,11 @@ import YAML from 'yaml';
 import type { Knex } from 'knex';
 import { createPaymentRouter, type PaymentRoutes } from './api.js';
 import { errorHandler, PaymentError } from './errors.js';
-import { secureEqual } from './security.js';
-import { emptySchema } from './schemas.js';
 import { requestContext } from './context.js';
 import { createSimulationRouter } from './simulation.js';
 export interface AppOptions {
   routes?: PaymentRoutes;
   ready: () => Promise<unknown>;
-  scheduler?: { tick(): Promise<unknown> };
-  workerSecret?: string;
   logger?: Logger;
   corsOrigins?: string[];
   rateLimitMax?: number;
@@ -120,17 +116,6 @@ export function createApp(options: AppOptions): express.Express {
     }),
   );
   app.use(express.json({ limit: '16kb', strict: true }));
-  app.post('/api/v1/internal/jobs/run', async (req, res) => {
-    if (
-      !options.workerSecret ||
-      !options.scheduler ||
-      !(await secureEqual(req.header('X-Worker-Key'), options.workerSecret))
-    )
-      throw new PaymentError(401, 'UNAUTHORIZED', 'Invalid worker credentials.');
-    emptySchema.parse(req.body ?? {});
-    void options.scheduler.tick();
-    res.status(202).json({ success: true, data: { accepted: true }, meta: null });
-  });
   if (options.simulation)
     app.use(
       '/api/v1',
