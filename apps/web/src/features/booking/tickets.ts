@@ -1,6 +1,10 @@
 import { queryOptions, type QueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import {
+  formatTicketQr,
+  type TicketQrDetails,
+} from '../../../../../services/shared/ticket-format.js';
+import {
   customerBookingsApi,
   type BookingTicket,
   type PublicBookingTicket,
@@ -8,8 +12,7 @@ import {
 import type { CorePage } from '../../customer/api/core';
 import { withAccessToken } from '../auth/session';
 import { buildCheckInCode } from './checkInCode';
-import { paymentResultPath, formatReceiptShowtime } from './paymentResult';
-import { seatLabel } from './venues';
+import { paymentResultPath } from './paymentResult';
 
 export const bookingCodePattern = /^[0-9A-HJKMNP-TV-Z]{10}$/;
 export const bookingLookupNotFound = 'Không tìm thấy vé hoặc thông tin tra cứu không chính xác.';
@@ -69,30 +72,12 @@ export async function recordCancellation(client: QueryClient, ticket: BookingTic
   await client.invalidateQueries({ queryKey: ticketQueryKey });
 }
 
-export function ticketQrText({
-  bookingCode,
-  startsAt,
-  seats,
-  cinemaName,
-  auditoriumName,
-  showtimeId,
-  qrToken,
-}: Pick<
-  BookingTicket,
-  'bookingCode' | 'startsAt' | 'seats' | 'cinemaName' | 'auditoriumName' | 'showtimeId' | 'qrToken'
->) {
-  const seatLabels = seats.map(({ rowNo, colNo }) => seatLabel(rowNo, colNo)).join(', ');
-  const fields = [
-    `Mã vé: ${bookingCode}`,
-    `Giờ chiếu: ${formatReceiptShowtime(startsAt)}`,
-    `Chỗ ngồi: ${seatLabels || 'Chưa có thông tin'}`,
-    `Rạp: ${cinemaName}`,
-    `Phòng chiếu: ${auditoriumName || 'Chưa có thông tin'}`,
-  ];
-  if (showtimeId && qrToken) {
-    fields.push(`Mã soát vé: ${buildCheckInCode(showtimeId, qrToken)}`);
-  }
-  return fields.map((field) => field.replace(/[\s|]+/g, ' ')).join(' | ');
+export function ticketQrText(
+  ticket: TicketQrDetails & Pick<BookingTicket, 'showtimeId' | 'qrToken'>,
+) {
+  const { showtimeId, qrToken } = ticket;
+  const credential = showtimeId && qrToken ? buildCheckInCode(showtimeId, qrToken) : undefined;
+  return formatTicketQr(ticket, credential);
 }
 
 export function ticketStatusAt(

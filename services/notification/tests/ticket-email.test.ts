@@ -15,6 +15,7 @@ const payload = {
   cinemaName: 'Central',
   auditoriumName: 'Room 1',
   startsAt: '2041-06-04T12:00:00.000Z',
+  endsAt: '2041-06-04T14:00:00.000Z',
   seats: [{ rowNo: 1, colNo: 2 }],
   qrToken: 'a'.repeat(64),
 };
@@ -45,15 +46,22 @@ describe('Ticket email', () => {
     expect((mail.attachments?.[0]?.content as Buffer).subarray(0, 8).toString('hex')).toBe(
       '89504e470d0a1a0a',
     );
-    const qrText = encodeQr.mock.calls[0][0] as string;
-    expect(qrText.split(' | ')).toEqual([
-      'Mã vé: 1234567890',
-      expect.stringMatching(/^Giờ chiếu: .*19:00.*2041$/),
-      'Chỗ ngồi: Hàng 1, ghế 2',
-      'Rạp: Central',
-      'Phòng chiếu: Room 1',
-      `Mã soát vé: ${payload.qrToken}`,
-    ]);
+    expect(encodeQr.mock.calls[0][0]).toBe(
+      `1234567890 | 19:00–21:00 04/06/2041 | A2 | Central | Room 1 | ${payload.qrToken}`,
+    );
+  });
+
+  it('still sends a ticket for callers that provide only the start time', async () => {
+    using encodeQr = vi.spyOn(QRCode, 'toBuffer');
+    const { api } = setup();
+    await api
+      .post(endpoint)
+      .set('X-Service-Key', key)
+      .send({ ...payload, endsAt: undefined })
+      .expect(200);
+    expect(encodeQr.mock.calls[0][0]).toBe(
+      `1234567890 | 19:00 04/06/2041 | A2 | Central | Room 1 | ${payload.qrToken}`,
+    );
   });
 
   it('rejects unauthenticated and malformed requests before sending', async () => {
@@ -64,6 +72,11 @@ describe('Ticket email', () => {
       .post(endpoint)
       .set('X-Service-Key', key)
       .send({ ...payload, qrToken: 'invalid' })
+      .expect(422);
+    await api
+      .post(endpoint)
+      .set('X-Service-Key', key)
+      .send({ ...payload, endsAt: payload.startsAt })
       .expect(422);
     expect(sendMail).not.toHaveBeenCalled();
   });

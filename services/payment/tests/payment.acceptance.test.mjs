@@ -281,6 +281,8 @@ test('drives Core checkout through Bank approval, signed settlement, QR email an
       { sent: 1, deferred: 0 },
     );
     assert.equal(delivered[0].qrToken, confirmed.qrToken);
+    assert.equal(delivered[0].startsAt, confirmed.startsAt);
+    assert.equal(delivered[0].endsAt, confirmed.endsAt);
 
     await service.cancel(booking.bookingId, owner);
     await coordinator.processRefunds();

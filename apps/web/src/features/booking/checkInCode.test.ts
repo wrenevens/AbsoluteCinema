@@ -18,6 +18,12 @@ describe('ticket check-in code', () => {
   });
 
   it('uses the selected showtime when scanning a QR from an email', () => {
+    const code = `G123456789 | 19:00–21:00 06/12/2026 | A2 | Central | Room 1 | ${qrToken}`;
+    expect(parseCheckInCode(code, showtimeId)).toEqual({ showtimeId, qrToken });
+    expect(parseCheckInCode(code, '')).toBeNull();
+  });
+
+  it('accepts the labeled QR format used before the compact layout', () => {
     const code = [
       'Mã vé: G123456789',
       'Giờ chiếu: 19:00',
@@ -27,7 +33,8 @@ describe('ticket check-in code', () => {
       `Mã soát vé: ${qrToken}`,
     ].join(' | ');
     expect(parseCheckInCode(code, showtimeId)).toEqual({ showtimeId, qrToken });
-    expect(parseCheckInCode(code, '')).toBeNull();
+    const ownerCode = code.replace(qrToken, buildCheckInCode(showtimeId, qrToken));
+    expect(parseCheckInCode(ownerCode, '')).toEqual({ showtimeId, qrToken });
   });
 
   it('rejects public booking codes and invalid tokens', () => {

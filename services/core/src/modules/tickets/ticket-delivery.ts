@@ -42,6 +42,7 @@ export async function processTicketEmails(db: Knex, send = sendTicket) {
           cinemaName: 'c.name',
           auditoriumName: 'a.name',
           startsAt: 'st.start_time',
+          endsAt: 'st.end_time',
         });
       if (!ticket) return null;
       const booking = trx('core.bookings').where('id', ticket.bookingId);
@@ -52,7 +53,12 @@ export async function processTicketEmails(db: Knex, send = sendTicket) {
         .orderBy('s.col_no')
         .select({ rowNo: 's.row_no', colNo: 's.col_no' });
       try {
-        await send({ ...ticket, startsAt: ticket.startsAt.toISOString(), seats });
+        await send({
+          ...ticket,
+          startsAt: ticket.startsAt.toISOString(),
+          endsAt: ticket.endsAt.toISOString(),
+          seats,
+        });
       } catch {
         await booking.update({
           ticket_retry_at: trx.raw("clock_timestamp() + interval '1 minute'"),

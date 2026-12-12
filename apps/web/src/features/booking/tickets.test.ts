@@ -27,14 +27,19 @@ const ticket: BookingTicket = {
 };
 
 describe('ticket QR and validity', () => {
-  it('encodes the public ticket details in Vietnam time', () => {
-    expect(ticketQrText(ticket).split(' | ')).toEqual([
-      'Mã vé: AB3DE7K9P2',
-      expect.stringMatching(/^Giờ chiếu: .*19:00.*2026$/),
-      'Chỗ ngồi: A2, AA3',
-      'Rạp: Rạp',
-      'Phòng chiếu: Phòng',
-    ]);
+  it('encodes only the public ticket values with the start and end in Vietnam time', () => {
+    expect(ticketQrText(ticket)).toBe(
+      'AB3DE7K9P2 | 19:00–21:00 06/12/2026 | A2, AA3 | Rạp | Phòng',
+    );
+  });
+
+  it('includes both dates when the screening ends the next day', () => {
+    const qr = ticketQrText({
+      ...ticket,
+      startsAt: '2026-12-06T16:00:00.000Z',
+      endsAt: '2026-12-06T18:00:00.000Z',
+    });
+    expect(qr.split(' | ')[1]).toBe('23:00 06/12/2026 – 01:00 07/12/2026');
   });
 
   it('keeps the QR readable and scannable for check-in when a credential is available', () => {
@@ -42,9 +47,12 @@ describe('ticket QR and validity', () => {
     const qrToken = 'a'.repeat(64);
     const qr = ticketQrText({ ...ticket, showtimeId, qrToken });
 
-    expect(qr.startsWith(`${ticketQrText(ticket)} | `)).toBe(true);
+    expect(qr).toBe(`${ticketQrText(ticket)} | abscinema:check-in:${showtimeId}:${qrToken}`);
     expect(parseCheckInCode(qr, '')).toEqual({ showtimeId, qrToken });
     expect(parseCheckInCode(ticketQrText(ticket), showtimeId)).toBeNull();
+    expect(
+      parseCheckInCode(ticketQrText({ ...ticket, auditoriumName: qrToken }), showtimeId),
+    ).toBeNull();
   });
 
   it('keeps a valid ticket active through the screening and expires it at the exact end', () => {
