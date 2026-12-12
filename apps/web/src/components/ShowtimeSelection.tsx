@@ -23,7 +23,6 @@ import { ShowtimeSeatCount } from './ShowtimeSeatCount';
 import { ShowtimeVenueFilters } from './ShowtimeVenueFilters';
 
 const weekdays = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
-const fullDate = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'full', timeZone: 'UTC' });
 
 function ShowtimeOption({
   slot,
@@ -159,17 +158,14 @@ export function ShowtimeSelection({
               key={date}
               className="showtime-date"
               type="button"
-              aria-label={fullDate.format(new Date(date))}
+              aria-label={formatBookingDate(date, true)}
               aria-pressed={date === selectedDate}
               onClick={() => {
                 if (date !== selectedDate) choose(date);
               }}
             >
-              <span aria-hidden="true">
-                <span>{date.slice(5, 7)}</span>
-                <span>{weekdays[new Date(date).getUTCDay()]}</span>
-              </span>
-              <time dateTime={date}>{date.slice(8, 10)}</time>
+              <span aria-hidden="true">{weekdays[new Date(date).getUTCDay()]}</span>
+              <time dateTime={date}>{formatBookingDate(date, true)}</time>
             </button>
           ))}
         </div>
@@ -244,7 +240,7 @@ export function ShowtimeSelection({
           <div className="showtime-ready__details" role="status">
             <strong>Suất chiếu đã chọn</strong>
             <span>
-              {selected.time} · {formatBookingDate(selected.date)} · {selected.cinema.name} ·{' '}
+              {selected.time} · {formatBookingDate(selected.date, true)} · {selected.cinema.name} ·{' '}
               {selected.format}
             </span>
           </div>

@@ -14,7 +14,7 @@ export function HomePage() {
       {featured.data?.data.length ? (
         <FeaturedMovies movies={featured.data.data} genreNames={genreNames} />
       ) : (
-        <section aria-labelledby="featured-title">
+        <section className="featured-movies" aria-labelledby="featured-title">
           <h1 className="cinema-title" id="featured-title">
             Phim nổi bật
           </h1>

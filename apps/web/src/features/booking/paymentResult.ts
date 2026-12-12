@@ -1,3 +1,5 @@
+import { formatDate, formatTime } from '../../lib/format';
+
 export const paymentResultPath = '/booking/result';
 
 export interface PaymentReceipt {
@@ -16,15 +18,10 @@ export interface PaymentResultState {
   receipt: PaymentReceipt;
 }
 
-const showtimeFormat = new Intl.DateTimeFormat('vi-VN', {
-  dateStyle: 'full',
-  timeStyle: 'short',
-  timeZone: 'Asia/Ho_Chi_Minh',
-});
 const zonedTimestamp = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
 
 export function formatReceiptShowtime(startsAt: string) {
-  return showtimeFormat.format(new Date(startsAt));
+  return `${formatTime(startsAt)} · ${formatDate(startsAt)}`;
 }
 
 function hasText(value: unknown): value is string {

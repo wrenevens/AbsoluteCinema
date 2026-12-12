@@ -198,7 +198,7 @@ test('admin configures a cinema, auditorium layout, catalog, price, combo and sc
     .getByRole('combobox', { name: 'Cụm rạp', exact: true })
     .selectOption({ label: cinema });
   await page.getByRole('combobox', { name: /^Phòng chiếu/ }).selectOption({ label: room });
-  await page.getByLabel(/^Phim/).selectOption({ label: movie });
+  await page.getByRole('combobox', { name: /^Phim/ }).selectOption({ label: movie });
   await schedule(page, Date.now() + 10 * 86_400_000);
   await expect(page.getByRole('heading', { name: movie, exact: true })).toBeVisible();
   await changeShowtimeStatus(page, 'Đã lên lịch');
@@ -228,7 +228,7 @@ test('manager opens sales, staff checks in an attendee and manager completes the
     Date.parse(data[0]?.endsAt ?? '') + 3_600_000 || 0,
   );
   await page.getByRole('combobox', { name: /^Phòng chiếu/ }).selectOption({ index: 1 });
-  const movieSelect = page.getByLabel(/^Phim/);
+  const movieSelect = page.getByRole('combobox', { name: /^Phim/ });
   await movieSelect.selectOption({ index: 1 });
   const movie = (await movieSelect.locator('option:checked').textContent())!;
   await schedule(page, start);
@@ -367,7 +367,7 @@ test('an admin and a manager cannot schedule overlapping drafts concurrently', a
       .getByRole('combobox', { name: 'Cụm rạp', exact: true })
       .inputValue();
     const room = managerPage.getByRole('combobox', { name: /^Phòng chiếu/ });
-    const movie = managerPage.getByLabel(/^Phim/);
+    const movie = managerPage.getByRole('combobox', { name: /^Phim/ });
     await room.selectOption({ index: 1 });
     await movie.selectOption({ index: 1 });
     const collection = `${coreURL}/cinemas/${cinema}/showtimes`;
@@ -448,7 +448,7 @@ test('changing a manager’s cinema blocks saving a form left open for the previ
   try {
     await login(managerPage, '/admin/showtimes/create', account.email, account.password);
     await managerPage.getByRole('combobox', { name: /^Phòng chiếu/ }).selectOption({ index: 1 });
-    await managerPage.getByLabel(/^Phim/).selectOption({ index: 1 });
+    await managerPage.getByRole('combobox', { name: /^Phim/ }).selectOption({ index: 1 });
     const start = Date.now() + 35 * 86_400_000;
     await schedule(managerPage, start);
     const detail = new URL(managerPage.url());

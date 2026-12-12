@@ -1,119 +1,35 @@
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap');
-
-/*
- * Layer order matters: the customer stylesheet is deliberately kept below
- * Tailwind utilities so the admin portal's utility classes always win, while
- * still overriding Tailwind preflight for the customer-facing pages.
- */
-@layer theme, base, customer, components, utilities;
-
 @import 'tailwindcss';
 @import 'tw-animate-css';
-@import './customer.css' layer(customer);
 
-/*
- * shadcn/ui semantic tokens.
- *
- * Values are mapped onto the admin palette defined below, so generated
- * shadcn components inherit the same blue/neutral design language.
- */
-:root {
-  --radius: 0.625rem;
-  --background: #f8fafc;
-  --foreground: #0f172a;
-  --card: #ffffff;
-  --card-foreground: #0f172a;
-  --popover: #ffffff;
-  --popover-foreground: #0f172a;
-  --primary: #2563eb;
-  --primary-foreground: #ffffff;
-  --secondary: #f1f5f9;
-  --secondary-foreground: #1e293b;
-  --muted: #f1f5f9;
-  --muted-foreground: #64748b;
-  --accent: #f1f5f9;
-  --accent-foreground: #1e293b;
-  --destructive: #dc2626;
-  --destructive-foreground: #ffffff;
-  --border: #e2e8f0;
-  --input: #e2e8f0;
-  --ring: #3b82f6;
-}
-
-/* Portal scopes let shared shadcn primitives render in either visual system. */
-.admin-theme {
-  --background: #f8fafc;
-  --foreground: #0f172a;
-  --card: #ffffff;
-  --card-foreground: #0f172a;
-  --popover: #ffffff;
-  --popover-foreground: #0f172a;
-  --primary: #2563eb;
-  --primary-foreground: #ffffff;
-  --secondary: #f1f5f9;
-  --secondary-foreground: #1e293b;
-  --muted: #f1f5f9;
-  --muted-foreground: #64748b;
-  --accent: #f1f5f9;
-  --accent-foreground: #1e293b;
-  --destructive: #dc2626;
-  --destructive-foreground: #ffffff;
-  --border: #e2e8f0;
-  --input: #e2e8f0;
-  --ring: #3b82f6;
-}
-
-.customer-theme {
-  --background: #100d18;
-  --foreground: #f7f3fb;
-  --card: #191526;
-  --card-foreground: #f7f3fb;
-  --popover: #191526;
-  --popover-foreground: #f7f3fb;
-  --primary: #d9ff5a;
-  --primary-foreground: #17121e;
-  --secondary: #292041;
-  --secondary-foreground: #f7f3fb;
-  --muted: #292041;
-  --muted-foreground: #a7a1b2;
-  --accent: #8e6cff;
-  --accent-foreground: #ffffff;
-  --destructive: #ef4444;
-  --destructive-foreground: #ffffff;
-  --border: #302a3d;
-  --input: #302a3d;
-  --ring: #d9ff5a;
-}
-
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
-  --color-popover: var(--popover);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-primary: var(--primary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-secondary: var(--secondary);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-muted: var(--muted);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-destructive: var(--destructive);
-  --color-destructive-foreground: var(--destructive-foreground);
-  --color-border: var(--border);
-  --color-input: var(--input);
-  --color-ring: var(--ring);
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
-}
-
-/* Design tokens — admin portal (see prototype design-spec.md). */
-@theme {
+@theme static {
   --font-sans: 'Inter Variable', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1rem;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.25rem;
+  --text-base: 1rem;
+  --text-base--line-height: 1.5rem;
+  --text-lg: 1.125rem;
+  --text-lg--line-height: 1.75rem;
+  --text-xl: 1.25rem;
+  --text-xl--line-height: 1.75rem;
+  --text-2xl: 1.5rem;
+  --text-2xl--line-height: 2rem;
+  --text-3xl: 1.875rem;
+  --text-3xl--line-height: 2.25rem;
+  --text-4xl: 2.25rem;
+  --text-4xl--line-height: 2.5rem;
+  --text-5xl: 3rem;
+  --text-5xl--line-height: 3.5rem;
+  --tracking-heading: -0.025em;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+  --radius-2xl: 16px;
+  --shadow-sm: 0 1px 2px rgb(15 23 42 / 5%);
+  --shadow-md: 0 4px 6px -1px rgb(15 23 42 / 8%);
+  --shadow-lg: 0 10px 15px -3px rgb(15 23 42 / 8%);
 
   --color-primary-50: #eff6ff;
   --color-primary-100: #dbeafe;
@@ -139,50 +55,163 @@
   --color-warning-bg: #fffbeb;
   --color-error: #dc2626;
   --color-error-bg: #fef2f2;
-  --color-info: #2563eb;
-  --color-info-bg: #eff6ff;
+  --color-info: var(--color-primary-600);
+  --color-info-bg: var(--color-primary-50);
+  --default-transition-duration: 150ms;
+  --default-transition-timing-function: ease-in-out;
+}
 
-  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
-  --shadow-md: 0 4px 6px -1px rgba(15, 23, 42, 0.08);
-  --shadow-lg: 0 10px 15px -3px rgba(15, 23, 42, 0.08);
+:root {
+  --background: var(--color-neutral-50);
+  --foreground: var(--color-neutral-900);
+  --card: var(--color-white);
+  --card-foreground: var(--foreground);
+  --popover: var(--card);
+  --popover-foreground: var(--foreground);
+  --primary: var(--color-primary-600);
+  --primary-foreground: var(--color-white);
+  --secondary: var(--color-neutral-100);
+  --secondary-foreground: var(--color-neutral-800);
+  --muted: var(--secondary);
+  --muted-foreground: var(--color-neutral-600);
+  --accent: var(--color-primary-50);
+  --accent-foreground: var(--color-primary-800);
+  --destructive: var(--color-error);
+  --destructive-foreground: var(--color-white);
+  --border: var(--color-neutral-200);
+  --input: var(--border);
+  --ring: var(--primary);
+
+  --space-1: calc(var(--spacing) * 1);
+  --space-2: calc(var(--spacing) * 2);
+  --space-3: calc(var(--spacing) * 3);
+  --space-4: calc(var(--spacing) * 4);
+  --space-5: calc(var(--spacing) * 5);
+  --space-6: calc(var(--spacing) * 6);
+  --space-8: calc(var(--spacing) * 8);
+  --space-10: calc(var(--spacing) * 10);
+  --space-12: calc(var(--spacing) * 12);
+  --space-16: calc(var(--spacing) * 16);
+  --space-20: calc(var(--spacing) * 20);
+  --radius-full: 9999px;
+  --gutter: var(--space-4);
+  --grid-gap: var(--space-4);
+  --grid-columns: 4;
+  --layout-max: 100%;
+  --reading-width: 720px;
+  --card-padding: var(--space-4);
+  --header-height: var(--space-16);
+  --control-height: 44px;
+  --motion-fast: 100ms;
+  --motion-normal: 150ms;
+  --motion-slow: 200ms;
+  --motion-ease: ease-in-out;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+}
+
+@media (width >= 768px) {
+  :root {
+    --gutter: var(--space-6);
+    --grid-gap: var(--space-6);
+    --grid-columns: 8;
+    --layout-max: 720px;
+    --card-padding: var(--space-6);
+    --control-height: var(--space-10);
+  }
+}
+
+@media (width >= 1024px) {
+  :root {
+    --gutter: var(--space-8);
+    --grid-columns: 12;
+    --layout-max: 1200px;
+  }
+}
+
+@media (width >= 1536px) {
+  :root {
+    --layout-max: 1280px;
+  }
 }
 
 @layer base {
   html {
     font-family: var(--font-sans);
-    color: var(--color-neutral-900);
-    background-color: var(--color-neutral-50);
+    color: var(--foreground);
+    background: var(--background);
+    font-synthesis: none;
   }
 
   body {
-    min-width: 360px;
     min-height: 100vh;
-    margin: 0;
-    font-size: 16px;
-    line-height: 24px;
-    -webkit-font-smoothing: antialiased;
+    font-size: var(--text-base);
+    line-height: var(--text-base--line-height);
+    letter-spacing: 0;
   }
 
   :focus-visible {
-    outline: 2px solid var(--color-primary-600);
+    outline: 2px solid var(--ring);
     outline-offset: 2px;
   }
 
-  button,
-  input,
-  select {
-    font: inherit;
+  :is(button, input, select, textarea):disabled {
+    cursor: not-allowed;
   }
 }
 
-@layer utilities {
-  .text-balance {
-    text-wrap: balance;
+@layer components {
+  .skip-link {
+    position: fixed;
+    z-index: 100;
+    inset: var(--space-4) auto auto var(--gutter);
+    transform: translateY(calc(-100% - var(--space-8)));
+    padding: var(--space-2) var(--space-4);
+    border-radius: var(--radius-lg);
+    background: var(--primary);
+    color: var(--primary-foreground);
+    font-size: var(--text-sm);
+    font-weight: 600;
+  }
+
+  .skip-link:focus {
+    transform: none;
+  }
+
+  #main-content {
+    scroll-margin-block-start: var(--header-height);
+  }
+
+  :is(.page-container, .catalog-page, .showtime-page, .seat-booking) {
+    width: 100%;
+    max-width: calc(var(--page-content-width, var(--layout-max)) + 2 * var(--gutter));
+    margin-inline: auto;
+    padding-inline: var(--gutter);
   }
 }
 
 dialog::backdrop {
-  background: rgba(15, 23, 42, 0.5);
+  background: color-mix(in srgb, var(--foreground) 40%, transparent);
 }
 
 @media (prefers-reduced-motion: reduce) {

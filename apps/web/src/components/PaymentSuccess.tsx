@@ -1,3 +1,4 @@
+import { Check } from 'lucide-react';
 import { useId, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { formatReceiptShowtime, type PaymentReceipt } from '../features/booking/paymentResult';
@@ -52,7 +53,11 @@ export function PaymentSuccess({
       data-with-poster={Boolean(posterUrl) || undefined}
     >
       <header className="payment-result__status">
-        {!preview && <span className="payment-result__check" aria-hidden="true" />}
+        {!preview && (
+          <span className="payment-result__check">
+            <Check size={24} aria-hidden="true" />
+          </span>
+        )}
         <div>
           <h1 className="cinema-title" id={titleId}>
             {preview ? 'Vé mẫu' : 'Thanh toán thành công'}

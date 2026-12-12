@@ -4,16 +4,16 @@ import { Slot } from 'radix-ui';
 import { cn } from '@/lib/utils';
 
 const badgeVariants = cva(
-  'inline-flex h-6 w-fit shrink-0 items-center justify-center gap-1 rounded-md border px-2 text-xs font-medium whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-ring',
+  'inline-flex h-6 w-fit shrink-0 items-center justify-center gap-1 rounded-sm border px-2 text-xs font-medium whitespace-nowrap transition-colors',
   {
     variants: {
       variant: {
         default: 'bg-primary text-primary-foreground border-transparent',
         neutral: 'bg-neutral-100 text-neutral-600 border-neutral-200',
         primary: 'bg-primary-50 text-primary-700 border-primary-100',
-        success: 'bg-success-bg text-success border-green-200',
-        warning: 'bg-warning-bg text-warning border-amber-200',
-        error: 'bg-error-bg text-error border-red-200',
+        success: 'bg-success-bg text-foreground border-success',
+        warning: 'bg-warning-bg text-foreground border-warning',
+        error: 'bg-error-bg text-foreground border-error',
         outline: 'border-border text-foreground',
       },
     },

@@ -1,6 +1,7 @@
 import { uuidPattern } from '../movies/queries';
 import type { Auditorium, BookingVenue, Cinema } from './venues';
 import type { ShowtimeFormat } from '../../customer/api/showtimes';
+export { formatCurrency as formatBookingPrice } from '../../lib/format';
 
 export interface BookingMovie {
   id: string;
@@ -61,7 +62,6 @@ export const localTime = new Intl.DateTimeFormat('vi-VN', {
   minute: '2-digit',
   hourCycle: 'h23',
 });
-const vnd = new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' });
 const dayMs = 86_400_000;
 
 function previewTimes(day: number) {
@@ -186,10 +186,6 @@ export type BookingCalendar = {
 export function formatBookingDate(date: string, includeYear = false) {
   const [year, month, day] = date.split('-');
   return includeYear ? `${day}/${month}/${year}` : `${day}/${month}`;
-}
-
-export function formatBookingPrice(amount: number) {
-  return vnd.format(amount);
 }
 
 export function movieShowtimesPath(

@@ -7,7 +7,7 @@ export function PageHeader({ title, description, actions, eyebrow, children }) {
             {eyebrow}
           </p>
         ) : null}
-        <h1 className="text-2xl font-bold tracking-[-0.025em] text-neutral-900 md:text-3xl">
+        <h1 className="text-3xl font-bold tracking-heading text-foreground wrap-anywhere">
           {title}
         </h1>
         {description ? (

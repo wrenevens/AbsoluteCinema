@@ -10,22 +10,22 @@ const TONES = {
 
 export function StatCard({ label, value, change, hint, icon: Icon, tone = 'primary' }) {
   return (
-    <div className="rounded-xl border border-neutral-200 bg-white p-4 shadow-sm md:p-6">
+    <div className="rounded-xl border border-border bg-card p-4 md:p-6">
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
           <p className="text-sm text-neutral-500">{label}</p>
-          <p className="mt-2 text-2xl font-bold tracking-[-0.025em] text-neutral-900">{value}</p>
+          <p className="mt-2 text-2xl font-semibold tracking-heading text-foreground">{value}</p>
           {change ? (
             <p
               className={cn(
                 'mt-1 text-xs font-medium',
-                change.startsWith('-') ? 'text-error' : 'text-success',
+                change.startsWith('-') ? 'text-error' : 'text-neutral-600',
               )}
             >
               {change}
             </p>
           ) : hint ? (
-            <p className="mt-1 text-xs text-neutral-400">{hint}</p>
+            <p className="mt-1 text-xs text-neutral-600">{hint}</p>
           ) : null}
         </div>
         {Icon ? (

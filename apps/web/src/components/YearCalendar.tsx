@@ -1,12 +1,12 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useState } from 'react';
+import { formatDate } from '../lib/format';
 import '../styles/year-calendar.css';
 
 const dateKey = new Intl.DateTimeFormat('sv-SE', {
   dateStyle: 'short',
   timeZone: 'Asia/Ho_Chi_Minh',
 });
-const dateLabel = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'full', timeZone: 'UTC' });
 const weekdays = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 
 export function todayInCinema() {
@@ -59,7 +59,7 @@ function CalendarMonth({
               type="button"
               className="year-calendar__day"
               data-past={date < today}
-              aria-label={dateLabel.format(new Date(date))}
+              aria-label={formatDate(date)}
               aria-pressed={date === selected}
               aria-current={date === today ? 'date' : undefined}
               onClick={() => onSelect(date)}
@@ -94,7 +94,7 @@ export function YearCalendar({
           disabled={year === 1}
           onClick={() => setView({ anchor: selectedYear, year: year - 1 })}
         >
-          <ChevronLeft size={18} aria-hidden="true" />
+          <ChevronLeft size={20} aria-hidden="true" />
         </button>
         <strong aria-live="polite">Năm {year}</strong>
         <button
@@ -103,7 +103,7 @@ export function YearCalendar({
           disabled={year === 9999}
           onClick={() => setView({ anchor: selectedYear, year: year + 1 })}
         >
-          <ChevronRight size={18} aria-hidden="true" />
+          <ChevronRight size={20} aria-hidden="true" />
         </button>
       </div>
       <div className="year-calendar__months">

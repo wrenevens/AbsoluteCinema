@@ -19,6 +19,7 @@ import {
   useTicketDeadline,
 } from '../features/booking/tickets';
 import { seatLabel } from '../features/booking/venues';
+import { formatDate, formatTime } from '../lib/format';
 import { ApiError } from '../services/apiClient';
 import { MoviePoster } from './MoviePoster';
 import { BookingCode } from './PaymentSuccess';
@@ -134,16 +135,7 @@ export function BookingTicketView({
         }
       : undefined);
   const canCancel = ticket.canCancel && !cancelClosed && Boolean(cancel);
-  const day = new Intl.DateTimeFormat('vi-VN', {
-    timeZone: 'Asia/Ho_Chi_Minh',
-    dateStyle: 'full',
-  }).format(new Date(ticket.startsAt));
-  const time = new Intl.DateTimeFormat('vi-VN', {
-    timeZone: 'Asia/Ho_Chi_Minh',
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-  });
+  const day = formatDate(ticket.startsAt);
 
   function print() {
     const element = ticketElement.current;
@@ -182,7 +174,7 @@ export function BookingTicketView({
         <div>
           <dt>Giờ bắt đầu</dt>
           <dd>
-            <time dateTime={ticket.startsAt}>{time.format(new Date(ticket.startsAt))}</time>
+            <time dateTime={ticket.startsAt}>{formatTime(ticket.startsAt)}</time>
           </dd>
         </div>
         <div>
@@ -210,7 +202,9 @@ export function BookingTicketView({
         </div>
         <div>
           <dt>Trạng thái vé</dt>
-          <dd role="status">{ticketLabels[status]}</dd>
+          <dd>
+            <span role="status">{ticketLabels[status]}</span>
+          </dd>
         </div>
         {ticket.refundStatus && (
           <div>

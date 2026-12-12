@@ -5,11 +5,10 @@ import { MoviePoster } from '../components/MoviePoster';
 import { movieShowtimesPath } from '../features/booking/preview';
 import { movieDetail, movieGenres, uuidPattern } from '../features/movies/queries';
 import { youtubeVideoId } from '../features/movies/youtube';
+import { formatDate } from '../lib/format';
 import { ApiError, mediaUrl } from '../services/apiClient';
 import '../styles/movie-trailer.css';
 import { ErrorPage } from './ErrorPage';
-
-const releaseDateFormat = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeZone: 'UTC' });
 
 export function MovieDetailPage() {
   const { movieId = '' } = useParams();
@@ -51,7 +50,7 @@ export function MovieDetailPage() {
     ['Đạo diễn', data.director],
     ['Diễn viên', data.actors],
     ['Ngôn ngữ', data.language],
-    ['Khởi chiếu', data.releaseDate ? releaseDateFormat.format(new Date(data.releaseDate)) : null],
+    ['Khởi chiếu', data.releaseDate ? formatDate(data.releaseDate) : null],
   ].filter(([, value]) => value);
 
   return (

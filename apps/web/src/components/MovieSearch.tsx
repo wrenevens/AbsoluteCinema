@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { Search } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { moviePath, movieSuggestions } from '../features/movies/queries';
@@ -56,7 +57,7 @@ export function MovieSearch({ initialSearch }: { initialSearch: string }) {
       }}
     >
       <div className="cinema-search__field">
-        <span className="search-icon" aria-hidden="true" />
+        <Search className="search-icon" aria-hidden="true" />
         <label className="cinema-sr-only" htmlFor={searchId}>
           Tìm phim
         </label>
@@ -64,7 +65,7 @@ export function MovieSearch({ initialSearch }: { initialSearch: string }) {
           id={searchId}
           type="search"
           role="combobox"
-          placeholder="Tìm kiếm"
+          placeholder="Tìm phim"
           autoComplete="off"
           aria-autocomplete="list"
           aria-expanded={visible}

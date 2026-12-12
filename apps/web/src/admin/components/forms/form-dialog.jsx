@@ -39,17 +39,20 @@ export function FormDialog({ trigger, title, wide, onSave, children }) {
     >
       <Dialog.Trigger data-slot="dialog-trigger" render={trigger} />
       <Dialog.Portal>
-        <Dialog.Backdrop data-slot="dialog-overlay" className="fixed inset-0 z-[60] bg-black/50" />
+        <Dialog.Backdrop
+          data-slot="dialog-overlay"
+          className="fixed inset-0 z-[60] bg-neutral-900/40"
+        />
         <Dialog.Popup
           data-slot="dialog-content"
           className={cn(
-            'fixed top-1/2 left-1/2 z-[60] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 rounded-lg border bg-background text-foreground shadow-lg outline-none',
+            'fixed top-1/2 left-1/2 z-[60] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 rounded-2xl border bg-card text-foreground shadow-lg',
             wide && 'max-w-3xl',
           )}
         >
           <form className="flex max-h-[calc(100dvh-2rem)] flex-col" onSubmit={submit} noValidate>
             <div data-slot="dialog-header" className="shrink-0 px-6 py-5 pr-16">
-              <Dialog.Title data-slot="dialog-title" className="text-lg font-semibold">
+              <Dialog.Title data-slot="dialog-title" className="text-xl font-semibold">
                 {title}
               </Dialog.Title>
             </div>

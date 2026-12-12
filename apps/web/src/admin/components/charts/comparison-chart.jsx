@@ -21,13 +21,13 @@ import { cn } from '@/admin/lib/utils';
 export const MAXIMUM_ELEMENTS_IN_BAR_CHART = 5;
 
 export const PIE_COLORS = [
-  '#2563eb',
-  '#16a34a',
-  '#d97706',
-  '#7c3aed',
-  '#0891b2',
-  '#db2777',
-  '#475569',
+  'var(--color-primary-600)',
+  'var(--color-success)',
+  'var(--color-warning)',
+  'var(--color-primary-800)',
+  'var(--color-neutral-400)',
+  'var(--color-error)',
+  'var(--color-neutral-600)',
 ];
 
 /**
@@ -72,7 +72,7 @@ export function PieLegend({ items, colorMap, formatLabel }) {
 
 function EmptyChart() {
   return (
-    <div className="flex h-60 items-center justify-center text-sm text-neutral-400">
+    <div className="flex h-60 items-center justify-center text-sm text-neutral-600">
       Không có dữ liệu trong khoảng thời gian đã chọn.
     </div>
   );

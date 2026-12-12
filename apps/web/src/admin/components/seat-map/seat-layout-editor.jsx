@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import Konva from 'konva';
 import { Group, Layer, Rect, Stage, Text } from 'react-konva';
 import { Check, Trash2 } from 'lucide-react';
 import {
@@ -14,18 +13,18 @@ import {
 } from '@/admin/data/seat-layouts';
 import { cn } from '@/admin/lib/utils';
 
-const CELL_SIZE = 36;
+const CELL_SIZE = 40;
 const CELL_GAP = 8;
-const AISLE_GAP = 18;
-const LABEL_WIDTH = 28;
+const AISLE_GAP = 16;
+const LABEL_WIDTH = 24;
 const MAP_PADDING = 12;
-const SCREEN_AREA = 78;
+const SCREEN_AREA = 80;
 
-export const SEAT_PALETTE = {
-  standard: { fill: '#ffffff', stroke: '#cbd5e1', text: '#475569' },
-  vip: { fill: '#eff6ff', stroke: '#2563eb', text: '#1d4ed8' },
-  couple: { fill: '#f0fdf4', stroke: '#16a34a', text: '#15803d' },
-  empty: { fill: 'transparent', stroke: '#94a3b8', text: '#94a3b8' },
+const SEAT_PALETTE = {
+  standard: { fill: '--color-primary-100', stroke: '--color-primary-500', text: '--foreground' },
+  vip: { fill: '--color-warning-bg', stroke: '--color-warning', text: '--foreground' },
+  couple: { fill: '--color-neutral-200', stroke: '--color-neutral-500', text: '--foreground' },
+  empty: { fill: '--card', stroke: '--color-neutral-400', text: '--color-neutral-600' },
 };
 
 const LEGEND_ORDER = ['standard', 'vip', 'couple', 'empty'];
@@ -48,7 +47,7 @@ export function SeatTypeSwatch({ type, className }) {
         type === 'empty' && 'border-dashed',
         className,
       )}
-      style={{ backgroundColor: palette.fill, borderColor: palette.stroke }}
+      style={{ backgroundColor: `var(${palette.fill})`, borderColor: `var(${palette.stroke})` }}
     />
   );
 }
@@ -77,70 +76,21 @@ function SeatTile({
   y,
   width,
   canEdit,
-  delay,
+  focused,
+  colors,
   onClick,
   onDoubleClick,
   onHover,
 }) {
-  const groupRef = useRef(null);
-  const mounted = useRef(false);
   const type = getCellType(token);
   const palette = SEAT_PALETTE[type] ?? SEAT_PALETTE.standard;
   const isEmpty = isEmptyCell(token);
   const isCouple = isCoupleStart(token);
   const label = seatTypeMeta[type]?.label ?? type;
 
-  useEffect(() => {
-    const node = groupRef.current;
-    if (!node) return undefined;
-    node.scaleX(0.6);
-    node.scaleY(0.6);
-    node.opacity(0.25);
-    const entrance = new Konva.Tween({
-      node,
-      duration: 0.32,
-      delay,
-      easing: Konva.Easings.BackEaseOut,
-      scaleX: 1,
-      scaleY: 1,
-      opacity: 1,
-    });
-    entrance.play();
-    return () => entrance.destroy();
-  }, [delay]);
-
-  useEffect(() => {
-    if (!mounted.current) {
-      mounted.current = true;
-      return undefined;
-    }
-    const node = groupRef.current;
-    if (!node) return undefined;
-    const pulse = new Konva.Tween({
-      node,
-      duration: 0.14,
-      easing: Konva.Easings.EaseInOut,
-      scaleX: 1.18,
-      scaleY: 1.18,
-      onFinish: () => {
-        const settle = new Konva.Tween({
-          node,
-          duration: 0.22,
-          easing: Konva.Easings.BackEaseOut,
-          scaleX: 1,
-          scaleY: 1,
-        });
-        settle.play();
-      },
-    });
-    pulse.play();
-    return () => pulse.destroy();
-  }, [token]);
-
   const handleEnter = (event) => {
     const stage = event.target.getStage();
     if (stage) stage.container().style.cursor = canEdit ? 'pointer' : 'default';
-    groupRef.current?.to({ scaleX: 1.05, scaleY: 1.05, duration: 0.12 });
     const seatName = `${rowLabel(rowIndex)}${columnIndex + 1}${isCouple ? `–${columnIndex + 2}` : ''}`;
     onHover(`${seatName} · ${label}`);
   };
@@ -148,13 +98,11 @@ function SeatTile({
   const handleLeave = (event) => {
     const stage = event.target.getStage();
     if (stage) stage.container().style.cursor = 'default';
-    groupRef.current?.to({ scaleX: 1, scaleY: 1, duration: 0.12 });
     onHover(null);
   };
 
   return (
     <Group
-      ref={groupRef}
       x={x}
       y={y}
       onClick={(event) => onClick(rowIndex, columnIndex, event)}
@@ -168,13 +116,10 @@ function SeatTile({
         width={width}
         height={CELL_SIZE}
         cornerRadius={8}
-        fill={isEmpty ? undefined : palette.fill}
-        stroke={palette.stroke}
-        strokeWidth={1.5}
-        dash={isEmpty ? [5, 4] : undefined}
-        shadowColor={isEmpty ? undefined : palette.stroke}
-        shadowBlur={isEmpty ? 0 : 3}
-        shadowOpacity={isEmpty ? 0 : 0.12}
+        fill={isEmpty ? undefined : colors.get(palette.fill)}
+        stroke={colors.get(focused ? '--ring' : palette.stroke)}
+        strokeWidth={focused ? 3 : 1}
+        dash={isEmpty && !focused ? [4, 4] : undefined}
       />
       {/* Lớp hit trong suốt giúp ô trống (không có nền) vẫn nhận click/double click. */}
       <Rect width={width} height={CELL_SIZE} fill="rgba(0,0,0,0.001)" listening />
@@ -189,10 +134,10 @@ function SeatTile({
         width={width}
         y={CELL_SIZE / 2 - 8}
         align="center"
-        fontSize={isCouple ? 10 : 12}
+        fontSize={12}
         fontStyle="bold"
         fontFamily="Inter Variable, Inter, sans-serif"
-        fill={palette.text}
+        fill={colors.get(palette.text)}
         listening={false}
       />
     </Group>
@@ -215,10 +160,22 @@ export function SeatLayoutEditor({
   onNotice,
 }) {
   const containerRef = useRef(null);
+  const canvasRef = useRef(null);
   const menuRef = useRef(null);
   const [availableWidth, setAvailableWidth] = useState(640);
   const [hovered, setHovered] = useState(null);
   const [selected, setSelected] = useState(null);
+  const [keyboardCell, setKeyboardCell] = useState({ row: 0, column: 0 });
+  const [canvasFocused, setCanvasFocused] = useState(false);
+  const [colors] = useState(() => {
+    const theme = getComputedStyle(document.documentElement);
+    const tokens = [
+      ...Object.values(SEAT_PALETTE).flatMap(Object.values),
+      '--ring',
+      '--color-neutral-300',
+    ];
+    return new Map(tokens.map((token) => [token, theme.getPropertyValue(token).trim()]));
+  });
 
   useEffect(() => {
     const element = containerRef.current;
@@ -232,15 +189,20 @@ export function SeatLayoutEditor({
 
   useEffect(() => {
     setSelected(null);
+    setKeyboardCell({ row: 0, column: 0 });
   }, [layout.rows, layout.columns]);
 
   useEffect(() => {
     if (!selected) return undefined;
+    menuRef.current?.querySelector('button:not(:disabled)')?.focus();
     const handlePointerDown = (event) => {
       if (menuRef.current && !menuRef.current.contains(event.target)) setSelected(null);
     };
     const handleKeyDown = (event) => {
-      if (event.key === 'Escape') setSelected(null);
+      if (event.key === 'Escape') {
+        setSelected(null);
+        canvasRef.current?.focus();
+      }
     };
     document.addEventListener('pointerdown', handlePointerDown);
     document.addEventListener('keydown', handleKeyDown);
@@ -266,6 +228,7 @@ export function SeatLayoutEditor({
 
   const handleClick = (rowIndex, columnIndex) => {
     if (!canEdit) return;
+    setKeyboardCell({ row: rowIndex, column: columnIndex });
     setSelected({
       row: rowIndex,
       column: columnIndex,
@@ -273,6 +236,31 @@ export function SeatLayoutEditor({
       y: seatY(rowIndex) * scale,
     });
   };
+
+  function handleCanvasKey(event) {
+    const moves = {
+      ArrowUp: [-1, 0],
+      ArrowDown: [1, 0],
+      ArrowLeft: [0, -1],
+      ArrowRight: [0, 1],
+    };
+    const { row, column } = keyboardCell;
+    const move = moves[event.key];
+    if (move) {
+      event.preventDefault();
+      const nextRow = Math.max(0, Math.min(layout.rows - 1, row + move[0]));
+      const requestedColumn = Math.max(0, Math.min(layout.columns - 1, column + move[1]));
+      let nextColumn = requestedColumn;
+      if (isCoupleEnd(layout.cells[nextRow]?.[requestedColumn])) {
+        const skipRight = move[1] === 1 && requestedColumn + 1 < layout.columns;
+        nextColumn += skipRight ? 1 : -1;
+      }
+      setKeyboardCell({ row: nextRow, column: nextColumn });
+    } else if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      handleClick(row, column);
+    }
+  }
 
   const handleDoubleClick = (rowIndex, columnIndex) => {
     if (!canEdit) return;
@@ -288,13 +276,15 @@ export function SeatLayoutEditor({
     onChange(applySeatType(layout, selected.row, selected.column, type));
     onNotice?.(`Đã cập nhật ${seatTypeMeta[type].label.toLowerCase()}.`, 'success');
     setSelected(null);
+    canvasRef.current?.focus();
   };
 
   const removeSeat = () => {
     if (!selected) return;
     onChange(clearSeat(layout, selected.row, selected.column));
-    onNotice?.('Đã xoá ghế, cell trở thành ô trống.', 'success');
+    onNotice?.('Đã xoá ghế, ô trở thành ô trống.', 'success');
     setSelected(null);
+    canvasRef.current?.focus();
   };
 
   const menuLayout = useMemo(() => {
@@ -314,6 +304,9 @@ export function SeatLayoutEditor({
   const selectedName = selected
     ? `${rowLabel(selected.row)}${selected.column + 1}${isCoupleStart(selectedToken) ? `–${selected.column + 2}` : ''}`
     : '';
+  const keyboardLabel = canvasFocused
+    ? `${rowLabel(keyboardCell.row)}${keyboardCell.column + 1} · ${seatTypeMeta[getCellType(layout.cells[keyboardCell.row]?.[keyboardCell.column])]?.label ?? ''}`
+    : null;
 
   return (
     <div
@@ -327,8 +320,13 @@ export function SeatLayoutEditor({
       data-layout={JSON.stringify(layout)}
     >
       <div
-        role="application"
-        aria-label={`Sơ đồ ghế ${roomName}, ${layout.rows} hàng, ${layout.columns} cột. Click để đổi loại ghế, nhấp đôi để tạo ô trống. Không hỗ trợ kéo hoặc phóng to.`}
+        ref={canvasRef}
+        role={canEdit ? 'application' : 'img'}
+        aria-label={`Sơ đồ ghế ${roomName}, ${layout.rows} hàng, ${layout.columns} cột.${canEdit ? ' Dùng phím mũi tên để di chuyển, nhấn Enter để sửa ghế.' : ''}`}
+        tabIndex={canEdit ? 0 : undefined}
+        onFocus={() => setCanvasFocused(true)}
+        onBlur={() => setCanvasFocused(false)}
+        onKeyDown={canEdit ? handleCanvasKey : undefined}
         className="w-full overflow-hidden rounded-xl border border-neutral-200 bg-white"
       >
         <Stage
@@ -344,7 +342,7 @@ export function SeatLayoutEditor({
               width={screenWidth}
               height={5}
               cornerRadius={3}
-              fill="#cbd5e1"
+              fill={colors.get('--color-neutral-300')}
               listening={false}
             />
             <Text
@@ -353,9 +351,9 @@ export function SeatLayoutEditor({
               width={screenWidth}
               align="center"
               text="MÀN HÌNH"
-              fontSize={11}
+              fontSize={12}
               fontStyle="bold"
-              fill="#94a3b8"
+              fill={colors.get('--color-neutral-600')}
               listening={false}
             />
             {layout.cells.map((row, rowIndex) => {
@@ -370,7 +368,7 @@ export function SeatLayoutEditor({
                     text={rowLabel(rowIndex)}
                     fontSize={12}
                     fontStyle="bold"
-                    fill="#94a3b8"
+                    fill={colors.get('--color-neutral-600')}
                     listening={false}
                   />
                   <Text
@@ -381,7 +379,7 @@ export function SeatLayoutEditor({
                     text={rowLabel(rowIndex)}
                     fontSize={12}
                     fontStyle="bold"
-                    fill="#94a3b8"
+                    fill={colors.get('--color-neutral-600')}
                     listening={false}
                   />
                   {row.map((token, columnIndex) => {
@@ -396,7 +394,12 @@ export function SeatLayoutEditor({
                         y={y}
                         width={isCoupleStart(token) ? CELL_SIZE * 2 + CELL_GAP : CELL_SIZE}
                         canEdit={canEdit}
-                        delay={(rowIndex * layout.columns + columnIndex) * 0.004}
+                        focused={
+                          canvasFocused &&
+                          rowIndex === keyboardCell.row &&
+                          columnIndex === keyboardCell.column
+                        }
+                        colors={colors}
                         onClick={handleClick}
                         onDoubleClick={handleDoubleClick}
                         onHover={setHovered}
@@ -415,6 +418,14 @@ export function SeatLayoutEditor({
           ref={menuRef}
           role="menu"
           aria-label={`Tuỳ chọn ghế ${selectedName}`}
+          onKeyDown={(event) => {
+            if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+            event.preventDefault();
+            const items = [...event.currentTarget.querySelectorAll('button:not(:disabled)')];
+            const offset = event.key === 'ArrowDown' ? 1 : -1;
+            const index = items.indexOf(document.activeElement);
+            items[(index + offset + items.length) % items.length]?.focus();
+          }}
           className="absolute z-30 w-[208px] overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-lg"
           style={{ left: menuLayout.left, top: menuLayout.top }}
         >
@@ -422,32 +433,32 @@ export function SeatLayoutEditor({
             {selectedName} ·{' '}
             {selectedIsEmpty ? 'Ô trống' : seatTypeMeta[getCellType(selectedToken)]?.label}
           </div>
-          <div className="p-1.5">
+          <div className="p-2">
             {placeableTypes.map((type) => (
               <button
                 key={type}
                 type="button"
                 role="menuitem"
-                className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm text-neutral-700 transition-colors duration-150 hover:bg-neutral-50"
+                className="flex min-h-(--control-height) w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm text-neutral-700 transition-colors hover:bg-neutral-50"
                 onClick={() => selectType(type)}
               >
                 <SeatTypeSwatch type={type} />
                 <span className="flex-1">{seatTypeMeta[type].label}</span>
                 {getCellType(selectedToken) === type && !selectedIsEmpty ? (
-                  <Check size={14} aria-hidden="true" />
+                  <Check size={16} aria-hidden="true" />
                 ) : null}
               </button>
             ))}
           </div>
-          <div className="border-t border-neutral-200 p-1.5">
+          <div className="border-t border-neutral-200 p-2">
             <button
               type="button"
               role="menuitem"
               disabled={selectedIsEmpty}
-              className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm text-error transition-colors duration-150 hover:bg-error-bg disabled:pointer-events-none disabled:opacity-40"
+              className="flex min-h-(--control-height) w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm text-error transition-colors hover:bg-error-bg disabled:opacity-50"
               onClick={removeSeat}
             >
-              <Trash2 size={14} aria-hidden="true" />
+              <Trash2 size={16} aria-hidden="true" />
               Xoá ghế
             </button>
           </div>
@@ -455,12 +466,15 @@ export function SeatLayoutEditor({
       ) : null}
 
       <p aria-live="polite" className="mt-2 text-center text-xs text-neutral-500">
-        {hovered ? `Đang chọn: ${hovered}` : 'Click vào một ô để đổi loại ghế hoặc tạo ghế mới.'}
+        {keyboardLabel ||
+          hovered ||
+          (canEdit ? 'Chọn một ô để đổi loại ghế hoặc tạo ghế mới.' : '')}
       </p>
-      <p className="mt-1 text-center text-xs text-neutral-400">
-        Nhấp đôi vào ghế để biến thành ô trống. Ô trống có viền đứt nét và không có nền; sơ đồ tự
-        vừa màn hình.
-      </p>
+      {canEdit && (
+        <p className="mt-1 text-center text-xs text-neutral-600">
+          Dùng phím mũi tên để di chuyển và Enter để sửa. Nhấp đúp để chuyển nhanh thành ô trống.
+        </p>
+      )}
       {showLegend ? <SeatLegend className="mt-4 border-t border-neutral-200 pt-4" /> : null}
     </div>
   );
