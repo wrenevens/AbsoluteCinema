@@ -18,22 +18,29 @@ npm run test:bank
 npm run test:payments
 ```
 
-Để chạy kiểm thử PostgreSQL và trình duyệt, dùng stack Compose với dữ liệu demo
-riêng. Các test trình duyệt tạo dữ liệu thật trong stack này. Chép
-`.env.example` sang `.env` trong checkout kiểm thử mới, rồi chạy:
+Để chạy Playwright local, dùng `.env` của repo và khởi động PostgreSQL cùng
+Mailpit:
 
 ```bash
 npx playwright install chromium
-PAYMENT_MODE=simulated MAIL_DRIVER=smtp docker compose up -d --build --wait
-RUN_POSTGRES_TESTS=1 PAYMENT_MODE=simulated LOG_LEVEL=silent npm run test:coverage
+docker compose up -d postgres mailpit
 npm run test:e2e
 ```
 
-Giữ cổng Vite `5173` trống. Nếu dùng cổng backend khác, đặt
-`VITE_CORE_API_URL` và `E2E_MAILPIT_URL` cho Playwright. Cấu hình PostgreSQL phía
-host phải trỏ đến các database Core và Payment của stack kiểm thử. Đặt
-`SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` và `SEED_DEMO_PASSWORD` nếu stack
-dùng thông tin đăng nhập demo khác các giá trị trong `.env.example`.
+Playwright local tạo hai database tạm trên PostgreSQL ở `127.0.0.1`, dùng
+`POSTGRES_PORT` và `POSTGRES_ADMIN_PASSWORD` trong `.env`. Mỗi lần chạy dùng
+backend riêng, dữ liệu demo mới và thanh toán giả lập. Playwright dừng backend
+và xóa hai database tạm khi lần chạy kết thúc, kể cả khi test lỗi.
+
+Giữ cổng Vite test `5174` và các cổng backend test `3300`–`3302` trống, hoặc đặt
+`E2E_WEB_PORT` và `E2E_CORE_PORT` để đổi cổng Vite và cổng đầu tiên của backend.
+Nếu PostgreSQL local dùng tài khoản quản trị khác `postgres`, đặt
+`E2E_POSTGRES_USER`. Playwright dùng các cổng Mailpit trong `.env`.
+
+Để chạy Vitest với PostgreSQL, khởi động một stack Compose riêng đã migrate và
+seed rồi chạy `RUN_POSTGRES_TESTS=1 PAYMENT_MODE=simulated LOG_LEVEL=silent npm run test:coverage`.
+Trên CI, Playwright dùng stack Compose của job và bỏ qua setup local. Bước cuối
+của job chạy `docker compose down --volumes` kể cả khi test lỗi.
 
 Coverage đo trên `services/core/src/**/*.ts`, vì Core là dịch vụ API trong repo
 này. CI yêu cầu tối thiểu **60% line coverage**. Mở `coverage/index.html` hoặc
