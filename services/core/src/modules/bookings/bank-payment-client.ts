@@ -13,6 +13,8 @@ export async function createBankPaymentClient(options: {
   fetcher?: typeof fetch;
 }) {
   const signingKey = await importJWK(options.privateJwk, 'EdDSA');
+  let clockOffsetMs = 0;
+  const trustedHttps = new URL(options.url).protocol === 'https:';
   async function call<T>(
     schema: z.ZodType<T>,
     path: string,
@@ -21,19 +23,18 @@ export async function createBankPaymentClient(options: {
     body?: object,
     key?: string,
   ): Promise<T> {
-    const token = await new SignJWT({ scope: [scope] })
-      .setProtectedHeader({ alg: 'EdDSA', typ: 'JWT', kid: options.privateJwk.kid })
-      .setIssuer('core-service')
-      .setSubject('absolute-cinema-core')
-      .setAudience('payment-service')
-      .setIssuedAt()
-      .setExpirationTime('60s')
-      .setJti(randomUUID())
-      .sign(signingKey);
-    let response: Response;
-    try {
-      // Preserve the configured /api/v1 base path on the standalone Payment service.
-      response = await (options.fetcher ?? fetch)(options.url.replace(/\/+$/, '') + path, {
+    const request = async () => {
+      const now = Math.floor((Date.now() + clockOffsetMs) / 1000);
+      const token = await new SignJWT({ scope: [scope] })
+        .setProtectedHeader({ alg: 'EdDSA', typ: 'JWT', kid: options.privateJwk.kid })
+        .setIssuer('core-service')
+        .setSubject('absolute-cinema-core')
+        .setAudience('payment-service')
+        .setIssuedAt(now)
+        .setExpirationTime(now + 60)
+        .setJti(randomUUID())
+        .sign(signingKey);
+      return (options.fetcher ?? fetch)(options.url.replace(/\/+$/, '') + path, {
         method,
         redirect: 'error',
         headers: {
@@ -44,6 +45,25 @@ export async function createBankPaymentClient(options: {
         body: body ? JSON.stringify(body) : undefined,
         signal: AbortSignal.timeout(15000),
       });
+    };
+    let response: Response;
+    try {
+      response = await request();
+      // Correct a small local clock error only from the configured HTTPS peer.
+      // Retry once after an authentication rejection, preserving the request key.
+      if (response.status === 401 && trustedHttps) {
+        const serverTime = Date.parse(response.headers.get('date') ?? '');
+        const offset = serverTime - Date.now();
+        if (
+          Number.isFinite(offset) &&
+          Math.abs(offset) <= 300000 &&
+          Math.abs(offset - clockOffsetMs) > 5000
+        ) {
+          clockOffsetMs = offset;
+          await response.body?.cancel();
+          response = await request();
+        }
+      }
     } catch {
       throw new ApiError(503, 'PAYMENT_UNAVAILABLE', 'Payment outcome is awaiting verification.');
     }
