@@ -101,7 +101,10 @@ services:
     environment:
       <<: *backend-env
       CORE_PORT: 3000
-      PAYMENT_MODE: simulated
+      PAYMENT_MODE: ${PAYMENT_MODE:-simulated}
+      PAYMENT_API_URL: ${PAYMENT_API_URL:-}
+      PAYMENT_SERVICE_PRIVATE_JWK: ${PAYMENT_SERVICE_PRIVATE_JWK:-}
+      PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:-}
       PAYMENT_INTERNAL_URL: http://payment:3001
       SERVICE_API_KEY: ${SERVICE_API_KEY}
       NOTIFICATION_INTERNAL_URL: http://notification:3002

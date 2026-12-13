@@ -23,9 +23,18 @@ const schema = z.object({
   SERVICE_API_KEY: z.string().min(1).optional(),
   PAYMENT_INTERNAL_URL: z.url().optional(),
   PAYMENT_MODE: z.enum(['simulated', 'ap-bank']).default('simulated'),
-  PAYMENT_API_URL: z.url().optional(),
+  PAYMENT_API_URL: z
+    .url()
+    .optional()
+    .or(z.literal(''))
+    .transform((value) => value || undefined),
   PAYMENT_SERVICE_PRIVATE_JWK: z.string().optional(),
-  PAYMENT_WEBHOOK_SECRET: z.string().min(32).optional(),
+  PAYMENT_WEBHOOK_SECRET: z
+    .string()
+    .min(32)
+    .optional()
+    .or(z.literal(''))
+    .transform((value) => value || undefined),
   PAYMENT_PORT: z.coerce.number().int().positive().default(3001),
   NOTIFICATION_PORT: z.coerce.number().int().positive().default(3002),
   NOTIFICATION_INTERNAL_URL: z.url().optional(),
