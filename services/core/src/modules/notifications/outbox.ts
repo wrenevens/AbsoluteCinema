@@ -125,8 +125,11 @@ export async function processNotifications(db: Knex, options: DispatchOptions) {
           continue;
         }
       }
+      let ticketShowtimeId: string | undefined;
       if (row.subject_id && ['ticket_issued', 'payment_requested'].includes(row.type)) {
-        const b = await db('core.bookings').where({ id: row.subject_id }).first('status');
+        const b = await db('core.bookings')
+          .where({ id: row.subject_id })
+          .first('status', 'showtime_id');
         if (
           !b ||
           (row.type === 'ticket_issued'
@@ -136,6 +139,7 @@ export async function processNotifications(db: Knex, options: DispatchOptions) {
           await finish('cancelled');
           continue;
         }
+        if (row.type === 'ticket_issued') ticketShowtimeId = b.showtime_id;
       }
       if (row.subject_id && row.type === 'payment_requested') {
         const binding = await db('core.booking_payments')
@@ -155,12 +159,17 @@ export async function processNotifications(db: Knex, options: DispatchOptions) {
           continue;
         }
       }
+      const payload = decryptPayload(row.payload, options.secret);
+      const data =
+        ticketShowtimeId && payload && typeof payload === 'object'
+          ? { ...payload, showtimeId: ticketShowtimeId }
+          : payload;
       const parsed = notificationSchema.safeParse({
         eventId: row.id,
         type: row.type,
         to: row.recipient,
         expiresAt: row.expires_at.toISOString(),
-        data: decryptPayload(row.payload, options.secret),
+        data,
       });
       if (!parsed.success) {
         await finish('failed');

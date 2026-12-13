@@ -3,12 +3,14 @@ import type { SendMailOptions } from 'nodemailer';
 import QRCode from 'qrcode';
 import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
+import { parseCheckInCode } from '../../shared/check-in-code.js';
 import { errorHandler } from '../src/http/errors.js';
 import { createTicketEmailRouter } from '../src/ticket-email.js';
 
 const key = 'test-notification-key';
 const payload = {
   bookingId: 'a66f256a-4b16-4c4e-bdb7-3ff53a5a9339',
+  showtimeId: '12a18bb7-fde7-4437-a8d9-687166220a43',
   to: 'guest@example.com',
   bookingCode: '1234567890',
   movieTitle: '<Movie>',
@@ -46,18 +48,21 @@ describe('Ticket email', () => {
     expect((mail.attachments?.[0]?.content as Buffer).subarray(0, 8).toString('hex')).toBe(
       '89504e470d0a1a0a',
     );
-    expect(encodeQr.mock.calls[0][0]).toBe(
-      `1234567890 | 19:00–21:00 04/06/2041 | A2 | Central | Room 1 | ${payload.qrToken}`,
-    );
+    const qrText = encodeQr.mock.calls[0][0] as string;
+    expect(qrText).toContain('1234567890 | 19:00–21:00 04/06/2041 | A2 | Central | Room 1 | AC1:');
+    expect(parseCheckInCode(qrText, '')).toEqual({
+      showtimeId: payload.showtimeId,
+      qrToken: payload.qrToken,
+    });
   });
 
-  it('still sends a ticket for callers that provide only the start time', async () => {
+  it('still sends a legacy QR for callers that omit the showtime ID and end time', async () => {
     using encodeQr = vi.spyOn(QRCode, 'toBuffer');
     const { api } = setup();
     await api
       .post(endpoint)
       .set('X-Service-Key', key)
-      .send({ ...payload, endsAt: undefined })
+      .send({ ...payload, showtimeId: undefined, endsAt: undefined })
       .expect(200);
     expect(encodeQr.mock.calls[0][0]).toBe(
       `1234567890 | 19:00 04/06/2041 | A2 | Central | Room 1 | ${payload.qrToken}`,

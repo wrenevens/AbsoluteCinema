@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { parseCheckInCode } from '../../../../../services/shared/check-in-code.js';
 import type { BookingTicket } from '../../customer/api/bookings';
-import { parseCheckInCode } from './checkInCode';
 import { bookingCodePattern, ticketQrText, ticketStatusAt } from './tickets';
 
 const ticket = {
@@ -47,7 +47,7 @@ describe('ticket QR and validity', () => {
     const qrToken = 'a'.repeat(64);
     const qr = ticketQrText({ ...ticket, showtimeId, qrToken });
 
-    expect(qr).toBe(`${ticketQrText(ticket)} | abscinema:check-in:${showtimeId}:${qrToken}`);
+    expect(qr).toBe(`${ticketQrText(ticket)} | AC1:EqGLt_3nRDeo2WhxZiIKQw:${'q'.repeat(42)}o`);
     expect(parseCheckInCode(qr, '')).toEqual({ showtimeId, qrToken });
     expect(parseCheckInCode(ticketQrText(ticket), showtimeId)).toBeNull();
     expect(

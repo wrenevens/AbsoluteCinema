@@ -45,7 +45,9 @@ export const notificationSchema = z.discriminatedUnion('type', [
   z.strictObject({
     ...base,
     type: z.literal('ticket_issued'),
-    data: ticketDetails.refine((d) => !!d.qrToken, { path: ['qrToken'] }),
+    data: ticketDetails
+      .safeExtend({ showtimeId: z.uuid().optional().describe('Enables an AC1 check-in code') })
+      .refine((d) => !!d.qrToken, { path: ['qrToken'] }),
   }),
   ...(
     [

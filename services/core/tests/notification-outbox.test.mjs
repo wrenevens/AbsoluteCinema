@@ -187,9 +187,7 @@ it('moves exhausted messages to failed and clears sensitive payloads', async () 
   expect(row.payload).toEqual({});
   expect(row.last_error).toBe('NOTIFICATION_UNAVAILABLE');
 });
-it('queues business emails atomically once and suppresses tickets cancelled before dispatch', async () => {
-  const service = createBookingService(db, async () => {}),
-    owner = { userId: null, sessionHash: 'd'.repeat(64) };
+async function checkoutBooking(service, owner) {
   await service.hold(showtime, owner, [seat]);
   const { data: booking } = await service.checkout(
     owner,
@@ -203,7 +201,13 @@ it('queues business emails atomically once and suppresses tickets cancelled befo
     },
     randomUUID(),
   );
-  const b = await db('core.bookings').where({ id: booking.bookingId }).first();
+  return booking.bookingId;
+}
+it('queues business emails atomically once and suppresses tickets cancelled before dispatch', async () => {
+  const service = createBookingService(db, async () => {}),
+    owner = { userId: null, sessionHash: 'd'.repeat(64) };
+  const bookingId = await checkoutBooking(service, owner);
+  const b = await db('core.bookings').where({ id: bookingId }).first();
   await db('core.booking_payments').insert({
     booking_id: b.id,
     amount: b.total_amount,
@@ -242,6 +246,22 @@ it('queues business emails atomically once and suppresses tickets cancelled befo
   expect(sent).not.toContain('ticket_issued');
   expect(sent).not.toContain('payment_requested');
   expect(sent).toContain('refund_completed');
+});
+
+it('sends the showtime ID with queued tickets and records acceptance', async () => {
+  const service = createBookingService(db, async () => {});
+  const owner = { userId: null, sessionHash: 'e'.repeat(64) };
+  const bookingId = await checkoutBooking(service, owner);
+  const paid = await service.pay(bookingId, owner);
+  const fetcher = vi.fn(accepted);
+  expect(await processNotifications(db, options(fetcher))).toEqual({ accepted: 1, deferred: 0 });
+  expect(JSON.parse(fetcher.mock.calls[0][1].body)).toMatchObject({
+    type: 'ticket_issued',
+    data: { bookingId, showtimeId: showtime, qrToken: paid.qrToken },
+  });
+  const booking = await db('core.bookings').where({ id: bookingId }).first('ticket_sent_at');
+  expect(booking.ticket_sent_at).toBeInstanceOf(Date);
+  await service.cancel(bookingId, owner);
 });
 
 it('keeps messages retryable without exhausting attempts while Gmail is unconfigured', async () => {

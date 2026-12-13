@@ -260,6 +260,10 @@ paths:
                         bankUrl:
                           type: string
                           format: uri
+                        showtimeId:
+                          type: string
+                          format: uuid
+                          description: Enables an AC1 check-in code
                       required:
                         - bookingId
                         - bookingCode
@@ -743,6 +747,10 @@ paths:
                     bookingId:
                       type: string
                       format: uuid
+                    showtimeId:
+                      type: string
+                      format: uuid
+                      description: Enables an AC1 check-in code
                     to:
                       type: string
                       maxLength: 254

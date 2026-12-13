@@ -1,5 +1,6 @@
 import type { SendMailOptions } from 'nodemailer';
 import QRCode from 'qrcode';
+import { buildCheckInCode } from '../../shared/check-in-code.js';
 import { formatTicketQr, seatLabel } from '../../shared/ticket-format.js';
 import type { Notification } from '../../shared/notification.schemas.js';
 import { emailLayout } from './email-layout.js';
@@ -58,9 +59,11 @@ export async function renderNotification(
       });
     } else if (input.type === 'ticket_issued') {
       lines.push('Thanh toán đã được xác nhận. Xuất trình mã QR vé khi vào rạp.');
+      const { showtimeId, qrToken } = input.data;
+      const credential = showtimeId && qrToken ? buildCheckInCode(showtimeId, qrToken) : qrToken;
       attachments.push({
         filename: 've-qr.png',
-        content: await QRCode.toBuffer(formatTicketQr(d, d.qrToken), { width: 280, margin: 4 }),
+        content: await QRCode.toBuffer(formatTicketQr(d, credential), { width: 280, margin: 4 }),
         cid: 'ticket-qr',
         contentType: 'image/png',
       });

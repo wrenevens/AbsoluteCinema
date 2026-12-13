@@ -12,7 +12,7 @@ import { PageHeader } from '@/admin/components/ui/page-header';
 import { formatDate, formatTime } from '@/admin/lib/format';
 import { showtimeCollection } from '@/admin/lib/showtimes';
 import { PageShell } from '@/admin/templates';
-import { parseCheckInCode } from '@/features/booking/checkInCode';
+import { parseCheckInCode } from '../../../../../../services/shared/check-in-code.js';
 
 export function CheckInPage() {
   const { branches, movies } = useAdminCatalog();
@@ -39,6 +39,7 @@ export function CheckInPage() {
       });
     },
   });
+  const rosterShowtime = checkIn.isSuccess ? checkIn.variables.showtimeId : showtime;
 
   function resetResult() {
     setError('');
@@ -66,7 +67,7 @@ export function CheckInPage() {
           cinema && (
             <Button asChild variant="secondary">
               <Link
-                to={`/admin/check-in/tickets?${new URLSearchParams({ cinema, ...(showtime ? { showtime } : {}) })}`}
+                to={`/admin/check-in/tickets?${new URLSearchParams({ cinema, ...(rosterShowtime ? { showtime: rosterShowtime } : {}) })}`}
               >
                 Danh sách vé
               </Link>

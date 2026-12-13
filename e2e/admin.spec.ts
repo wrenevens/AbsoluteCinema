@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
-import { buildCheckInCode } from '../apps/web/src/features/booking/checkInCode';
+import { buildCheckInCode } from '../services/shared/check-in-code';
 import {
   adminEmail,
   adminPassword,
@@ -259,9 +259,9 @@ test('manager opens sales, staff checks in an attendee and manager completes the
       await staff.getByRole('main').getByRole('link', { name: 'Soát vé', exact: true }).click();
       await expect(staff.getByRole('heading', { name: 'Soát vé', exact: true })).toBeVisible();
       const screening = staff.getByRole('combobox', { name: 'Suất chiếu', exact: true });
-      await screening.selectOption(showtime);
-      await expect(screening).toHaveValue(showtime);
+      await expect(screening).toHaveValue('');
       const qr = buildCheckInCode(showtime, booking.qrToken);
+      const legacyQr = `abscinema:check-in:${showtime}:${booking.qrToken}`;
       const colleague = await registerCustomer(secondStaff, request);
       const { accessToken: adminToken } = await apiData<{ accessToken: string }>(
         await request.post(`${coreURL}/auth/login`, {
@@ -279,7 +279,10 @@ test('manager opens sales, staff checks in an attendee and manager completes the
         .getByRole('combobox', { name: 'Suất chiếu', exact: true })
         .selectOption(showtime);
       const operators = [staff, secondStaff];
-      await Promise.all(operators.map((operator) => operator.getByLabel('Nội dung QR').fill(qr)));
+      await Promise.all([
+        staff.getByLabel('Nội dung QR').fill(qr),
+        secondStaff.getByLabel('Nội dung QR').fill(legacyQr),
+      ]);
       const scans = await Promise.all(
         operators.map(async (operator) => {
           const response = operator.waitForResponse(
@@ -309,6 +312,7 @@ test('manager opens sales, staff checks in an attendee and manager completes the
         ),
       );
       const roster = staff.getByRole('main').getByRole('link', { name: 'Danh sách vé' });
+      await expect(screening).toHaveValue('');
       await expect(roster).toHaveAttribute(
         'href',
         `/admin/check-in/tickets?cinema=${cinema}&showtime=${showtime}`,

@@ -1,5 +1,6 @@
 import { queryOptions, type QueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
+import { buildCheckInCode } from '../../../../../services/shared/check-in-code.js';
 import {
   formatTicketQr,
   type TicketQrDetails,
@@ -7,7 +8,6 @@ import {
 import { customerBookingsApi, type BookingTicket } from '../../customer/api/bookings';
 import type { CorePage } from '../../customer/api/core';
 import { withAccessToken } from '../auth/session';
-import { buildCheckInCode } from './checkInCode';
 import { paymentResultPath } from './paymentResult';
 
 export const bookingCodePattern = /^[0-9A-HJKMNP-TV-Z]{10}$/;

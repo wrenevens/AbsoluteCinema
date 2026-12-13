@@ -22,6 +22,14 @@ seat coordinates and Vietnam showtime dates. Ticket issuance combines payment
 confirmation with the valid ticket QR; payment requests carry the Bank URL/QR.
 Recipients and state transitions are selected by Core, not the frontend.
 
+Ticket QR codes include the booking code, screening times in Vietnam time, seats,
+cinema and auditorium. Ticket emails with `showtimeId` use an `AC1` credential
+so the check-in page can identify the showtime automatically. The legacy
+ticket-only request also accepts `showtimeId`. Staff select the showtime when
+scanning an older email QR that contains only the original token.
+For separate deployments, update Notification before the Core dispatcher sends
+`showtimeId` in ticket payloads.
+
 200 returns success/data/meta with eventId and status=accepted. This confirms
 provider acceptance, not inbox delivery. Legacy ticket-only inputs return sent.
 Errors: 400 malformed JSON, 401 missing/invalid service key, 410 expired message,

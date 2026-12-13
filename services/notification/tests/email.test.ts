@@ -1,9 +1,11 @@
 import express from 'express';
 import request from 'supertest';
 import { randomUUID } from 'node:crypto';
+import QRCode from 'qrcode';
 import { describe, expect, it, vi } from 'vitest';
 import { createEmailRouter } from '../src/email.router.js';
 import { renderNotification } from '../src/templates.js';
+import { parseCheckInCode } from '../../shared/check-in-code.js';
 import { notificationSchema } from '../../shared/notification.schemas.js';
 import { errorHandler } from '../src/http/errors.js';
 import { createEmailSender } from '../src/provider.js';
@@ -49,6 +51,28 @@ function fixture(deliveryConfigured = true) {
   return { sendMail, api: request(app) };
 }
 describe('Typed transactional email', () => {
+  it.each(['typed', 'legacy'])(
+    'includes an AC1 code when a %s ticket has a showtime ID',
+    async (kind) => {
+      using encodeQr = vi.spyOn(QRCode, 'toBuffer');
+      const { api } = fixture();
+      const showtimeId = randomUUID();
+      const { amount: _amount, currency: _currency, bankUrl: _bankUrl, ...ticket } = details;
+      const body =
+        kind === 'typed'
+          ? { ...base(), type: 'ticket_issued', data: { ...details, showtimeId } }
+          : { ...ticket, showtimeId, to: 'customer@example.test' };
+      await api
+        .post('/api/v1/notifications/email')
+        .set('X-Service-Key', secret)
+        .send(body)
+        .expect(200);
+      const qrText = encodeQr.mock.calls[0][0] as string;
+      expect(qrText).toContain(' | AC1:');
+      expect(parseCheckInCode(qrText, '')).toEqual({ showtimeId, qrToken: details.qrToken });
+    },
+  );
+
   it.each([true, false])('preserves legacy ticket requests with endsAt=%s', async (hasEnd) => {
     const { api, sendMail } = fixture();
     const { amount: _amount, currency: _currency, bankUrl: _bankUrl, endsAt, ...ticket } = details;
