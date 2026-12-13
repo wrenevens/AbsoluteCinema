@@ -420,6 +420,9 @@ and admins. Staff and managers are scoped to their cinema. Paid tickets for
 `on_sale` or `started` showtimes can be checked in. A repeated scan returns
 the same `checkedInAt` and marks `alreadyCheckedIn: true` so the operator
 can identify a duplicate. The response excludes contact information.
+The check-in page decodes new `AC1` codes into the showtime ID and the original
+token. It also reads previously issued QR codes and accepts raw tokens when
+the operator selects a showtime.
 
 ### 6.10 Checkout and cancellation (implemented draft)
 

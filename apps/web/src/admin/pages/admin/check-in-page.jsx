@@ -12,7 +12,7 @@ import { PageHeader } from '@/admin/components/ui/page-header';
 import { formatDate, formatTime } from '@/admin/lib/format';
 import { showtimeCollection } from '@/admin/lib/showtimes';
 import { PageShell } from '@/admin/templates';
-import { parseCheckInCode } from '@/features/booking/checkInCode';
+import { parseCheckInCode } from '../../../../../../services/shared/check-in-code.js';
 
 export function CheckInPage() {
   const { branches, movies } = useAdminCatalog();

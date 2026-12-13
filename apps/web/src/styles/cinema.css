@@ -396,12 +396,30 @@
   position: absolute;
   z-index: -1;
   inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
   pointer-events: none;
+  opacity: 0.3;
+}
+
+.featured-movies__backdrop-image {
+  position: absolute;
+  inset: calc(var(--space-2) * -1);
   background-position: center;
   background-size: cover;
-  clip-path: inset(0 round var(--radius-2xl));
   filter: blur(var(--space-2));
-  opacity: 0.3;
+  mix-blend-mode: plus-lighter;
+  opacity: 0;
+}
+
+.featured-movies__backdrop-image[data-active] {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .featured-movies__backdrop-image {
+    transition: opacity 350ms ease;
+  }
 }
 
 .featured-movies :focus-visible {
@@ -409,22 +427,43 @@
 }
 
 .featured-movies__viewport {
+  position: relative;
   display: grid;
   grid-template-columns: repeat(var(--grid-columns), minmax(0, 1fr));
   gap: var(--grid-gap);
   align-items: start;
+  overflow: clip;
+  overflow-clip-margin: var(--space-1);
   touch-action: pan-y;
 }
 
 .featured-movies__card {
-  display: none;
+  position: absolute;
+  top: 0;
+  width: min(100%, 220px);
+  visibility: hidden;
+  transform-origin: top left;
+}
+
+.featured-movies__card--1,
+.featured-movies__card--2 {
+  inset-inline-end: 100%;
+}
+
+.featured-movies__card--4,
+.featured-movies__card--5 {
+  inset-inline-start: 100%;
 }
 
 .featured-movies__card--3 {
-  display: block;
+  position: relative;
   grid-column: 1 / -1;
-  width: min(100%, 220px);
   justify-self: center;
+  visibility: visible;
+}
+
+.featured-movies__viewport[data-sliding] .featured-movies__card {
+  visibility: visible;
 }
 
 .catalog-card {
@@ -745,8 +784,11 @@
 
   .featured-movies__card--2,
   .featured-movies__card--4 {
-    display: block;
+    position: relative;
+    inset: auto;
     grid-column: span 2;
+    width: auto;
+    visibility: visible;
   }
 
   .featured-movies__card--3 {
@@ -803,7 +845,10 @@
 
   .featured-movies__card--1,
   .featured-movies__card--5 {
-    display: block;
+    position: relative;
+    inset: auto;
+    width: auto;
+    visibility: visible;
   }
 
   .featured-movies__card--1 {

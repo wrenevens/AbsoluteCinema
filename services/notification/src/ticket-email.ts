@@ -3,12 +3,14 @@ import { Router } from 'express';
 import type { SendMailOptions, Transporter } from 'nodemailer';
 import QRCode from 'qrcode';
 import { z } from 'zod';
+import { buildCheckInCode } from '../../shared/check-in-code.js';
 import { formatTicketQr } from '../../shared/ticket-format.js';
 import { ApiError } from './http/errors.js';
 
 const ticketSchema = z
   .strictObject({
     bookingId: z.uuid(),
+    showtimeId: z.uuid().optional(),
     to: z.email().max(254),
     bookingCode: z.string().regex(/^[0-9A-HJKMNP-TV-Z]{10}$/),
     movieTitle: z.string().min(1).max(300),
@@ -49,7 +51,10 @@ const digest = (value: string) => createHash('sha256').update(value, 'utf8').dig
 async function message(data: z.infer<typeof ticketSchema>, from: string): Promise<SendMailOptions> {
   const when = dateFormat.format(new Date(data.startsAt));
   const seats = data.seats.map(({ rowNo, colNo }) => `Hàng ${rowNo}, ghế ${colNo}`).join(' · ');
-  const qrText = formatTicketQr(data, data.qrToken);
+  const credential = data.showtimeId
+    ? buildCheckInCode(data.showtimeId, data.qrToken)
+    : data.qrToken;
+  const qrText = formatTicketQr(data, credential);
   const qr = await QRCode.toBuffer(qrText, { type: 'png', width: 280, margin: 4 });
   const lines = [
     'Vé điện tử Absolute Cinema',

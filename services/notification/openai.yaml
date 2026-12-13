@@ -87,6 +87,7 @@ components:
         ]
       properties:
         bookingId: { type: string, format: uuid }
+        showtimeId: { type: string, format: uuid, description: Enables an AC1 check-in code }
         to: { type: string, format: email, maxLength: 254 }
         bookingCode: { type: string, pattern: '^[0-9A-HJKMNP-TV-Z]{10}$' }
         movieTitle: { type: string, minLength: 1, maxLength: 300 }

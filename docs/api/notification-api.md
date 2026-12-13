@@ -7,13 +7,14 @@ Notification nhận dữ liệu vé từ Core, tạo ảnh QR và gửi qua SMTP
 `POST /api/v1/notifications/email` nhận header `X-Service-Key` và body JSON chứa
 `bookingId`, `to`, `bookingCode`, `movieTitle`, `cinemaName`, `auditoriumName`,
 `startsAt`, `seats` (danh sách `{ rowNo, colNo }`) và `qrToken` của Core. Core gửi
-thêm giờ kết thúc qua trường tùy chọn `endsAt`.
+thêm `showtimeId` và `endsAt` qua hai trường tùy chọn.
 Xem [OpenAPI Notification](../../services/notification/openai.yaml).
 
 SMTP chấp nhận thư trả `200` với `data.status = "sent"`. Sai khóa trả `401`, dữ liệu
 không hợp lệ trả `422`, sự cố tạo hoặc gửi thư trả `503`. QR ghi các giá trị mã vé,
-giờ bắt đầu và kết thúc theo giờ Việt Nam, chỗ ngồi, rạp và phòng chiếu. Nhân viên
-chọn suất chiếu khi soát vé qua QR trong email. Giao diện đọc `qrToken` từ nội dung mã QR.
+giờ bắt đầu và kết thúc theo giờ Việt Nam, chỗ ngồi, rạp và phòng chiếu. Khi có `showtimeId`,
+QR đính kèm chứa mã `AC1` để trang soát vé tự nhận diện suất chiếu. Với QR từ dữ liệu cũ
+chỉ chứa `qrToken`, nhân viên chọn suất chiếu trên giao diện soát vé.
 
 Core tìm các đơn còn hiệu lực đã thanh toán hoặc soát vé mà chưa có `ticket_sent_at`.
 Worker khóa theo đơn, chạy mỗi 10 giây và thử lại sau 1 phút khi gặp lỗi. Core cập nhật

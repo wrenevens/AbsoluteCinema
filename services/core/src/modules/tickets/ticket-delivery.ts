@@ -35,6 +35,7 @@ export async function processTicketEmails(db: Knex, send = sendTicket) {
         .skipLocked()
         .first({
           bookingId: 'b.id',
+          showtimeId: 'b.showtime_id',
           to: 'b.contact_email',
           bookingCode: 'b.code',
           qrToken: 'b.qr_token',

@@ -161,6 +161,7 @@ try {
       .update({ ticket_retry_at: trx.fn.now() });
     const second = await processTicketEmails(trx, async (payload) => {
       assert.equal(Reflect.get(payload, 'bookingId'), paid.bookingId);
+      assert.equal(Reflect.get(payload, 'showtimeId'), show.id);
       assert.equal(Reflect.get(payload, 'qrToken'), paid.qrToken);
       assert.equal(Reflect.get(payload, 'seats').length, 2);
     });

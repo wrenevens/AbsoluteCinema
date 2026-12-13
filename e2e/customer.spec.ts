@@ -15,6 +15,46 @@ test.beforeAll(async ({ request }) => {
   movieId = await createCustomerScreening(request);
 });
 
+test('featured posters slide on desktop and mobile and respect reduced motion', async ({
+  page,
+}) => {
+  const featured = page.getByRole('region', { name: 'Phim nổi bật' });
+  const next = featured.getByRole('button', { name: 'Phim tiếp theo' });
+  const detail = featured.getByRole('link', { name: 'Xem chi tiết' });
+  const clickAndReadAnimations = () =>
+    next.evaluate(async (button) => {
+      button.click();
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      const carousel = button.closest('.featured-movies');
+      const count = (selector: string) =>
+        carousel
+          ?.querySelector(selector)
+          ?.getAnimations({ subtree: true })
+          .filter((animation) => Number(animation.effect?.getTiming().duration) > 50).length ?? 0;
+      return {
+        posters: count('.featured-movies__viewport'),
+        backdrop: count('.featured-movies__backdrop'),
+      };
+    });
+
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/');
+    await expect(detail).toHaveAttribute('href', /\/movies\//);
+    const before = await detail.getAttribute('href');
+    const animations = await clickAndReadAnimations();
+    expect(animations.posters).toBeGreaterThan(0);
+    expect(animations.backdrop).toBeGreaterThan(0);
+    await expect(detail).not.toHaveAttribute('href', before!);
+    await expect(next).toBeEnabled();
+  }
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const before = await detail.getAttribute('href');
+  expect(await clickAndReadAnimations()).toEqual({ posters: 0, backdrop: 0 });
+  await expect(detail).not.toHaveAttribute('href', before!);
+});
+
 test('registration, email verification, login and booking history', async ({ page, request }) => {
   const { email, password } = await registerCustomer(page, request);
   await login(page, '/login', email, password);
