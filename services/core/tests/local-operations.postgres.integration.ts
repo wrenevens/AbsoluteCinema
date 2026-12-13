@@ -130,6 +130,7 @@ try {
     assert.equal(list.body.meta.pagination.totalItems, 2);
     assert.equal(list.body.data.length, 1);
     assert.equal(list.body.data[0].contactEmail, undefined);
+    assert.ok(paid.code);
     const lookup = await api
       .get(adminBookings)
       .set('Authorization', manager)

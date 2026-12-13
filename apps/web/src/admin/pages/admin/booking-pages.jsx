@@ -47,7 +47,7 @@ export function BookingsPage() {
           className="font-medium text-primary-700 underline underline-offset-2"
           to={`${reservationsPath}/${encodeURIComponent(row.bookingId)}${search}`}
         >
-          {row.bookingCode}
+          {row.bookingCode ?? 'Xem đơn'}
         </Link>
       ),
     },
@@ -168,7 +168,7 @@ export function BookingDetailPage() {
   const row = query.data;
   return (
     <DetailTemplate
-      title={`Đặt vé ${row.bookingCode}`}
+      title={row.bookingCode ? `Đặt vé ${row.bookingCode}` : 'Chi tiết đặt vé'}
       backTo={backTo}
       profile={[
         { label: 'Trạng thái', value: <StatusBadge status={row.status} /> },

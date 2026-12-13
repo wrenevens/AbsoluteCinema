@@ -28,6 +28,7 @@ type Booking = {
   idempotency_key: string | null;
   total_amount: number;
   hold_expires_at: Date;
+  paid_at: Date | null;
   status: 'pending' | 'paid' | 'checked_in' | 'cancelled' | 'expired';
   qr_token: string;
 };
@@ -124,7 +125,7 @@ async function expire(db: Knex, showtimeId: string, now: Date) {
 function bookingInfo(booking: Booking, providerPending = false) {
   return {
     bookingId: booking.id,
-    code: booking.code,
+    code: booking.paid_at ? booking.code : null,
     showtimeId: booking.showtime_id,
     totalAmount: booking.total_amount,
     status:
@@ -424,7 +425,7 @@ export function createBookingService(
         const bookings = trx('core.bookings');
         const query =
           'code' in proof
-            ? bookings.where(bookingContactMatch(proof))
+            ? bookings.where(bookingContactMatch(proof)).whereNotNull('paid_at')
             : 'adminUserId' in proof
               ? bookings.where({ id })
               : owned(bookings.where({ id }), proof);

@@ -3,7 +3,7 @@ import type { BookingTicket } from '../../customer/api/bookings';
 import { parseCheckInCode } from './checkInCode';
 import { bookingCodePattern, ticketQrText, ticketStatusAt } from './tickets';
 
-const ticket: BookingTicket = {
+const ticket = {
   id: '00000000-0000-4000-8000-000000000010',
   bookingCode: 'AB3DE7K9P2',
   movieTitle: 'Tên phim',
@@ -24,7 +24,7 @@ const ticket: BookingTicket = {
   ],
   combos: [],
   totalAmount: 100_000,
-};
+} satisfies BookingTicket;
 
 describe('ticket QR and validity', () => {
   it('encodes only the public ticket values with the start and end in Vietnam time', () => {

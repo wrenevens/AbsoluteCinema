@@ -123,7 +123,8 @@ export function BookingTicketView({
     ticket.serverTime,
   );
   const status = ticketStatusAt(ticket, ended ? end : Date.parse(ticket.serverTime));
-  const showQr = ticket.paymentStatus === 'paid' && status === 'valid';
+  const bookingCode = ticket.paymentStatus === 'paid' ? ticket.bookingCode : null;
+  const showQr = bookingCode && status === 'valid';
   const cancel =
     onCancel ??
     ('id' in ticket
@@ -163,7 +164,7 @@ export function BookingTicketView({
           <p>{[ticket.cinemaName, ticket.auditoriumName].filter(Boolean).join(' · ')}</p>
         </div>
       </header>
-      <BookingCode key={ticket.bookingCode} code={ticket.bookingCode} />
+      {bookingCode && <BookingCode key={bookingCode} code={bookingCode} />}
       <dl className="payment-receipt__details">
         <div>
           <dt>Ngày chiếu</dt>
@@ -216,14 +217,14 @@ export function BookingTicketView({
       {showQr && (
         <figure className="booking-ticket__qr">
           <QRCodeSVG
-            value={ticketQrText(ticket)}
+            value={ticketQrText({ ...ticket, bookingCode })}
             size={220}
             level="M"
             marginSize={4}
-            title={`Mã QR vé ${ticket.bookingCode}`}
+            title={`Mã QR vé ${bookingCode}`}
           />
           <figcaption>
-            <code>{ticket.bookingCode}</code>
+            <code>{bookingCode}</code>
           </figcaption>
         </figure>
       )}

@@ -4,11 +4,7 @@ import {
   formatTicketQr,
   type TicketQrDetails,
 } from '../../../../../services/shared/ticket-format.js';
-import {
-  customerBookingsApi,
-  type BookingTicket,
-  type PublicBookingTicket,
-} from '../../customer/api/bookings';
+import { customerBookingsApi, type BookingTicket } from '../../customer/api/bookings';
 import type { CorePage } from '../../customer/api/core';
 import { withAccessToken } from '../auth/session';
 import { buildCheckInCode } from './checkInCode';
@@ -81,9 +77,9 @@ export function ticketQrText(
 }
 
 export function ticketStatusAt(
-  ticket: PublicBookingTicket,
+  ticket: Pick<BookingTicket, 'ticketStatus' | 'endsAt'>,
   serverTime: number,
-): PublicBookingTicket['ticketStatus'] {
+): BookingTicket['ticketStatus'] {
   if (ticket.ticketStatus === 'valid' && serverTime >= Date.parse(ticket.endsAt)) return 'expired';
   return ticket.ticketStatus;
 }

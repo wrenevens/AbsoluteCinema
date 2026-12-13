@@ -6,7 +6,7 @@ export interface BookingTicket {
   id: string;
   showtimeId?: string;
   qrToken?: string;
-  bookingCode: string;
+  bookingCode: string | null;
   movieTitle: string;
   posterUrl: string | null;
   cinemaName: string;
@@ -33,8 +33,8 @@ export interface BookingTicket {
 
 export type PublicBookingTicket = Omit<
   BookingTicket,
-  'id' | 'showtimeId' | 'qrToken' | 'paymentMethod' | 'payment'
->;
+  'id' | 'showtimeId' | 'qrToken' | 'paymentMethod' | 'payment' | 'bookingCode' | 'paymentStatus'
+> & { bookingCode: string; paymentStatus: 'paid' };
 
 type CheckoutInput = {
   showtimeId: string;

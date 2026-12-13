@@ -220,6 +220,7 @@ try {
   ).body.data;
   assert.equal(lookupData.ticketStatus, 'valid');
   assert.equal(lookupData.paymentStatus, 'paid');
+  assert.equal(lookupData.bookingCode, paidCode);
   assert.equal(lookupData.canCancel, false);
   assert.equal(lookupData.qrToken, undefined);
   assert.equal(lookupData.contactEmail, undefined);
@@ -233,7 +234,10 @@ try {
     .expect(200);
   assert.equal(history.body.data.length, 1);
   assert.equal(history.body.meta.pagination.totalItems, 3);
-  assert.equal((await book(pending).expect(200)).body.data.ticketStatus, 'pending');
+  const pendingData = (await book(pending).expect(200)).body.data;
+  assert.equal(pendingData.ticketStatus, 'pending');
+  assert.equal(pendingData.code, null);
+  assert.equal(pendingData.bookingCode, null);
   await api.get(`${root}/showtimes/${running}/seats`).expect(404);
   const saleLayout = await api.get(`${root}/showtimes/${sale}/seats`).expect(200);
   assert.equal(
@@ -265,21 +269,20 @@ try {
   await cancel(pending, outsider).expect(404);
   const cancelByContact = (body: typeof proof) => api.post(`${lookupPath}/cancel`).send(body);
   const pendingProof = { ...proof, code: pendingCode };
-  const rejected = await cancelByContact({ ...pendingProof, contactPhone: '0901234568' }).expect(
-    404,
-  );
-  assert.equal(rejected.body.error.message, notFoundMessage);
-  assert.equal((await book(pending).expect(200)).body.data.ticketStatus, 'pending');
-  const cancelled = await Promise.all([
-    cancelByContact(pendingProof).expect(200),
-    cancelByContact(pendingProof).expect(200),
-  ]);
-  for (const { body } of cancelled) {
-    assert.equal(body.data.ticketStatus, 'cancelled');
-    assert.equal(body.data.refundStatus, null);
-    assert.deepEqual(body.data.seats, [{ rowNo: 1, colNo: 2 }]);
-    assert.equal(body.data.id, undefined);
+  for (const response of [
+    await lookup(pendingProof).expect(404),
+    await cancelByContact(pendingProof).expect(404),
+  ]) {
+    assert.equal(response.body.error.message, notFoundMessage);
+    assert.equal(response.body.error.details, null);
   }
+  assert.equal((await book(pending).expect(200)).body.data.ticketStatus, 'pending');
+  const cancelled = (await cancel(pending).expect(200)).body.data;
+  assert.equal(cancelled.ticketStatus, 'cancelled');
+  assert.equal(cancelled.refundStatus, null);
+  assert.equal(cancelled.bookingCode, null);
+  assert.deepEqual(cancelled.seats, [{ rowNo: 1, colNo: 2 }]);
+  await lookup(pendingProof).expect(404);
   assert.equal(
     (await db('core.booking_seats').where({ booking_id: pending }).first()).active,
     false,

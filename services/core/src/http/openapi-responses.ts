@@ -149,12 +149,13 @@ export const showtimeSeats = publicShowtime.extend({
 });
 
 const bookingStatus = z.enum(['pending', 'paid', 'checked_in', 'expired', 'cancelled']);
+const paymentStatus = z.enum(['pending', 'paid', 'unconfirmed', 'reconciling']);
 const refundStatus = z.enum(['pending', 'refunded']);
 const comboLine = z.strictObject({ name: text, quantity: int });
 export const bookingSummary = z
   .strictObject({
     bookingId: uuid,
-    code: text,
+    code: text.nullable().describe('Ticket code, available after Core confirms payment.'),
     showtimeId: uuid,
     totalAmount: int,
     status: bookingStatus,
@@ -182,7 +183,7 @@ export const bookingReceipt = z
     serverTime: timestamp,
     totalAmount: int,
     ticketStatus: z.enum(['pending', 'valid', 'expired', 'cancelled']),
-    paymentStatus: z.enum(['pending', 'paid', 'unconfirmed', 'reconciling']),
+    paymentStatus: z.literal('paid'),
     canCancel: bool,
     cancelUntil: timestamp.nullable(),
     refundStatus: refundStatus.nullable(),
@@ -190,7 +191,11 @@ export const bookingReceipt = z
     combos: z.array(comboLine),
   })
   .meta({ id: 'BookingReceipt' });
-export const bookingHistoryEntry = bookingSummary.extend(bookingReceipt.shape).extend({ id: uuid });
+export const bookingHistoryEntry = bookingSummary.extend(bookingReceipt.shape).extend({
+  id: uuid,
+  bookingCode: text.nullable().describe('Ticket code, available after Core confirms payment.'),
+  paymentStatus,
+});
 export const bookingDetail = bookingHistoryEntry
   .extend({
     qrToken: text.optional(),
@@ -218,6 +223,7 @@ const bookingContact = z.strictObject({
 export const attendee = bookingContact.extend({ status: z.enum(['paid', 'checked_in']) });
 export const operationalBooking = bookingContact
   .extend({
+    bookingCode: text.nullable().describe('Ticket code, available after Core confirms payment.'),
     status: bookingStatus,
     cinemaId: uuid,
     showtimeId: uuid,

@@ -67,6 +67,22 @@ test('signed-in customer buys a ticket and sees it in history', async ({ page, r
   await expect(page.locator('summary').filter({ hasText: booking.code })).toBeVisible();
 });
 
+test('ticket code is displayed and can be looked up after payment', async ({ page }) => {
+  const email = 'customer@cinema.local';
+  await login(page, '/login', email);
+  await chooseShowtime(page, movieId);
+  const booking = await buyTicket(page);
+  await expect(page.getByRole('button', { name: 'Sao chép mã vé' })).toBeVisible();
+
+  await page.goto('/lookup');
+  await page.getByLabel('Mã đặt vé').fill(booking.code);
+  await page.getByLabel('Email', { exact: true }).fill(email);
+  await page.getByLabel('Số điện thoại').fill(contactPhone);
+  await page.getByRole('button', { name: 'Tra cứu vé', exact: true }).click();
+  const ticket = page.getByRole('article', { name: 'Thông tin vé' });
+  await expect(ticket.getByText(booking.code, { exact: true }).first()).toBeVisible();
+});
+
 test('two tabs in the same browser share seat selections', async ({ page, context }) => {
   const second = await context.newPage();
   const seatRequest = (tab: typeof page) =>

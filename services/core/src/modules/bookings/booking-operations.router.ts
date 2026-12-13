@@ -66,7 +66,7 @@ function operationalRows(db: Knex, cinemaId?: string) {
     .leftJoin('core.booking_refunds as r', 'r.booking_id', 'b.id')
     .select({
       bookingId: 'b.id',
-      bookingCode: 'b.code',
+      bookingCode: db.raw('CASE WHEN b.paid_at IS NOT NULL THEN b.code END'),
       cinemaId: 'b.cinema_id',
       showtimeId: 'b.showtime_id',
       movieTitle: 'm.title',
@@ -116,7 +116,7 @@ export function createBookingOperationsRouter(
       const base = operationalRows(db, cinemaId);
       if (query.showtimeId) base.where('b.showtime_id', query.showtimeId);
       if (query.status) base.whereRaw('? = ?', [operationalStatus(db), query.status]);
-      if (query.code) base.where('b.code', query.code);
+      if (query.code) base.where('b.code', query.code).whereNotNull('b.paid_at');
       const { items, meta } = await listPage(base, query);
       res.set('Cache-Control', 'no-store');
       ok(res, items, meta);

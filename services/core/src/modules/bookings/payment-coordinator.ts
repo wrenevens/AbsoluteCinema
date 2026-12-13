@@ -244,7 +244,7 @@ export function createPaymentCoordinator(db: Knex, client: BankPaymentClient) {
     return {
       bookingId: id,
       showtimeId: booking.showtime_id as string,
-      code: booking.code,
+      code: booking.paid_at ? booking.code : null,
       status,
       totalAmount: booking.total_amount,
       expiresAt: booking.hold_expires_at.toISOString(),
