@@ -17,17 +17,17 @@ Test date: 13 December 2026 (Asia/Ho_Chi_Minh).
 ## Local evidence
 
 The required repository check passed on the branch rebased onto `aa4a3a7`:
-lint, format, TypeScript, Core OpenAPI and 482 tests passed; six existing
+lint, format, TypeScript, Core OpenAPI and 493 tests passed; six existing
 PostgreSQL checks are skipped unless explicitly enabled. Web TypeScript,
 Notification OpenAPI/Redocly, all 14 AP Bank and all 14 legacy Payment checks
 also passed. The CI integration job separately enables PostgreSQL and Playwright.
 
-The Notification suite passed all 37 tests. V8 includes every `src/**/*.ts` file,
-including startup code: 90.04% lines, 85.83% statements, 82.24% branches and
-82.92% functions; all four 60% gates passed.
+The Notification suite passed all 48 tests. V8 includes every `src/**/*.ts` file,
+including startup code: 93.89% lines, 90.67% statements, 90.17% branches and
+85.71% functions; all four 60% gates passed.
 
 The real SMTP integration passed twelve checks in a newly created database
-`cinema_notify_e2e_bfbac9a0ac34`; existing Core/Payment/Bank data was not used as
+`cinema_notify_e2e_5b21307a55e6`; existing Core/Payment/Bank data was not used as
 test fixtures. The capture inbox ran on localhost; no external email was sent.
 
 1. Core registration queues an encrypted verification link; HTTP dispatch reaches SMTP.
@@ -59,6 +59,13 @@ SMTP with Gmail and final inbox delivery remain pending sender credentials.
 - Compose TLS booleans are quoted strings, and SMTP settings belong to Notification.
 - Settings parsing is a pure function; unit tests no longer depend on a local `.env`.
 - Render builds run tests under `NODE_ENV=test`, preserving production runtime settings.
+- CI's browser test caught a missing service-key mapping in Core's automatic timer.
+  The mapping is explicit and the dispatcher key property is now required by
+  TypeScript. A real isolated Core server subsequently dispatched to hosted Render
+  automatically; the four timer checks passed without calling the dispatcher directly.
+- The compatibility adapter accepts legacy ticket bodies with or without an end
+  time, preserves their QR/text format and does not invent a zero-price display.
+  Business email subjects include the booking code for mailbox lookup.
 
 ## Reproduction
 
@@ -83,7 +90,7 @@ exactly-once delivery or delivery to a real recipient's inbox.
 
 The separate Free Node 22 service is live at
 https://absolutecinema-notification.onrender.com with Swagger at `/api-docs/`.
-Source commit: `b4e0275`; service ID: `srv-dceu4gs0916s739783eg`;
+Initial source commit: `b4e0275`; service ID: `srv-dceu4gs0916s739783eg`;
 first deployment: `dep-dceu4hc0916s739785ag`. Auto-deploy is off.
 
 All fourteen hosted checks passed: health/readiness, generated documentation,

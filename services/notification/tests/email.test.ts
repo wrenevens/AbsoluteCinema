@@ -49,6 +49,20 @@ function fixture(deliveryConfigured = true) {
   return { sendMail, api: request(app) };
 }
 describe('Typed transactional email', () => {
+  it.each([true, false])('preserves legacy ticket requests with endsAt=%s', async (hasEnd) => {
+    const { api, sendMail } = fixture();
+    const { amount: _amount, currency: _currency, bankUrl: _bankUrl, endsAt, ...ticket } = details;
+    const response = await api
+      .post('/api/v1/notifications/email')
+      .set('X-Service-Key', secret)
+      .send({ ...ticket, to: 'customer@example.test', ...(hasEnd ? { endsAt } : {}) })
+      .expect(200);
+    expect(response.body.data.status).toBe('sent');
+    const mail = sendMail.mock.calls[0][0];
+    expect(mail.text).not.toContain('Số tiền:');
+    expect(mail.messageId).toContain(ticket.bookingId);
+    expect(Buffer.isBuffer(mail.attachments[0].content)).toBe(true);
+  });
   it.each([
     'email_verification',
     'password_reset',
@@ -76,6 +90,7 @@ describe('Typed transactional email', () => {
     expect(response.body.data).toEqual({ eventId: body.eventId, status: 'accepted' });
     const mail = sendMail.mock.calls[0][0];
     expect(mail.messageId).toContain(body.eventId);
+    if ('bookingCode' in body.data) expect(mail.subject).toContain(body.data.bookingCode);
     expect(mail.html).not.toContain('<script>');
     expect(mail.disableUrlAccess).toBe(true);
     if (type === 'ticket_issued') {

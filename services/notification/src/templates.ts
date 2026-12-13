@@ -80,7 +80,7 @@ export async function renderNotification(
   return {
     from,
     to: input.to,
-    subject: `Absolute Cinema · ${heading}`,
+    subject: `Absolute Cinema · ${heading}${'bookingCode' in input.data ? ` · ${input.data.bookingCode}` : ''}`,
     messageId: `<notification.${input.eventId}@absolute-cinema.local>`,
     text: lines.join('\n') + (button ? `\n\n${button.url}` : ''),
     html,

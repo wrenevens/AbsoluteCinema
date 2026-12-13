@@ -55,7 +55,7 @@ export async function enqueueAuthNotification(
 }
 export interface DispatchOptions {
   url: string;
-  key?: string;
+  key: string | undefined;
   secret: string;
   fetcher?: typeof fetch;
   now?: () => number;

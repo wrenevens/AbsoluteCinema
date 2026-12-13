@@ -4,7 +4,7 @@ import type { SendMailOptions } from 'nodemailer';
 import { notificationSchema } from '../../shared/notification.schemas.js';
 import { ApiError } from './http/errors.js';
 import { renderNotification } from './templates.js';
-import { ticketSchema } from './ticket-email.js';
+import { renderTicketEmail, ticketSchema } from './ticket-email.js';
 
 export interface EmailSender {
   sendMail(mail: SendMailOptions): Promise<{ accepted?: unknown[]; messageId?: string }>;
@@ -27,17 +27,20 @@ export function createEmailRouter(sender: EmailSender, options: EmailOptions) {
       throw new ApiError(401, 'UNAUTHORIZED', 'Service authentication required.');
     const legacy = req.body?.type === undefined;
     let body: unknown = req.body;
+    let renderLegacy: (() => Promise<SendMailOptions>) | undefined;
     // Retain the original ticket-only contract during the Core rollout.
     if (req.body && req.body.type === undefined) {
       const old = ticketSchema.safeParse(req.body);
       if (old.success) {
         const { to, ...data } = old.data;
+        const endsAt = data.endsAt ?? new Date(Date.parse(data.startsAt) + 86400000).toISOString();
+        renderLegacy = () => renderTicketEmail(old.data, options.from);
         body = {
           type: 'ticket_issued',
           eventId: data.bookingId,
           to,
-          expiresAt: data.endsAt ?? new Date(Date.parse(data.startsAt) + 86400000).toISOString(),
-          data: { ...data, amount: 0, currency: 'VND' },
+          expiresAt: endsAt,
+          data: { ...data, endsAt, amount: 0, currency: 'VND' },
         };
       }
     }
@@ -67,7 +70,9 @@ export function createEmailRouter(sender: EmailSender, options: EmailOptions) {
       );
     }
     try {
-      const result = await sender.sendMail(await renderNotification(input, options.from));
+      const result = await sender.sendMail(
+        renderLegacy ? await renderLegacy() : await renderNotification(input, options.from),
+      );
       if (result.accepted?.length !== 1) throw Error('Rejected');
     } catch {
       throw new ApiError(503, 'SERVICE_UNAVAILABLE', 'Email provider did not confirm acceptance.');

@@ -46,7 +46,10 @@ const escapes: Record<string, string> = {
 const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (char) => escapes[char]);
 const digest = (value: string) => createHash('sha256').update(value, 'utf8').digest();
 
-async function message(data: z.infer<typeof ticketSchema>, from: string): Promise<SendMailOptions> {
+export async function renderTicketEmail(
+  data: z.infer<typeof ticketSchema>,
+  from: string,
+): Promise<SendMailOptions> {
   const when = dateFormat.format(new Date(data.startsAt));
   const seats = data.seats.map(({ rowNo, colNo }) => `Hàng ${rowNo}, ghế ${colNo}`).join(' · ');
   const qrText = formatTicketQr(data, data.qrToken);
@@ -65,6 +68,8 @@ async function message(data: z.infer<typeof ticketSchema>, from: string): Promis
     to: data.to,
     subject: `Vé Absolute Cinema · ${data.bookingCode}`,
     messageId: `<ticket.${data.bookingId}@absolute-cinema.local>`,
+    disableFileAccess: true,
+    disableUrlAccess: true,
     text: lines.join('\n'),
     html:
       lines.map((line) => `<p>${escapeHtml(line)}</p>`).join('') +
@@ -96,7 +101,7 @@ export function createTicketEmailRouter(
     const parsed = ticketSchema.safeParse(req.body);
     if (!parsed.success) throw new ApiError(422, 'VALIDATION_ERROR', 'Invalid ticket details.');
     try {
-      const mail = await message(parsed.data, from);
+      const mail = await renderTicketEmail(parsed.data, from);
       const result = await transport.sendMail(mail);
       if (result.accepted?.length !== 1) throw new Error('Recipient was rejected.');
     } catch {

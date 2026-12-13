@@ -48,7 +48,10 @@ refundTimer.unref();
 let ticketsRunning: Promise<void> | undefined;
 const ticketTimer = setInterval(() => {
   if (stopping || ticketsRunning || !config.notification.serviceKey) return;
-  ticketsRunning = processNotifications(db, config.notification)
+  ticketsRunning = processNotifications(db, {
+    ...config.notification,
+    key: config.notification.serviceKey,
+  })
     .then(({ deferred }) => {
       if (deferred) console.warn(`${deferred} notification(s) deferred for retry.`);
     })
