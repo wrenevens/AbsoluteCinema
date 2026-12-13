@@ -1,11 +1,11 @@
-# Blueprint for the standalone Payment service. Both resources explicitly use Free.
+# Standalone services. Each resource explicitly uses Free.
 services:
   - type: web
     name: absolutecinema-payments
     runtime: node
     plan: free
     rootDir: .
-    buildCommand: npm ci --include=dev && npm run check && npm run test:coverage -w services/payment && npm run test:bank && npm run openapi:check -w services/payment && npm run build -w apps/web
+    buildCommand: npm ci --include=dev && NODE_ENV=test npm run check && NODE_ENV=test npm run test:coverage -w services/payment && NODE_ENV=test npm run test:bank && npm run openapi:check -w services/payment && npm run build -w apps/web
     startCommand: npm run start -w services/payment
     healthCheckPath: /health
     autoDeployTrigger: 'off'
@@ -38,8 +38,37 @@ services:
         value: 'false'
       - key: PAY_CORE_WEBHOOK_SECRET
         sync: false
-      - key: PAY_WORKER_SECRET
-        generateValue: true
+  - type: web
+    name: absolutecinema-notification
+    runtime: node
+    plan: free
+    region: singapore
+    rootDir: .
+    buildCommand: npm ci --include=dev && NODE_ENV=test npm run check && NODE_ENV=test npm run test:coverage -w services/notification && npm run openapi:check -w services/notification
+    startCommand: npm run start -w services/notification
+    healthCheckPath: /health
+    autoDeployTrigger: 'off'
+    envVars:
+      - key: NODE_VERSION
+        value: '22'
+      - key: NODE_ENV
+        value: production
+      - key: TRUST_PROXY
+        value: '1'
+      - key: LOG_LEVEL
+        value: info
+      - key: EMAIL_PROVIDER
+        value: disabled
+      - key: NOTIFICATION_API_KEY
+        sync: false
+      - key: CORS_ORIGIN
+        value: http://localhost:5173
+      - key: NOTIFICATION_LINK_ORIGINS
+        value: http://localhost:5173
+      - key: NOTIFICATION_PAYMENT_ORIGINS
+        value: https://ap-bank.vercel.app
+      - key: MAIL_FROM
+        value: no-reply@cinema.local
 databases:
   - name: absolutecinema-payments-db
     plan: free

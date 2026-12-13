@@ -13,7 +13,8 @@ export const PASSWORD_RESET_TTL_MS = 30 * 60 * 1000;
 export type AuthServiceDeps = {
   repo: AuthRepository;
   tokens: TokenService;
-  mailer: AuthMailer;
+  mailer?: AuthMailer;
+  queueEmails?: boolean;
   /** SPA origin used to build email links, e.g. http://localhost:5173. */
   appBaseUrl: string;
   refreshTtlSeconds: number;
@@ -68,11 +69,15 @@ export function createAuthService(deps: AuthServiceDeps) {
       purpose: 'email_verification',
       tokenHash: hashToken(token),
       expiresAt: new Date(Date.now() + EMAIL_VERIFICATION_TTL_MS),
+      ...(deps.queueEmails
+        ? { notification: { to: email, link: emailLink('/verify-email', token) } }
+        : {}),
     });
     if (!stored) return;
-    sendInBackground('email_verification', () =>
-      deps.mailer.sendEmailVerification(email, emailLink('/verify-email', token)),
-    );
+    if (!deps.queueEmails)
+      sendInBackground('email_verification', () =>
+        deps.mailer!.sendEmailVerification(email, emailLink('/verify-email', token)),
+      );
   }
 
   async function createSession(
@@ -111,6 +116,9 @@ export function createAuthService(deps: AuthServiceDeps) {
           fullName: input.fullName ?? null,
           phoneNumber: input.phoneNumber ?? null,
           verificationTokenHash: hashToken(verificationToken),
+          ...(deps.queueEmails
+            ? { verificationLink: emailLink('/verify-email', verificationToken) }
+            : {}),
         });
       } catch (err) {
         if ((err as { code?: string }).code === '23505') {
@@ -123,12 +131,13 @@ export function createAuthService(deps: AuthServiceDeps) {
         }
         throw err;
       }
-      sendInBackground('email_verification', () =>
-        deps.mailer.sendEmailVerification(
-          input.email,
-          emailLink('/verify-email', verificationToken),
-        ),
-      );
+      if (!deps.queueEmails)
+        sendInBackground('email_verification', () =>
+          deps.mailer!.sendEmailVerification(
+            input.email,
+            emailLink('/verify-email', verificationToken),
+          ),
+        );
       return {
         id: created.id,
         email: input.email,
@@ -223,11 +232,15 @@ export function createAuthService(deps: AuthServiceDeps) {
         purpose: 'password_reset',
         tokenHash: hashToken(token),
         expiresAt: new Date(Date.now() + PASSWORD_RESET_TTL_MS),
+        ...(deps.queueEmails
+          ? { notification: { to: account.email, link: emailLink('/reset-password', token) } }
+          : {}),
       });
       if (!stored) return;
-      sendInBackground('password_reset', () =>
-        deps.mailer.sendPasswordReset(account.email, emailLink('/reset-password', token)),
-      );
+      if (!deps.queueEmails)
+        sendInBackground('password_reset', () =>
+          deps.mailer!.sendPasswordReset(account.email, emailLink('/reset-password', token)),
+        );
     },
 
     async resetPassword(token: string, newPassword: string): Promise<void> {

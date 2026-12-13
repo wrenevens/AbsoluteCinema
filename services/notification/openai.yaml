@@ -1,130 +1,1167 @@
 openapi: 3.1.0
 info:
   title: AbsoluteCinema Notification Service
-  version: 0.2.0
-  description: Sends SMTP ticket emails from a Core-provided payload and owns no database.
+  version: 1.0.0
+  description: Authenticated server-to-server transactional email. Acceptance
+    means provider acceptance, not inbox delivery. Core owns the durable outbox
+    and retries. Types include account verification/reset, payment requests and
+    expiry, tickets, cancellation and refund progress. The legacy ticket-only
+    body is retained for rolling upgrades.
 servers:
-  - url: http://localhost:3002
-    description: Local development
-tags:
-  - name: Health
-    description: Service health endpoints
-  - name: Notifications
-    description: Internal ticket email delivery
-
+  - url: /
+components:
+  securitySchemes:
+    ServiceKey:
+      type: apiKey
+      in: header
+      name: X-Service-Key
+  schemas: {}
+  parameters: {}
 paths:
   /api/v1/notifications/email:
     post:
-      tags: [Notifications]
-      summary: Send an electronic ticket with an inline QR image
-      security: [{ serviceKey: [] }]
+      operationId: sendTransactionalEmail
+      summary: Send a typed transactional email
+      security:
+        - ServiceKey: []
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/TicketEmail' }
+            schema:
+              anyOf:
+                - type: object
+                  properties:
+                    eventId:
+                      type: string
+                      format: uuid
+                    to:
+                      type: string
+                      maxLength: 254
+                      format: email
+                    expiresAt:
+                      type: string
+                      format: date-time
+                    type:
+                      type: string
+                      enum:
+                        - email_verification
+                    data:
+                      type: object
+                      properties:
+                        link:
+                          type: string
+                          format: uri
+                      required:
+                        - link
+                      additionalProperties: false
+                  required:
+                    - eventId
+                    - to
+                    - expiresAt
+                    - type
+                    - data
+                  additionalProperties: false
+                - type: object
+                  properties:
+                    eventId:
+                      type: string
+                      format: uuid
+                    to:
+                      type: string
+                      maxLength: 254
+                      format: email
+                    expiresAt:
+                      type: string
+                      format: date-time
+                    type:
+                      type: string
+                      enum:
+                        - password_reset
+                    data:
+                      type: object
+                      properties:
+                        link:
+                          type: string
+                          format: uri
+                      required:
+                        - link
+                      additionalProperties: false
+                  required:
+                    - eventId
+                    - to
+                    - expiresAt
+                    - type
+                    - data
+                  additionalProperties: false
+                - type: object
+                  properties:
+                    eventId:
+                      type: string
+                      format: uuid
+                    to:
+                      type: string
+                      maxLength: 254
+                      format: email
+                    expiresAt:
+                      type: string
+                      format: date-time
+                    type:
+                      type: string
+                      enum:
+                        - payment_requested
+                    data:
+                      type: object
+                      properties:
+                        bookingId:
+                          type: string
+                          format: uuid
+                        bookingCode:
+                          type: string
+                          pattern: ^[0-9A-HJKMNP-TV-Z]{10}$
+                        movieTitle:
+                          type: string
+                          minLength: 1
+                          maxLength: 300
+                        cinemaName:
+                          type: string
+                          minLength: 1
+                          maxLength: 300
+                        auditoriumName:
+                          type: string
+                          minLength: 1
+                          maxLength: 300
+                        startsAt:
+                          type: string
+                          format: date-time
+                        endsAt:
+                          type: string
+                          format: date-time
+                        seats:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              rowNo:
+                                type: integer
+                                exclusiveMinimum: 0
+                              colNo:
+                                type: integer
+                                exclusiveMinimum: 0
+                            required:
+                              - rowNo
+                              - colNo
+                            additionalProperties: false
+                          minItems: 1
+                          maxItems: 8
+                        amount:
+                          type: integer
+                          minimum: 0
+                          maximum: 2147483647
+                        currency:
+                          type: string
+                          enum:
+                            - VND
+                        qrToken:
+                          type: string
+                          pattern: ^[a-f0-9]{64}$
+                        bankUrl:
+                          type: string
+                          format: uri
+                      required:
+                        - bookingId
+                        - bookingCode
+                        - movieTitle
+                        - cinemaName
+                        - auditoriumName
+                        - startsAt
+                        - seats
+                        - amount
+                        - currency
+                      additionalProperties: false
+                  required:
+                    - eventId
+                    - to
+                    - expiresAt
+                    - type
+                    - data
+                  additionalProperties: false
+                - type: object
+                  properties:
+                    eventId:
+                      type: string
+                      format: uuid
+                    to:
+                      type: string
+                      maxLength: 254
+                      format: email
+                    expiresAt:
+                      type: string
+                      format: date-time
+                    type:
+                      type: string
+                      enum:
+                        - ticket_issued
+                    data:
+                      type: object
+                      properties:
+                        bookingId:
+                          type: string
+                          format: uuid
+                        bookingCode:
+                          type: string
+                          pattern: ^[0-9A-HJKMNP-TV-Z]{10}$
+                        movieTitle:
+                          type: string
+                          minLength: 1
+                          maxLength: 300
+                        cinemaName:
+                          type: string
+                          minLength: 1
+                          maxLength: 300
+                        auditoriumName:
+                          type: string
+                          minLength: 1
+                          maxLength: 300
+                        startsAt:
+                          type: string
+                          format: date-time
+                        endsAt:
+                          type: string
+                          format: date-time
+                        seats:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              rowNo:
+                                type: integer
+                                exclusiveMinimum: 0
+                              colNo:
+                                type: integer
+                                exclusiveMinimum: 0
+                            required:
+                              - rowNo
+                              - colNo
+                            additionalProperties: false
+                          minItems: 1
+                          maxItems: 8
+                        amount:
+                          type: integer
+                          minimum: 0
+                          maximum: 2147483647
+                        currency:
+                          type: string
+                          enum:
+                            - VND
+                        qrToken:
+                          type: string
+                          pattern: ^[a-f0-9]{64}$
+                        bankUrl:
+                          type: string
+                          format: uri
+                        showtimeId:
+                          type: string
+                          format: uuid
+                          description: Enables an AC1 check-in code
+                      required:
+                        - bookingId
+                        - bookingCode
+                        - movieTitle
+                        - cinemaName
+                        - auditoriumName
+                        - startsAt
+                        - seats
+                        - amount
+                        - currency
+                      additionalProperties: false
+                  required:
+                    - eventId
+                    - to
+                    - expiresAt
+                    - type
+                    - data
+                  additionalProperties: false
+                - type: object
+                  properties:
+                    eventId:
+                      type: string
+                      format: uuid
+                    to:
+                      type: string
+                      maxLength: 254
+                      format: email
+                    expiresAt:
+                      type: string
+                      format: date-time
+                    type:
+                      type: string
+                      enum:
+                        - payment_expired
+                    data:
+                      type: object
+                      properties:
+                        bookingId:
+                          type: string
+                          format: uuid
+                        bookingCode:
+                          type: string
+                          pattern: ^[0-9A-HJKMNP-TV-Z]{10}$
+                        movieTitle:
+                          type: string
+                          minLength: 1
+                          maxLength: 300
+                        cinemaName:
+                          type: string
+                          minLength: 1
+                          maxLength: 300
+                        auditoriumName:
+                          type: string
+                          minLength: 1
+                          maxLength: 300
+                        startsAt:
+                          type: string
+                          format: date-time
+                        endsAt:
+                          type: string
+                          format: date-time
+                        seats:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              rowNo:
+                                type: integer
+                                exclusiveMinimum: 0
+                              colNo:
+                                type: integer
+                                exclusiveMinimum: 0
+                            required:
+                              - rowNo
+                              - colNo
+                            additionalProperties: false
+                          minItems: 1
+                          maxItems: 8
+                        amount:
+                          type: integer
+                          minimum: 0
+                          maximum: 2147483647
+                        currency:
+                          type: string
+                          enum:
+                            - VND
+                        qrToken:
+                          type: string
+                          pattern: ^[a-f0-9]{64}$
+                        bankUrl:
+                          type: string
+                          format: uri
+                      required:
+                        - bookingId
+                        - bookingCode
+                        - movieTitle
+                        - cinemaName
+                        - auditoriumName
+                        - startsAt
+                        - seats
+                        - amount
+                        - currency
+                      additionalProperties: false
+                  required:
+                    - eventId
+                    - to
+                    - expiresAt
+                    - type
+                    - data
+                  additionalProperties: false
+                - type: object
+                  properties:
+                    eventId:
+                      type: string
+                      format: uuid
+                    to:
+                      type: string
+                      maxLength: 254
+                      format: email
+                    expiresAt:
+                      type: string
+                      format: date-time
+                    type:
+                      type: string
+                      enum:
+                        - booking_cancelled
+                    data:
+                      type: object
+                      properties:
+                        bookingId:
+                          type: string
+                          format: uuid
+                        bookingCode:
+                          type: string
+                          pattern: ^[0-9A-HJKMNP-TV-Z]{10}$
+                        movieTitle:
+                          type: string
+                          minLength: 1
+                          maxLength: 300
+                        cinemaName:
+                          type: string
+                          minLength: 1
+                          maxLength: 300
+                        auditoriumName:
+                          type: string
+                          minLength: 1
+                          maxLength: 300
+                        startsAt:
+                          type: string
+                          format: date-time
+                        endsAt:
+                          type: string
+                          format: date-time
+                        seats:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              rowNo:
+                                type: integer
+                                exclusiveMinimum: 0
+                              colNo:
+                                type: integer
+                                exclusiveMinimum: 0
+                            required:
+                              - rowNo
+                              - colNo
+                            additionalProperties: false
+                          minItems: 1
+                          maxItems: 8
+                        amount:
+                          type: integer
+                          minimum: 0
+                          maximum: 2147483647
+                        currency:
+                          type: string
+                          enum:
+                            - VND
+                        qrToken:
+                          type: string
+                          pattern: ^[a-f0-9]{64}$
+                        bankUrl:
+                          type: string
+                          format: uri
+                      required:
+                        - bookingId
+                        - bookingCode
+                        - movieTitle
+                        - cinemaName
+                        - auditoriumName
+                        - startsAt
+                        - seats
+                        - amount
+                        - currency
+                      additionalProperties: false
+                  required:
+                    - eventId
+                    - to
+                    - expiresAt
+                    - type
+                    - data
+                  additionalProperties: false
+                - type: object
+                  properties:
+                    eventId:
+                      type: string
+                      format: uuid
+                    to:
+                      type: string
+                      maxLength: 254
+                      format: email
+                    expiresAt:
+                      type: string
+                      format: date-time
+                    type:
+                      type: string
+                      enum:
+                        - refund_requested
+                    data:
+                      type: object
+                      properties:
+                        bookingId:
+                          type: string
+                          format: uuid
+                        bookingCode:
+                          type: string
+                          pattern: ^[0-9A-HJKMNP-TV-Z]{10}$
+                        movieTitle:
+                          type: string
+                          minLength: 1
+                          maxLength: 300
+                        cinemaName:
+                          type: string
+                          minLength: 1
+                          maxLength: 300
+                        auditoriumName:
+                          type: string
+                          minLength: 1
+                          maxLength: 300
+                        startsAt:
+                          type: string
+                          format: date-time
+                        endsAt:
+                          type: string
+                          format: date-time
+                        seats:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              rowNo:
+                                type: integer
+                                exclusiveMinimum: 0
+                              colNo:
+                                type: integer
+                                exclusiveMinimum: 0
+                            required:
+                              - rowNo
+                              - colNo
+                            additionalProperties: false
+                          minItems: 1
+                          maxItems: 8
+                        amount:
+                          type: integer
+                          minimum: 0
+                          maximum: 2147483647
+                        currency:
+                          type: string
+                          enum:
+                            - VND
+                        qrToken:
+                          type: string
+                          pattern: ^[a-f0-9]{64}$
+                        bankUrl:
+                          type: string
+                          format: uri
+                      required:
+                        - bookingId
+                        - bookingCode
+                        - movieTitle
+                        - cinemaName
+                        - auditoriumName
+                        - startsAt
+                        - seats
+                        - amount
+                        - currency
+                      additionalProperties: false
+                  required:
+                    - eventId
+                    - to
+                    - expiresAt
+                    - type
+                    - data
+                  additionalProperties: false
+                - type: object
+                  properties:
+                    eventId:
+                      type: string
+                      format: uuid
+                    to:
+                      type: string
+                      maxLength: 254
+                      format: email
+                    expiresAt:
+                      type: string
+                      format: date-time
+                    type:
+                      type: string
+                      enum:
+                        - refund_completed
+                    data:
+                      type: object
+                      properties:
+                        bookingId:
+                          type: string
+                          format: uuid
+                        bookingCode:
+                          type: string
+                          pattern: ^[0-9A-HJKMNP-TV-Z]{10}$
+                        movieTitle:
+                          type: string
+                          minLength: 1
+                          maxLength: 300
+                        cinemaName:
+                          type: string
+                          minLength: 1
+                          maxLength: 300
+                        auditoriumName:
+                          type: string
+                          minLength: 1
+                          maxLength: 300
+                        startsAt:
+                          type: string
+                          format: date-time
+                        endsAt:
+                          type: string
+                          format: date-time
+                        seats:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              rowNo:
+                                type: integer
+                                exclusiveMinimum: 0
+                              colNo:
+                                type: integer
+                                exclusiveMinimum: 0
+                            required:
+                              - rowNo
+                              - colNo
+                            additionalProperties: false
+                          minItems: 1
+                          maxItems: 8
+                        amount:
+                          type: integer
+                          minimum: 0
+                          maximum: 2147483647
+                        currency:
+                          type: string
+                          enum:
+                            - VND
+                        qrToken:
+                          type: string
+                          pattern: ^[a-f0-9]{64}$
+                        bankUrl:
+                          type: string
+                          format: uri
+                      required:
+                        - bookingId
+                        - bookingCode
+                        - movieTitle
+                        - cinemaName
+                        - auditoriumName
+                        - startsAt
+                        - seats
+                        - amount
+                        - currency
+                      additionalProperties: false
+                  required:
+                    - eventId
+                    - to
+                    - expiresAt
+                    - type
+                    - data
+                  additionalProperties: false
+                - type: object
+                  properties:
+                    eventId:
+                      type: string
+                      format: uuid
+                    to:
+                      type: string
+                      maxLength: 254
+                      format: email
+                    expiresAt:
+                      type: string
+                      format: date-time
+                    type:
+                      type: string
+                      enum:
+                        - refund_attention
+                    data:
+                      type: object
+                      properties:
+                        bookingId:
+                          type: string
+                          format: uuid
+                        bookingCode:
+                          type: string
+                          pattern: ^[0-9A-HJKMNP-TV-Z]{10}$
+                        movieTitle:
+                          type: string
+                          minLength: 1
+                          maxLength: 300
+                        cinemaName:
+                          type: string
+                          minLength: 1
+                          maxLength: 300
+                        auditoriumName:
+                          type: string
+                          minLength: 1
+                          maxLength: 300
+                        startsAt:
+                          type: string
+                          format: date-time
+                        endsAt:
+                          type: string
+                          format: date-time
+                        seats:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              rowNo:
+                                type: integer
+                                exclusiveMinimum: 0
+                              colNo:
+                                type: integer
+                                exclusiveMinimum: 0
+                            required:
+                              - rowNo
+                              - colNo
+                            additionalProperties: false
+                          minItems: 1
+                          maxItems: 8
+                        amount:
+                          type: integer
+                          minimum: 0
+                          maximum: 2147483647
+                        currency:
+                          type: string
+                          enum:
+                            - VND
+                        qrToken:
+                          type: string
+                          pattern: ^[a-f0-9]{64}$
+                        bankUrl:
+                          type: string
+                          format: uri
+                      required:
+                        - bookingId
+                        - bookingCode
+                        - movieTitle
+                        - cinemaName
+                        - auditoriumName
+                        - startsAt
+                        - seats
+                        - amount
+                        - currency
+                      additionalProperties: false
+                  required:
+                    - eventId
+                    - to
+                    - expiresAt
+                    - type
+                    - data
+                  additionalProperties: false
+                - type: object
+                  properties:
+                    bookingId:
+                      type: string
+                      format: uuid
+                    showtimeId:
+                      type: string
+                      format: uuid
+                      description: Enables an AC1 check-in code
+                    to:
+                      type: string
+                      maxLength: 254
+                      format: email
+                    bookingCode:
+                      type: string
+                      pattern: ^[0-9A-HJKMNP-TV-Z]{10}$
+                    movieTitle:
+                      type: string
+                      minLength: 1
+                      maxLength: 300
+                    cinemaName:
+                      type: string
+                      minLength: 1
+                      maxLength: 300
+                    auditoriumName:
+                      type: string
+                      minLength: 1
+                      maxLength: 300
+                    startsAt:
+                      type: string
+                      format: date-time
+                    endsAt:
+                      type: string
+                      format: date-time
+                    seats:
+                      type: array
+                      items:
+                        type: object
+                        properties:
+                          rowNo:
+                            type: integer
+                            exclusiveMinimum: 0
+                          colNo:
+                            type: integer
+                            exclusiveMinimum: 0
+                        required:
+                          - rowNo
+                          - colNo
+                        additionalProperties: false
+                      minItems: 1
+                      maxItems: 8
+                    qrToken:
+                      type: string
+                      pattern: ^[a-f0-9]{64}$
+                  required:
+                    - bookingId
+                    - to
+                    - bookingCode
+                    - movieTitle
+                    - cinemaName
+                    - auditoriumName
+                    - startsAt
+                    - seats
+                    - qrToken
+                  additionalProperties: false
       responses:
         '200':
-          description: SMTP accepted the message
+          description: Response
           content:
             application/json:
               schema:
                 type: object
                 properties:
-                  success: { const: true }
+                  success:
+                    type: boolean
+                    enum:
+                      - true
                   data:
                     type: object
                     properties:
-                      status: { const: sent }
-                  meta: { type: 'null' }
-        '401': { description: Missing or invalid service key }
-        '422': { description: Invalid ticket payload }
-        '503': { description: Email could not be sent or delivery is disabled }
+                      eventId:
+                        type: string
+                        format: uuid
+                      status:
+                        type: string
+                        enum:
+                          - accepted
+                          - sent
+                    required:
+                      - eventId
+                      - status
+                  meta:
+                    type: 'null'
+                required:
+                  - success
+                  - data
+                  - meta
+        '400':
+          description: Response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    enum:
+                      - false
+                  error:
+                    type: object
+                    properties:
+                      code:
+                        type: string
+                      message:
+                        type: string
+                      details: {}
+                    required:
+                      - code
+                      - message
+                  meta:
+                    type: object
+                    properties:
+                      requestId:
+                        type:
+                          - string
+                          - 'null'
+                    required:
+                      - requestId
+                required:
+                  - success
+                  - error
+                  - meta
+        '401':
+          description: Response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    enum:
+                      - false
+                  error:
+                    type: object
+                    properties:
+                      code:
+                        type: string
+                      message:
+                        type: string
+                      details: {}
+                    required:
+                      - code
+                      - message
+                  meta:
+                    type: object
+                    properties:
+                      requestId:
+                        type:
+                          - string
+                          - 'null'
+                    required:
+                      - requestId
+                required:
+                  - success
+                  - error
+                  - meta
+        '410':
+          description: Response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    enum:
+                      - false
+                  error:
+                    type: object
+                    properties:
+                      code:
+                        type: string
+                      message:
+                        type: string
+                      details: {}
+                    required:
+                      - code
+                      - message
+                  meta:
+                    type: object
+                    properties:
+                      requestId:
+                        type:
+                          - string
+                          - 'null'
+                    required:
+                      - requestId
+                required:
+                  - success
+                  - error
+                  - meta
+        '413':
+          description: Response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    enum:
+                      - false
+                  error:
+                    type: object
+                    properties:
+                      code:
+                        type: string
+                      message:
+                        type: string
+                      details: {}
+                    required:
+                      - code
+                      - message
+                  meta:
+                    type: object
+                    properties:
+                      requestId:
+                        type:
+                          - string
+                          - 'null'
+                    required:
+                      - requestId
+                required:
+                  - success
+                  - error
+                  - meta
+        '422':
+          description: Response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    enum:
+                      - false
+                  error:
+                    type: object
+                    properties:
+                      code:
+                        type: string
+                      message:
+                        type: string
+                      details: {}
+                    required:
+                      - code
+                      - message
+                  meta:
+                    type: object
+                    properties:
+                      requestId:
+                        type:
+                          - string
+                          - 'null'
+                    required:
+                      - requestId
+                required:
+                  - success
+                  - error
+                  - meta
+        '429':
+          description: Response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    enum:
+                      - false
+                  error:
+                    type: object
+                    properties:
+                      code:
+                        type: string
+                      message:
+                        type: string
+                      details: {}
+                    required:
+                      - code
+                      - message
+                  meta:
+                    type: object
+                    properties:
+                      requestId:
+                        type:
+                          - string
+                          - 'null'
+                    required:
+                      - requestId
+                required:
+                  - success
+                  - error
+                  - meta
+        '503':
+          description: Response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    enum:
+                      - false
+                  error:
+                    type: object
+                    properties:
+                      code:
+                        type: string
+                      message:
+                        type: string
+                      details: {}
+                    required:
+                      - code
+                      - message
+                  meta:
+                    type: object
+                    properties:
+                      requestId:
+                        type:
+                          - string
+                          - 'null'
+                    required:
+                      - requestId
+                required:
+                  - success
+                  - error
+                  - meta
   /health:
     get:
-      tags: [Health]
-      summary: Liveness check
+      operationId: getHealth
+      summary: Process readiness
+      security: []
       responses:
         '200':
-          description: Service is alive.
+          description: Response
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HealthResponse'
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    enum:
+                      - true
+                  data:
+                    type: object
+                    properties:
+                      status:
+                        type: string
+                        enum:
+                          - ok
+                      service:
+                        type: string
+                        enum:
+                          - notification-service
+                      deliveryConfigured:
+                        type: boolean
+                    required:
+                      - status
+                      - service
+                      - deliveryConfigured
+                  meta:
+                    type: 'null'
+                required:
+                  - success
+                  - data
+                  - meta
   /ready:
     get:
-      tags: [Health]
-      summary: Readiness check
+      operationId: getReadiness
+      summary: Process readiness
+      security: []
       responses:
         '200':
-          description: Service is ready.
+          description: Response
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HealthResponse'
-
-components:
-  securitySchemes:
-    serviceKey:
-      type: apiKey
-      in: header
-      name: X-Service-Key
-  schemas:
-    TicketEmail:
-      type: object
-      additionalProperties: false
-      required:
-        [
-          bookingId,
-          to,
-          bookingCode,
-          movieTitle,
-          cinemaName,
-          auditoriumName,
-          startsAt,
-          seats,
-          qrToken,
-        ]
-      properties:
-        bookingId: { type: string, format: uuid }
-        showtimeId: { type: string, format: uuid, description: Enables an AC1 check-in code }
-        to: { type: string, format: email, maxLength: 254 }
-        bookingCode: { type: string, pattern: '^[0-9A-HJKMNP-TV-Z]{10}$' }
-        movieTitle: { type: string, minLength: 1, maxLength: 300 }
-        cinemaName: { type: string, minLength: 1, maxLength: 300 }
-        auditoriumName: { type: string, minLength: 1, maxLength: 300 }
-        startsAt: { type: string, format: date-time }
-        endsAt: { type: string, format: date-time, description: Screening end after startsAt }
-        qrToken: { type: string, pattern: '^[a-f0-9]{64}$' }
-        seats:
-          type: array
-          minItems: 1
-          maxItems: 8
-          items:
-            type: object
-            additionalProperties: false
-            required: [rowNo, colNo]
-            properties:
-              rowNo: { type: integer, minimum: 1 }
-              colNo: { type: integer, minimum: 1 }
-    HealthResponse:
-      type: object
-      additionalProperties: false
-      required: [success, data, meta]
-      properties:
-        success:
-          type: boolean
-          const: true
-        data:
-          type: object
-          additionalProperties: false
-          required: [status, service]
-          properties:
-            status:
-              type: string
-              example: ok
-            service:
-              type: string
-              example: notification-service
-        meta:
-          type: 'null'
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    enum:
+                      - true
+                  data:
+                    type: object
+                    properties:
+                      status:
+                        type: string
+                        enum:
+                          - ok
+                      service:
+                        type: string
+                        enum:
+                          - notification-service
+                      deliveryConfigured:
+                        type: boolean
+                    required:
+                      - status
+                      - service
+                      - deliveryConfigured
+                  meta:
+                    type: 'null'
+                required:
+                  - success
+                  - data
+                  - meta
+webhooks: {}

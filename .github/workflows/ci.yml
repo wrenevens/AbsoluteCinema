@@ -38,6 +38,12 @@ jobs:
       - name: Check generated Core OpenAPI
         run: npm run openapi:check -w services/core
 
+      - name: Check generated Notification OpenAPI
+        run: npm run openapi:check -w services/notification
+
+      - name: Notification coverage
+        run: npm run test:coverage -w services/notification
+
       - name: Tests
         run: |
           npm test
@@ -66,7 +72,6 @@ jobs:
     timeout-minutes: 20
     env:
       PAYMENT_MODE: simulated
-      MAIL_DRIVER: smtp
     steps:
       - uses: actions/checkout@v4
 

@@ -12,6 +12,7 @@ vi.mock('../src/config.js', () => ({
     trustProxy: 0,
     auth: { accessSecret: 'test-only-secret-at-least-32-bytes', secureCookie: false },
     mailDriver: 'mock',
+    notification: { secret: 'test-only-notification-secret-at-least-32-bytes' },
   },
 }));
 

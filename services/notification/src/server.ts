@@ -1,9 +1,14 @@
 import { createApp } from './app.js';
 import { config } from './config.js';
+import pino from 'pino';
 
+const logger = pino({ name: 'notification-service', level: config.logLevel });
 const app = createApp();
-const server = app.listen(config.port, () => {
-  console.log(`notification-service listening on http://localhost:${config.port}`);
+const server = app.listen(config.port, '0.0.0.0', () => {
+  logger.info(
+    { port: config.port, deliveryConfigured: config.provider !== 'disabled' },
+    'Listening',
+  );
 });
 
 function shutdown(): void {
