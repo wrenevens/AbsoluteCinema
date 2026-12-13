@@ -4,6 +4,8 @@ import express from 'express';
 import request from 'supertest';
 import type { Knex } from 'knex';
 import { createCoreDatabase } from './helpers/pglite.mjs';
+import { createBookingOperationsRouter } from '../src/modules/bookings/booking-operations.router.js';
+import { createBookingsRouter } from '../src/modules/bookings/booking.router.js';
 import { createBookingService } from '../src/modules/bookings/booking.service.js';
 import { createPaymentCoordinator } from '../src/modules/bookings/payment-coordinator.js';
 import { createPaymentWebhook } from '../src/modules/bookings/payment-webhook.js';
@@ -139,42 +141,119 @@ beforeEach(async () => {
 });
 async function booking(identity = owner, seatId = seats[0]) {
   await service.hold(showtime, identity, [seatId]);
-  return (
-    await service.checkout(
-      identity,
-      {
-        showtimeId: showtime,
-        seatIds: [seatId],
-        combos: [],
-        contactName: 'School customer',
-        contactEmail: 'customer@example.test',
-        contactPhone: '0912345678',
-      },
-      randomUUID(),
-    )
-  ).data.bookingId;
+  const { data } = await service.checkout(
+    identity,
+    {
+      showtimeId: showtime,
+      seatIds: [seatId],
+      combos: [],
+      contactName: 'School customer',
+      contactEmail: 'customer@example.test',
+      contactPhone: '0912345678',
+    },
+    randomUUID(),
+  );
+  expect(data.code).toBeNull();
+  return data.bookingId;
 }
 
 describe('Core payment coordination with production SQL', () => {
+  it('shares a hold and pending-booking limit across authentication states in one browser', async () => {
+    const signedIn = { ...owner, userId: user };
+    const first = await service.hold(showtime, owner, [seats[0]]);
+    const replacement = await service.hold(showtime, signedIn, [seats[1]]);
+    expect(replacement.expiresAt).toBe(first.expiresAt);
+    expect(await db('core.seat_holds').pluck('seat_id')).toEqual([seats[1]]);
+
+    const id = await booking(owner, seats[1]);
+    await expect(service.get(id, signedIn)).rejects.toMatchObject({ status: 404 });
+    for (const identity of [owner, signedIn]) {
+      await expect(service.hold(showtime, identity, [seats[0]])).rejects.toMatchObject({
+        code: 'BOOKING_ALREADY_PENDING',
+      });
+    }
+    await expect(service.hold(showtime, other, [seats[0]])).resolves.toMatchObject({
+      seatIds: [seats[0]],
+    });
+    await service.cancel(id, owner);
+    await expect(service.hold(showtime, owner, [seats[1]])).resolves.toMatchObject({
+      seatIds: [seats[1]],
+    });
+  });
+
   it('creates an asynchronous guest payment outside locks and withholds ticket until confirmation', async () => {
     const id = await booking();
+    const { code } = await db('core.bookings').where({ id }).first('code');
+    const proof = { code, contactEmail: 'customer@example.test', contactPhone: '0912345678' };
+    const app = express();
+    app.use(express.json());
+    app.use(createBookingsRouter(service, (_req, _res, next) => next()));
+    app.use(errorHandler);
+    const api = request(app);
+
     const pending = await service.pay(id, owner);
     expect(pending.status).toBe('pending');
+    expect(pending.code).toBeNull();
     expect(pending).not.toHaveProperty('qrToken');
+    const unknown = await api
+      .post('/bookings/lookup')
+      .send({ ...proof, contactPhone: '0912345679' })
+      .expect(404);
+    for (const path of ['/bookings/lookup', '/bookings/lookup/cancel']) {
+      const response = await api.post(path).send(proof).expect(404);
+      expect(response.body.error).toEqual(unknown.body.error);
+    }
+    expect(await service.get(id, owner)).toMatchObject({
+      status: 'pending',
+      code: null,
+      bookingCode: null,
+      canCancel: true,
+    });
+
     state = { ...state!, status: 'succeeded' };
     await coordinator.reconcile(id);
     const paid = await service.get(id, owner);
-    expect(paid.status).toBe('paid');
+    expect(paid).toMatchObject({ status: 'paid', code, bookingCode: code });
     expect(paid.qrToken).toHaveLength(64);
+    const lookup = await api.post('/bookings/lookup').send(proof).expect(200);
+    expect(lookup.body.data).toMatchObject({ bookingCode: code, ticketStatus: 'valid' });
+    expect(lookup.body.data).not.toHaveProperty('qrToken');
     await coordinator.apply(state);
     expect((await db('core.bookings').where({ id }).first()).status).toBe('paid');
+    const cancelled = await api.post('/bookings/lookup/cancel').send(proof).expect(200);
+    expect(cancelled.body.data).toMatchObject({ bookingCode: code, ticketStatus: 'cancelled' });
   });
   it('preserves ownership for both guests and signed-in customers', async () => {
     const identity = { userId: user, sessionHash: 'c'.repeat(64) },
       id = await booking(identity);
     await expect(service.pay(id, other)).rejects.toMatchObject({ status: 404 });
     expect((await service.pay(id, identity)).status).toBe('pending');
+    expect((await service.history(user, 1, 20)).data).toMatchObject([
+      { bookingId: id, code: null, bookingCode: null },
+    ]);
     await expect(service.get(id, owner)).rejects.toMatchObject({ status: 404 });
+  });
+  it('lists unpaid bookings in operations without exposing or matching their ticket code', async () => {
+    const id = await booking();
+    const { code } = await db('core.bookings').where({ id }).first('code');
+    const api = request(
+      express().use(
+        createBookingOperationsRouter(
+          db,
+          (req, _res, next) => {
+            req.user = { id: user, role: 'admin', cinemaId: null };
+            next();
+          },
+          service,
+        ),
+      ),
+    );
+    const list = await api.get('/admin/bookings').expect(200);
+    expect(list.body.data).toMatchObject([{ bookingId: id, bookingCode: null }]);
+    const detail = await api.get(`/admin/bookings/${id}`).expect(200);
+    expect(detail.body.data).toMatchObject({ bookingId: id, bookingCode: null });
+    const filtered = await api.get('/admin/bookings').query({ code }).expect(200);
+    expect(filtered.body.data).toEqual([]);
   });
   it('keeps seats reserved past the local deadline until the provider outcome is final', async () => {
     const id = await booking();
@@ -193,6 +272,7 @@ describe('Core payment coordination with production SQL', () => {
       status: 'pending',
       ticketStatus: 'pending',
       paymentStatus: 'reconciling',
+      bookingCode: null,
     });
     state = { ...state!, status: 'expired' };
     await coordinator.apply(state);
@@ -237,7 +317,7 @@ describe('Core payment coordination with production SQL', () => {
     const id = await booking();
     await service.pay(id, owner);
     await service.cancel(id, { adminUserId: user });
-    expect((await service.get(id, owner)).status).toBe('cancelled');
+    expect(await service.get(id, owner)).toMatchObject({ status: 'cancelled', bookingCode: null });
     expect(await db('core.bookings').where({ id }).first()).toMatchObject({
       cancelled_by: user,
       cancel_reason: 'staff',

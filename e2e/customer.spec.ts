@@ -67,6 +67,67 @@ test('signed-in customer buys a ticket and sees it in history', async ({ page, r
   await expect(page.locator('summary').filter({ hasText: booking.code })).toBeVisible();
 });
 
+test('ticket code is displayed and can be looked up after payment', async ({ page }) => {
+  const email = 'customer@cinema.local';
+  await login(page, '/login', email);
+  await chooseShowtime(page, movieId);
+  const booking = await buyTicket(page);
+  await expect(page.getByRole('button', { name: 'Sao chép mã vé' })).toBeVisible();
+
+  await page.goto('/lookup');
+  await page.getByLabel('Mã đặt vé').fill(booking.code);
+  await page.getByLabel('Email', { exact: true }).fill(email);
+  await page.getByLabel('Số điện thoại').fill(contactPhone);
+  await page.getByRole('button', { name: 'Tra cứu vé', exact: true }).click();
+  const ticket = page.getByRole('article', { name: 'Thông tin vé' });
+  await expect(ticket.getByText(booking.code, { exact: true }).first()).toBeVisible();
+});
+
+test('two tabs in the same browser share seat selections', async ({ page, context }) => {
+  const second = await context.newPage();
+  const seatRequest = (tab: typeof page) =>
+    tab.waitForRequest((request) => request.method() === 'GET' && /\/seats$/.test(request.url()));
+  const [firstRequest, secondRequest] = await Promise.all([
+    seatRequest(page),
+    seatRequest(second),
+    chooseShowtime(page, movieId),
+    chooseShowtime(second, movieId),
+  ]);
+  const session = firstRequest.headers()['x-booking-session'];
+  expect(session).toMatch(/^[A-Za-z0-9_-]{43}$/);
+  expect(secondRequest.headers()['x-booking-session']).toBe(session);
+  expect(await context.cookies()).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        name: 'absolute-cinema-booking-session',
+        value: session,
+        sameSite: 'Strict',
+      }),
+    ]),
+  );
+
+  const seats = (tab: typeof page) => tab.getByRole('region', { name: 'Hàng ghế' });
+  const selectSeat = (tab: typeof page) =>
+    seats(tab).locator('button[data-seat-status="available"]').first().click();
+  const selected = (tab: typeof page) => seats(tab).getByRole('button', { pressed: true });
+  await selectSeat(page);
+  await expect(selected(page)).toHaveCount(1);
+  const timer = page.getByRole('timer').locator('time');
+  await expect(timer).toHaveText(/^(05:00|04:[0-5][0-9])$/);
+  const firstReading = await timer.textContent();
+  await expect(timer).not.toHaveText(firstReading ?? '');
+  await second.bringToFront();
+  await expect(selected(second)).toHaveCount(1, { timeout: 10_000 });
+  await expect(second.getByRole('timer')).toBeVisible();
+  await selectSeat(second);
+  await expect(selected(second)).toHaveCount(2);
+  await page.bringToFront();
+  await expect(selected(page)).toHaveCount(2, { timeout: 10_000 });
+  await page.getByRole('button', { name: 'Bỏ chọn tất cả' }).click();
+  await expect(selected(page)).toHaveCount(0);
+  await expect(page.getByRole('timer')).toHaveCount(0);
+});
+
 test('guest buys a ticket, receives it by email and looks it up', async ({ page, request }) => {
   const email = `guest-${randomUUID()}@example.test`;
   await chooseShowtime(page, movieId);

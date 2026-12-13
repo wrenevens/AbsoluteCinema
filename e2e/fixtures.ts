@@ -116,12 +116,16 @@ export async function buyTicket(page: Page, guestEmail?: string) {
   }
   await page.getByRole('button', { name: 'Tiếp tục thanh toán', exact: true }).click();
   await expect(page).toHaveURL(/\/booking\/result\?bookingId=/);
+  const confirmPayment = page.getByRole('button', { name: 'Xác nhận thanh toán giả lập' });
+  await expect(confirmPayment).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Sao chép mã vé' })).toHaveCount(0);
+  await expect(page.locator('.booking-ticket__qr')).toHaveCount(0);
   const payment = page.waitForResponse(
     (response) =>
       response.request().method() === 'POST' &&
       /\/api\/v1\/bookings\/[\da-f-]+\/payment$/.test(response.url()),
   );
-  await page.getByRole('button', { name: 'Xác nhận thanh toán giả lập' }).click();
+  await confirmPayment.click();
   const response = await payment;
   expect(response.status()).toBe(200);
   const { data } = (await response.json()) as { data: Booking };

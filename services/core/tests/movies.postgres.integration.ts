@@ -37,6 +37,11 @@ try {
       movieResponseSchema.parse({ success: true, data: movie, meta: null });
       assert.deepEqual(await repo.findById(movie.id), movie);
       assert.equal(await repo.findById(randomUUID()), null);
+      assert.deepEqual((await repo.suggest(movie.title))[0], {
+        id: movie.id,
+        title: movie.title,
+        posterUrl: null,
+      });
 
       await assert.rejects(
         repo.create({ ...body, title: fixtureTag + ' missing genre', genreIds: [genreMissing] }),
@@ -56,16 +61,24 @@ try {
       );
 
       const newTitle = fixtureTag + ' updated';
+      const posterUrl = 'https://example.test/movie.jpg';
       const changed = await repo.update(movie.id, {
         title: newTitle,
         director: 'Fixture director',
         genreIds: [genreB],
+        posterUrl,
       });
       assert.deepEqual(changed, {
         ...movie,
         title: newTitle,
         director: 'Fixture director',
         genreIds: [genreB],
+        posterUrl,
+      });
+      assert.deepEqual((await repo.suggest(newTitle))[0], {
+        id: movie.id,
+        title: newTitle,
+        posterUrl,
       });
       assert.deepEqual(await repo.update(movie.id, {}), changed);
       assert.equal(await repo.update(randomUUID(), {}), null);

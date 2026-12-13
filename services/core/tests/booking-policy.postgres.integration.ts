@@ -160,6 +160,7 @@ try {
         { code: 'IDEMPOTENCY_CONFLICT' },
       );
       assert.deepEqual((await bookings.checkout(guest, input, key)).data, data);
+      assert.equal(data.code, null);
       const savedCombos = await trx('core.booking_combos')
         .where({ booking_id: data.bookingId })
         .select('combo_id', 'quantity', 'unit_price');
@@ -170,13 +171,14 @@ try {
       assert.match(paid.qrToken ?? '', /^[a-f0-9]{64}$/);
       assert.equal((await bookings.pay(data.bookingId, guest)).qrToken, paid.qrToken);
       const proof = lookupSchema.parse({
-        code: data.code,
+        code: paid.code,
         contactEmail: input.contactEmail,
         contactPhone: '+84.901.234.567',
       });
       const ticket = await bookings.lookup(proof);
       assert.equal(ticket.paymentStatus, 'paid');
       assert.equal(ticket.ticketStatus, 'valid');
+      assert.equal(ticket.bookingCode, paid.code);
 
       await updatePolicy(240, 50).expect(200);
       assert.equal((await bookings.get(data.bookingId, guest)).canCancel, false);
@@ -185,6 +187,7 @@ try {
       assert.equal((await bookings.get(data.bookingId, guest)).canCancel, true);
       assert.equal((await bookings.cancel(null, proof)).status, 'cancelled');
       assert.equal((await bookings.cancel(null, proof)).status, 'cancelled');
+      assert.equal((await bookings.lookup(proof)).bookingCode, paid.code);
       assert.deepEqual((await bookings.get(data.bookingId, guest)).refund, {
         amount: Math.floor(data.totalAmount / 2),
         status: 'pending',
@@ -228,7 +231,9 @@ try {
       );
       await trx('core.bookings').where({ id: legacy.bookingId }).update({ contact_phone: null });
       assert.equal((await bookings.get(legacy.bookingId, other)).status, 'pending');
-      await assert.rejects(bookings.lookup({ ...proof, code: legacy.code }), {
+      const legacyPaid = await bookings.pay(legacy.bookingId, other);
+      assert.ok(legacyPaid.code);
+      await assert.rejects(bookings.lookup({ ...proof, code: legacyPaid.code }), {
         code: 'RESOURCE_NOT_FOUND',
       });
       throw rollback;

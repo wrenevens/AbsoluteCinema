@@ -1,8 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
-import { Search } from 'lucide-react';
+import { Film, Search } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { moviePath, movieSuggestions } from '../features/movies/queries';
+import { MoviePoster } from './MoviePoster';
 
 export function MovieSearch({ initialSearch }: { initialSearch: string }) {
   const navigate = useNavigate();
@@ -98,6 +99,7 @@ export function MovieSearch({ initialSearch }: { initialSearch: string }) {
           <ul id={listId} role="listbox" aria-label="Phim gợi ý">
             {options.map((movie, index) => (
               <li
+                className="cinema-search__movie"
                 id={`${listId}-${index}`}
                 role="option"
                 key={movie.id}
@@ -105,7 +107,10 @@ export function MovieSearch({ initialSearch }: { initialSearch: string }) {
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => selectMovie(movie.id)}
               >
-                {movie.title}
+                <span className="cinema-search__poster" aria-hidden="true">
+                  <MoviePoster url={movie.posterUrl} alt="" lazy fallback={<Film size={16} />} />
+                </span>
+                <span>{movie.title}</span>
               </li>
             ))}
           </ul>

@@ -31,7 +31,9 @@ export const customerCatalogApi = {
 
   suggestMovies(term: string, signal: AbortSignal) {
     const params = new URLSearchParams({ q: term });
-    return readCoreData<Pick<Movie, 'id' | 'title'>[]>(`/movies/suggest?${params}`, { signal });
+    return readCoreData<Pick<Movie, 'id' | 'title' | 'posterUrl'>[]>(`/movies/suggest?${params}`, {
+      signal,
+    });
   },
 
   listGenres(signal: AbortSignal) {

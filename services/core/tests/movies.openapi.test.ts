@@ -96,7 +96,8 @@ describe('Movie Catalog OpenAPI', () => {
       success && 'content' in success && success.content?.['application/json']?.example;
     expect(movieSuggestionResponseSchema.safeParse(example).success).toBe(true);
     expect(schemas?.MovieSuggestion).toMatchObject({
-      required: ['id', 'title'],
+      properties: { posterUrl: { type: ['string', 'null'] } },
+      required: ['id', 'title', 'posterUrl'],
       additionalProperties: false,
     });
     expect(schemas?.MovieSuggestionResponse).toMatchObject({

@@ -291,7 +291,7 @@ paths:
       tags:
         - Bookings
       summary: Look up a ticket using its booking contact details
-      description: All three values must match the same booking. Lookup and cancellation share a limit of 10 requests per minute per IP.
+      description: All three values must match a booking with confirmed payment. Unpaid bookings return the same 404 as incorrect contact details. Lookup and cancellation share a limit of 10 requests per minute per IP.
       security: []
       responses:
         '200':
@@ -307,7 +307,7 @@ paths:
       tags:
         - Bookings
       summary: Cancel an eligible booking using its booking contact details
-      description: Uses the same three-field verification and rate limit as booking lookup.
+      description: Uses the same payment requirement, three-field verification and rate limit as booking lookup.
       security: []
       responses:
         '200':

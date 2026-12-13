@@ -4,7 +4,7 @@ import { cancellationDeadline, readBookingPolicy } from './policy.js';
 
 type ReceiptRow = {
   id: string;
-  bookingCode: string;
+  bookingCode: string | null;
   movieTitle: string;
   posterUrl: string | null;
   cinemaName: string;
@@ -35,7 +35,6 @@ function bookingDetails(db: Knex) {
     .leftJoin('core.booking_payments as pay', 'pay.booking_id', 'b.id')
     .select<ReceiptRow[]>({
       id: 'b.id',
-      bookingCode: 'b.code',
       movieTitle: 'm.title',
       posterUrl: 'md.poster_url',
       cinemaName: 'c.name',
@@ -49,6 +48,7 @@ function bookingDetails(db: Knex) {
     })
     .select(
       db.raw(`
+      case when b.paid_at is not null then b.code end as "bookingCode",
       statement_timestamp() as "serverTime",
       coalesce(pay.cancel_requested, false) as "cancelRequested",
       case
@@ -124,7 +124,10 @@ function toReceipt(row: ReceiptRow, policy: Policy) {
 export function createBookingRepository(db: Knex) {
   return {
     async findByContact(proof: BookingContactProof) {
-      const row = await bookingDetails(db).where(bookingContactMatch(proof)).first();
+      const row = await bookingDetails(db)
+        .where(bookingContactMatch(proof))
+        .whereNotNull('b.paid_at')
+        .first();
       return row ? toReceipt(row, await readBookingPolicy(db)) : undefined;
     },
     async forBookings(ids: string[]) {

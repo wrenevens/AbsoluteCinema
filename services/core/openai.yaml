@@ -556,7 +556,10 @@ paths:
                         type: string
                         format: uuid
                       bookingCode:
-                        type: string
+                        type:
+                          - string
+                          - 'null'
+                        description: Ticket code, available after Core confirms payment.
                       contactName:
                         type: string
                       checkedInAt:
@@ -1249,7 +1252,7 @@ paths:
       tags:
         - Bookings
       summary: Look up a ticket using its booking contact details
-      description: All three values must match the same booking. Lookup and cancellation share a limit of 10 requests per minute per IP.
+      description: All three values must match a booking with confirmed payment. Unpaid bookings return the same 404 as incorrect contact details. Lookup and cancellation share a limit of 10 requests per minute per IP.
       security: []
       responses:
         '200':
@@ -1305,7 +1308,7 @@ paths:
       tags:
         - Bookings
       summary: Cancel an eligible booking using its booking contact details
-      description: Uses the same three-field verification and rate limit as booking lookup.
+      description: Uses the same payment requirement, three-field verification and rate limit as booking lookup.
       security: []
       responses:
         '200':
@@ -1501,7 +1504,10 @@ paths:
                         type: string
                         format: uuid
                       code:
-                        type: string
+                        type:
+                          - string
+                          - 'null'
+                        description: Ticket code, available after Core confirms payment.
                       showtimeId:
                         type: string
                         format: uuid
@@ -1620,7 +1626,10 @@ paths:
                           type: string
                           format: uuid
                         code:
-                          type: string
+                          type:
+                            - string
+                            - 'null'
+                          description: Ticket code, available after Core confirms payment.
                         showtimeId:
                           type: string
                           format: uuid
@@ -1638,7 +1647,10 @@ paths:
                           type: string
                           format: date-time
                         bookingCode:
-                          type: string
+                          type:
+                            - string
+                            - 'null'
+                          description: Ticket code, available after Core confirms payment.
                         movieTitle:
                           type: string
                         posterUrl:
@@ -3126,6 +3138,9 @@ paths:
                         maximum: 100
                       canSelect:
                         type: boolean
+                      serverTime:
+                        type: string
+                        format: date-time
                       seats:
                         type: array
                         items:
@@ -3186,6 +3201,7 @@ paths:
                       - width
                       - height
                       - canSelect
+                      - serverTime
                       - seats
                     additionalProperties: false
                   meta:
@@ -5935,6 +5951,7 @@ paths:
                 data:
                   - id: 00000000-0000-4000-8000-000000000030
                     title: Interstellar
+                    posterUrl: null
                 meta: null
               schema:
                 $ref: '#/components/schemas/MovieSuggestionResponse'
@@ -6295,7 +6312,10 @@ components:
           type: string
           format: uuid
         bookingCode:
-          type: string
+          type:
+            - string
+            - 'null'
+          description: Ticket code, available after Core confirms payment.
         contactName:
           type: string
         checkedInAt:
@@ -6380,7 +6400,10 @@ components:
           type: string
           format: uuid
         code:
-          type: string
+          type:
+            - string
+            - 'null'
+          description: Ticket code, available after Core confirms payment.
         showtimeId:
           type: string
           format: uuid
@@ -6443,10 +6466,7 @@ components:
         paymentStatus:
           type: string
           enum:
-            - pending
             - paid
-            - unconfirmed
-            - reconciling
         canCancel:
           type: boolean
         cancelUntil:
@@ -6515,7 +6535,10 @@ components:
           type: string
           format: uuid
         code:
-          type: string
+          type:
+            - string
+            - 'null'
+          description: Ticket code, available after Core confirms payment.
         showtimeId:
           type: string
           format: uuid
@@ -6533,7 +6556,10 @@ components:
           type: string
           format: date-time
         bookingCode:
-          type: string
+          type:
+            - string
+            - 'null'
+          description: Ticket code, available after Core confirms payment.
         movieTitle:
           type: string
         posterUrl:
@@ -7111,9 +7137,15 @@ components:
           type: string
           minLength: 1
           maxLength: 200
+        posterUrl:
+          type:
+            - string
+            - 'null'
+          maxLength: 2048
       required:
         - id
         - title
+        - posterUrl
       additionalProperties: false
     MovieResponse:
       type: object

@@ -114,22 +114,26 @@ function selectMovieColumns(db: Knex, query: Knex.QueryBuilder) {
 
 export function buildMovieSuggestionQuery(db: Knex, q: string) {
   const prefix = escapeLikePattern(q) + '%';
-  const matches = db('core.movies')
-    .select<MovieSuggestionDto[]>('id', 'title')
-    .whereRaw('lower(title) like lower(?)', [prefix])
-    .orderByRaw('(lower(title) = lower(?)) desc', [q]);
+  const matches = db('core.movies as movie')
+    .leftJoin('core.movie_details as details', 'details.movie_id', 'movie.id')
+    .select<MovieSuggestionDto[]>('movie.id', 'movie.title', 'details.poster_url as posterUrl')
+    .whereRaw('lower(movie.title) like lower(?)', [prefix])
+    .orderByRaw('(lower(movie.title) = lower(?)) desc', [q]);
 
   if (allowsFuzzySuggestion(q)) {
     // %> measures how closely q matches a portion of the indexed title.
-    matches.orWhereRaw('lower(title) %> lower(?)', [q]).orderByRaw(
-      `(lower(title) like lower(?)) desc,
-        case when lower(title) not like lower(?) then word_similarity(lower(?), lower(title)) end desc nulls last,
-        case when lower(title) not like lower(?) then similarity(lower(?), lower(title)) end desc nulls last`,
+    matches.orWhereRaw('lower(movie.title) %> lower(?)', [q]).orderByRaw(
+      `(lower(movie.title) like lower(?)) desc,
+        case when lower(movie.title) not like lower(?) then word_similarity(lower(?), lower(movie.title)) end desc nulls last,
+        case when lower(movie.title) not like lower(?) then similarity(lower(?), lower(movie.title)) end desc nulls last`,
       [prefix, prefix, q, prefix, q],
     );
   }
 
-  return matches.orderByRaw('lower(title) asc').orderBy('id', 'asc').limit(movieSuggestionLimit);
+  return matches
+    .orderByRaw('lower(movie.title) asc')
+    .orderBy('movie.id', 'asc')
+    .limit(movieSuggestionLimit);
 }
 
 async function findMovieById(db: Knex, movieId: string): Promise<MovieDto | null> {

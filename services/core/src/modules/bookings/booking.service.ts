@@ -28,6 +28,7 @@ type Booking = {
   idempotency_key: string | null;
   total_amount: number;
   hold_expires_at: Date;
+  paid_at: Date | null;
   status: 'pending' | 'paid' | 'checked_in' | 'cancelled' | 'expired';
   qr_token: string;
 };
@@ -77,6 +78,25 @@ function owned(query: Knex.QueryBuilder, owner: Owner) {
     : query.whereNull('user_id').where('session_token_hash', owner.sessionHash);
 }
 
+function sessionHolds(db: Knex, showtimeId: string, owner: Owner) {
+  return db('core.seat_holds').where({
+    showtime_id: showtimeId,
+    session_token_hash: owner.sessionHash,
+  });
+}
+
+async function requireNoPendingBooking(db: Knex, showtimeId: string, owner: Owner) {
+  const pending = await db('core.bookings')
+    .where({ showtime_id: showtimeId, status: 'pending' })
+    .andWhere((query) => {
+      query.where('session_token_hash', owner.sessionHash);
+      if (owner.userId) query.orWhere('user_id', owner.userId);
+    })
+    .first('id');
+  if (pending)
+    throw conflict('BOOKING_ALREADY_PENDING', 'A booking for this showtime is already pending.');
+}
+
 async function expire(db: Knex, showtimeId: string, now: Date) {
   await db('core.seat_holds')
     .where({ showtime_id: showtimeId })
@@ -105,7 +125,7 @@ async function expire(db: Knex, showtimeId: string, now: Date) {
 function bookingInfo(booking: Booking, providerPending = false) {
   return {
     bookingId: booking.id,
-    code: booking.code,
+    code: booking.paid_at ? booking.code : null,
     showtimeId: booking.showtime_id,
     totalAmount: booking.total_amount,
     status:
@@ -134,6 +154,7 @@ export function createBookingService(
         const showtime = await lockShowtime(trx, showtimeId);
         requireOnSale(showtime);
         await expire(trx, showtimeId, showtime.now);
+        await requireNoPendingBooking(trx, showtimeId, owner);
 
         const seats = await trx('core.seats')
           .where({ auditorium_id: showtime.auditorium_id })
@@ -144,14 +165,12 @@ export function createBookingService(
         if (seats.length !== seatIds.length)
           throw conflict('SEATS_UNAVAILABLE', 'One or more seats are unavailable.');
 
-        const ownHolds = trx('core.seat_holds')
-          .where({ showtime_id: showtimeId, session_token_hash: owner.sessionHash })
-          .whereRaw('user_id IS NOT DISTINCT FROM ?::uuid', [owner.userId]);
+        const previousHolds = sessionHolds(trx, showtimeId, owner);
 
         const otherHold = await trx('core.seat_holds')
           .where({ showtime_id: showtimeId })
           .whereIn('seat_id', seatIds)
-          .whereNotIn('id', ownHolds.clone().select('id'))
+          .whereNotIn('id', previousHolds.clone().select('id'))
           .first('id');
         const assigned = await trx('core.booking_seats')
           .where({ showtime_id: showtimeId, active: true })
@@ -160,7 +179,7 @@ export function createBookingService(
         if (assigned || otherHold)
           throw conflict('SEATS_UNAVAILABLE', 'One or more seats are unavailable.');
 
-        const prior = await ownHolds
+        const prior = await previousHolds
           .clone()
           .orderBy('expires_at')
           .first<{ expires_at: Date }>('expires_at');
@@ -169,7 +188,7 @@ export function createBookingService(
           new Date(
             Math.min(showtime.start_time.getTime(), showtime.now.getTime() + holdMinutes * 60_000),
           );
-        await ownHolds.del();
+        await previousHolds.del();
         await trx('core.seat_holds').insert(
           seatIds.map((id) => ({
             showtime_id: showtimeId,
@@ -187,11 +206,7 @@ export function createBookingService(
     async release(showtimeId: string, owner: Owner) {
       await db.transaction(async (trx) => {
         await lockShowtime(trx, showtimeId);
-        await trx('core.seat_holds')
-          .where({
-            showtime_id: showtimeId,
-            session_token_hash: owner.sessionHash,
-          })
+        await sessionHolds(trx, showtimeId, owner)
           .whereRaw('user_id IS NOT DISTINCT FROM ?::uuid', [owner.userId])
           .del();
       });
@@ -237,33 +252,12 @@ export function createBookingService(
 
         requireOnSale(showtime);
         await expire(trx, showtime.id, showtime.now);
-        if (owner.userId) {
-          const pending = await trx('core.bookings')
-            .where({
-              showtime_id: showtime.id,
-              user_id: owner.userId,
-              status: 'pending',
-            })
-            .first('id');
-          if (pending)
-            throw conflict(
-              'BOOKING_ALREADY_PENDING',
-              'A booking for this showtime is already pending.',
-            );
-        }
-        const held = await trx('core.seat_holds')
-          .where({
-            showtime_id: showtime.id,
-            session_token_hash: owner.sessionHash,
-          })
+        await requireNoPendingBooking(trx, showtime.id, owner);
+        const held = await sessionHolds(trx, showtime.id, owner)
           .whereRaw('user_id IS NOT DISTINCT FROM ?::uuid', [owner.userId])
           .whereIn('seat_id', input.seatIds)
           .orderBy('expires_at')
-          .select<{ id: string; seat_id: string; expires_at: Date }[]>(
-            'id',
-            'seat_id',
-            'expires_at',
-          );
+          .select<{ expires_at: Date }[]>('expires_at');
         if (held.length !== input.seatIds.length)
           throw conflict('HOLD_REQUIRED', 'Hold these seats before checkout.');
 
@@ -330,12 +324,7 @@ export function createBookingService(
               unit_price: price,
             })),
           );
-        await trx('core.seat_holds')
-          .whereIn(
-            'id',
-            held.map(({ id }) => id),
-          )
-          .del();
+        await sessionHolds(trx, showtime.id, owner).del();
         return { data: bookingInfo(booking), replay: false };
       });
     },
@@ -436,7 +425,7 @@ export function createBookingService(
         const bookings = trx('core.bookings');
         const query =
           'code' in proof
-            ? bookings.where(bookingContactMatch(proof))
+            ? bookings.where(bookingContactMatch(proof)).whereNotNull('paid_at')
             : 'adminUserId' in proof
               ? bookings.where({ id })
               : owned(bookings.where({ id }), proof);

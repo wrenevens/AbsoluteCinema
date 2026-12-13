@@ -14,11 +14,16 @@ function rememberSession({ accessToken, expiresIn }: Session) {
   return accessToken;
 }
 
+async function refreshSession() {
+  const refresh = () => customerAuthApi.refresh();
+  // The refresh cookie rotates. Tabs must use it one at a time.
+  return globalThis.navigator?.locks?.request('absolute-cinema:auth-refresh', refresh) ?? refresh();
+}
+
 function accessToken() {
   if (session && session.expiresAt - Date.now() > 5_000) return Promise.resolve(session.token);
 
-  refreshRequest ??= customerAuthApi
-    .refresh()
+  refreshRequest ??= refreshSession()
     .then(rememberSession)
     .finally(() => {
       refreshRequest = undefined;

@@ -29,6 +29,7 @@ export interface ShowtimeLayout extends PublicShowtime {
   auditoriumName: string;
   width: number;
   height: number;
+  serverTime?: string;
   seats: (SeatLayout['seats'][number] & {
     status: SeatStatus;
     price: number | null;

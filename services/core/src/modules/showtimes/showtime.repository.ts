@@ -115,7 +115,12 @@ export function createShowtimeRepository(db: Knex) {
     async seats(id: string, viewer?: SeatViewer) {
       return db.transaction(
         async (trx) => {
-          const room = await onSale(trx).where('st.id', id).first<PublicShowtimeRow>(publicColumns);
+          const room = await onSale(trx)
+            .where('st.id', id)
+            .first<PublicShowtimeRow & { server_time: Date }>(
+              ...publicColumns,
+              trx.raw('now() as server_time'),
+            );
           if (!room?.auditorium_id) return null;
 
           const seats = await trx('core.seats as s')
@@ -155,7 +160,12 @@ export function createShowtimeRepository(db: Knex) {
             )
             .orderBy('s.row_no')
             .orderBy('s.col_no');
-          return { ...publicShowtimeDto(room), auditoriumId: room.auditorium_id, seats };
+          return {
+            ...publicShowtimeDto(room),
+            auditoriumId: room.auditorium_id,
+            serverTime: room.server_time.toISOString(),
+            seats,
+          };
         },
         { isolationLevel: 'repeatable read', readOnly: true },
       );

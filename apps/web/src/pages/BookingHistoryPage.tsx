@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { BookingTicketView } from '../components/BookingTicketView';
 import { CatalogStatus } from '../components/CatalogStatus';
 import { profileQuery } from '../features/auth/session';
-import { bookingHistory, ticketPath } from '../features/booking/tickets';
+import { bookingHistory, paymentLabels, ticketPath } from '../features/booking/tickets';
 
 export function BookingHistoryPage() {
   const [page, setPage] = useState(1);
@@ -44,7 +44,9 @@ export function BookingHistoryPage() {
           {history.data.data.map((ticket) => (
             <details key={ticket.id} className="booking-history__item">
               <summary>
-                {ticket.movieTitle} · {ticket.bookingCode}
+                {ticket.movieTitle} ·{' '}
+                {(ticket.paymentStatus === 'paid' && ticket.bookingCode) ||
+                  paymentLabels[ticket.paymentStatus]}
               </summary>
               <BookingTicketView ticket={ticket} receivedAt={history.dataUpdatedAt} />
               <Link className="cinema-control" to={ticketPath(ticket.id)}>
