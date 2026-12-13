@@ -1,31 +1,48 @@
-# Notification Service API
+# Notification API
 
-Notification nhận dữ liệu vé từ Core, tạo ảnh QR và gửi qua SMTP. Dịch vụ không sở hữu bảng dữ liệu.
+Generated OpenAPI: services/notification/openai.yaml; Swagger: /api-docs/.
+Core sends POST /api/v1/notifications/email with X-Service-Key and a typed body:
 
-## Gửi vé điện tử
+```json
+{
+  "eventId": "f45d8419-1230-46ef-90ef-5ce55a25b735",
+  "type": "email_verification",
+  "to": "customer@example.test",
+  "expiresAt": "2041-01-01T00:15:00.000Z",
+  "data": { "link": "http://localhost:5173/verify-email?token=example" }
+}
+```
 
-`POST /api/v1/notifications/email` nhận header `X-Service-Key` và body JSON chứa
-`bookingId`, `to`, `bookingCode`, `movieTitle`, `cinemaName`, `auditoriumName`,
-`startsAt`, `seats` (danh sách `{ rowNo, colNo }`) và `qrToken` của Core. Core gửi
-thêm giờ kết thúc qua trường tùy chọn `endsAt`.
-Xem [OpenAPI Notification](../../services/notification/openai.yaml).
+The supported types are email_verification, password_reset, payment_requested,
+ticket_issued, payment_expired, booking_cancelled, refund_requested,
+refund_completed and refund_attention. The discriminated Zod schema documents
+required fields per type. Business emails carry a booking snapshot, integer VND,
+seat coordinates and Vietnam showtime dates. Ticket issuance combines payment
+confirmation with the valid ticket QR; payment requests carry the Bank URL/QR.
+Recipients and state transitions are selected by Core, not the frontend.
 
-SMTP chấp nhận thư trả `200` với `data.status = "sent"`. Sai khóa trả `401`, dữ liệu
-không hợp lệ trả `422`, sự cố tạo hoặc gửi thư trả `503`. QR ghi các giá trị mã vé,
-giờ bắt đầu và kết thúc theo giờ Việt Nam, chỗ ngồi, rạp và phòng chiếu. Nhân viên
-chọn suất chiếu khi soát vé qua QR trong email. Giao diện đọc `qrToken` từ nội dung mã QR.
+200 returns success/data/meta with eventId and status=accepted. This confirms
+provider acceptance, not inbox delivery. Legacy ticket-only inputs return sent.
+Errors: 400 malformed JSON, 401 missing/invalid service key, 410 expired message,
+413 oversized body, 422 invalid type/data/link origin, 429 rate limited,
+503 provider unavailable. EMAIL_NOT_CONFIGURED explicitly defers setup-time requests.
+Health/readiness report deliveryConfigured; they do not send test messages.
 
-Core tìm các đơn còn hiệu lực đã thanh toán hoặc soát vé mà chưa có `ticket_sent_at`.
-Worker khóa theo đơn, chạy mỗi 10 giây và thử lại sau 1 phút khi gặp lỗi. Core cập nhật
-`ticket_sent_at` khi Notification xác nhận. SMTP và PostgreSQL xác nhận riêng, nên một
-lần ngắt kết nối đúng lúc có thể dẫn tới thư trùng. Mỗi đơn dùng cùng một `Message-ID`.
+Core's transaction writes business state and core.notification_outbox together.
+The automatic dispatcher claims a leased row, closes its transaction before HTTP,
+and retries uncertain delivery with the same event ID. Notification is stateless
+and never accesses another service's database. No internal worker HTTP routes exist.
+The same request may produce duplicate email after an ambiguous send/acknowledgement;
+Message-ID does not guarantee exactly-once delivery. Core token and booking state
+remain authoritative even when a delayed email has already reached a recipient.
 
-## Chạy local
+Authentication links are encrypted while queued and invalidated/expired messages
+are skipped. Pending payment/refund and ticket emails are suppressed if their
+source state has advanced. Payloads are scrubbed after terminal dispatch outcomes.
+Only allowlisted links are rendered. No arbitrary HTML, subject, attachments or
+sender can be supplied through the API; Notification owns all templates.
 
-Compose khởi động Mailpit cùng backend. Mở hộp thư tại `http://localhost:8025`. Nếu chạy
-dịch vụ Node trực tiếp, trỏ `SMTP_HOST` và `SMTP_PORT` của Notification đến máy chủ SMTP
-local. Hai dịch vụ phải dùng cùng `NOTIFICATION_API_KEY`. Local có thể dùng
-`SERVICE_API_KEY` làm giá trị dự phòng.
-
-Kiểm thử bằng `npm test`, bao gồm xác thực, kiểm chứng body, tạo QR PNG, escape HTML
-và xử lý lỗi SMTP.
+Local: SMTP to Mailpit, http://localhost:8025. Cloud: Nodemailer SMTP on a host
+that permits it, or the Gmail HTTPS adapter on Render Free. Provider credentials
+belong only in Notification; NOTIFICATION_API_KEY is shared with Core. See
+services/notification/README.md for configuration and delivery limitations.

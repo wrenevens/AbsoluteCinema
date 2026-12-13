@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { formatTicketQr } from '../../shared/ticket-format.js';
 import { ApiError } from './http/errors.js';
 
-const ticketSchema = z
+export const ticketSchema = z
   .strictObject({
     bookingId: z.uuid(),
     to: z.email().max(254),

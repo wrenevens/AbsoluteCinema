@@ -5,7 +5,7 @@ import { processRefunds } from './modules/bookings/payment-client.js';
 import { createBankPaymentClient } from './modules/bookings/bank-payment-client.js';
 import { createPaymentCoordinator } from './modules/bookings/payment-coordinator.js';
 import { createAuthRepository } from './modules/auth/auth.repository.js';
-import { processTicketEmails } from './modules/tickets/ticket-delivery.js';
+import { processNotifications } from './modules/notifications/outbox.js';
 
 const bank = config.payment.bank;
 const bankPayments = bank
@@ -48,12 +48,12 @@ refundTimer.unref();
 let ticketsRunning: Promise<void> | undefined;
 const ticketTimer = setInterval(() => {
   if (stopping || ticketsRunning || !config.notification.serviceKey) return;
-  ticketsRunning = processTicketEmails(db)
+  ticketsRunning = processNotifications(db, config.notification)
     .then(({ deferred }) => {
-      if (deferred) console.warn(`${deferred} ticket email(s) deferred for retry.`);
+      if (deferred) console.warn(`${deferred} notification(s) deferred for retry.`);
     })
     .catch(() => {
-      console.warn('Ticket email processing failed; will retry.');
+      console.warn('Notification processing failed; will retry.');
     })
     .finally(() => {
       ticketsRunning = undefined;

@@ -1,4 +1,5 @@
 import type { Knex } from 'knex';
+import { enqueueAuthNotification } from '../notifications/outbox.js';
 import type { Role } from './auth.types.js';
 
 export type OneTimeTokenPurpose = 'email_verification' | 'password_reset';
@@ -70,7 +71,7 @@ function toDateOnly(value: Date | string | null): string | null {
   return `${y}-${m}-${d}`;
 }
 
-export function createAuthRepository(db: Knex) {
+export function createAuthRepository(db: Knex, notificationSecret?: string) {
   const accountQuery = (conn: Knex | Knex.Transaction) =>
     conn('auth.accounts as a')
       .leftJoin('auth.user_roles as r', 'r.user_id', 'a.user_id')
@@ -164,6 +165,7 @@ export function createAuthRepository(db: Knex) {
       fullName: string | null;
       phoneNumber: string | null;
       verificationTokenHash: string;
+      verificationLink?: string;
     }): Promise<{ id: string; createdAt: string }> {
       return db.transaction(async (trx) => {
         // Release even if the periodic cleanup has not run yet. UNIQUE(email)
@@ -200,6 +202,17 @@ export function createAuthRepository(db: Knex) {
           role: 'customer',
           cinema_id: null,
         });
+        if (input.verificationLink) {
+          if (!notificationSecret) throw Error('Notification encryption not configured');
+          await enqueueAuthNotification(trx, {
+            userId: user.id,
+            to: input.email,
+            type: 'email_verification',
+            link: input.verificationLink,
+            tokenHash: input.verificationTokenHash,
+            secret: notificationSecret,
+          });
+        }
         return { id: user.id, createdAt: new Date(user.created_at).toISOString() };
       });
     },
@@ -320,6 +333,7 @@ export function createAuthRepository(db: Knex) {
       purpose: OneTimeTokenPurpose;
       tokenHash: string;
       expiresAt: Date;
+      notification?: { to: string; link: string };
     }): Promise<boolean> {
       return db.transaction(async (trx) => {
         const account = await trx('auth.accounts')
@@ -352,6 +366,17 @@ export function createAuthRepository(db: Knex) {
                 ])
               : input.expiresAt,
         });
+        if (input.notification) {
+          if (!notificationSecret) throw Error('Notification encryption not configured');
+          await enqueueAuthNotification(trx, {
+            userId: input.userId,
+            to: input.notification.to,
+            type: input.purpose,
+            link: input.notification.link,
+            tokenHash: input.tokenHash,
+            secret: notificationSecret,
+          });
+        }
         return true;
       });
     },

@@ -30,6 +30,7 @@ const schema = z.object({
   NOTIFICATION_PORT: z.coerce.number().int().positive().default(3002),
   NOTIFICATION_INTERNAL_URL: z.url().optional(),
   NOTIFICATION_API_KEY: z.string().min(1).optional(),
+  NOTIFICATION_OUTBOX_SECRET: z.string().min(32).optional(),
   CORS_ORIGIN: z.string().min(1),
   /** Number of reverse proxies in front of the service (for client IPs in rate limits). */
   TRUST_PROXY: z.coerce.number().int().min(0).default(0),
@@ -51,11 +52,6 @@ const schema = z.object({
   COOKIE_SECURE: booleanString.default(true),
   /** Base URL of the SPA, used for email verification and password reset links. */
   APP_BASE_URL: z.url().optional(),
-  /** Email delivery: SMTP (Mailpit/real) or mock (log links to server console). */
-  MAIL_DRIVER: z.enum(['smtp', 'mock']).default('smtp'),
-  SMTP_HOST: z.string().min(1).default('localhost'),
-  SMTP_PORT: z.coerce.number().int().positive().default(1025),
-  MAIL_FROM: z.string().min(1).default('no-reply@cinema.local'),
 });
 
 const parsed = schema.safeParse(process.env);
@@ -65,6 +61,8 @@ if (!parsed.success) {
 }
 
 const env = parsed.data;
+if (env.NODE_ENV === 'production' && !env.NOTIFICATION_OUTBOX_SECRET)
+  throw Error('Production Core requires NOTIFICATION_OUTBOX_SECRET');
 function bankConfig() {
   if (env.NODE_ENV === 'production' && env.PAYMENT_MODE !== 'ap-bank') {
     throw new Error('Production Core requires PAYMENT_MODE=ap-bank.');
@@ -118,6 +116,7 @@ export const config = {
   },
   notification: {
     serviceKey: env.NOTIFICATION_API_KEY ?? env.SERVICE_API_KEY,
+    secret: env.NOTIFICATION_OUTBOX_SECRET ?? env.JWT_ACCESS_SECRET,
     url: env.NOTIFICATION_INTERNAL_URL ?? 'http://localhost:' + env.NOTIFICATION_PORT,
   },
   trustProxy: env.TRUST_PROXY,
@@ -129,12 +128,6 @@ export const config = {
     refreshTtlSeconds: env.REFRESH_TOKEN_TTL_DAYS * 24 * 60 * 60,
     secureCookie: env.COOKIE_SECURE,
     appBaseUrl: env.APP_BASE_URL ?? corsOrigins[0],
-  },
-  mailDriver: env.MAIL_DRIVER,
-  smtp: {
-    host: env.SMTP_HOST,
-    port: env.SMTP_PORT,
-    from: env.MAIL_FROM,
   },
   db: {
     host: env.CORE_DB_HOST,

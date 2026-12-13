@@ -6,14 +6,15 @@ import type { NextFunction, Request, Response } from 'express';
 import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
-import nodemailer from 'nodemailer';
+import { rateLimit } from 'express-rate-limit';
+import { createEmailSender } from './provider.js';
+import { createEmailRouter } from './email.router.js';
 import pino from 'pino';
 import { pinoHttp } from 'pino-http';
 import swaggerUi from 'swagger-ui-express';
 import YAML from 'yaml';
 import { config } from './config.js';
 import { ApiError, errorHandler } from './http/errors.js';
-import { createTicketEmailRouter } from './ticket-email.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const openapiSpec = YAML.parse(
@@ -27,9 +28,14 @@ const ok = (res: Response, data: unknown): void => {
 export function createApp(): express.Express {
   const app = express();
   app.disable('x-powered-by');
+  app.set('trust proxy', config.trustProxy);
 
   app.use((req: Request, res: Response, next: NextFunction) => {
-    const requestId = req.header('X-Request-ID') || randomUUID();
+    const validId = (v: string | undefined) =>
+      v && /^[A-Za-z0-9_.:-]{1,128}$/.test(v) ? v : undefined;
+    const requestId = validId(req.header('X-Request-ID')) || randomUUID();
+    res.locals.correlationId = validId(req.header('X-Correlation-ID')) || requestId;
+    res.setHeader('X-Correlation-ID', res.locals.correlationId);
     req.id = requestId;
     res.locals.requestId = requestId;
     res.setHeader('X-Request-ID', requestId);
@@ -43,33 +49,64 @@ export function createApp(): express.Express {
         redact: ['req.headers["x-service-key"]', 'req.headers.authorization', 'req.body'],
       }),
       genReqId: (req) => req.id ?? randomUUID(),
+      customProps: (_req, res) => ({ correlationId: res.locals.correlationId }),
       autoLogging: { ignore: (req) => req.url === '/health' },
     }),
   );
-  app.use(helmet({ contentSecurityPolicy: false }));
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        directives: {
+          scriptSrc: ["'self'"],
+          styleSrc: ["'self'", "'unsafe-inline'"],
+          imgSrc: ["'self'", 'data:'],
+          upgradeInsecureRequests: null,
+        },
+      },
+    }),
+  );
   app.use(cors({ origin: config.corsOrigin, credentials: true }));
-  app.use(express.json({ limit: '1mb' }));
+  app.use(
+    rateLimit({
+      windowMs: 60000,
+      limit: 300,
+      standardHeaders: 'draft-8',
+      legacyHeaders: false,
+      handler: (_req, _res, next) => next(new ApiError(429, 'RATE_LIMITED', 'Too many requests.')),
+    }),
+  );
+  app.use(express.json({ limit: '32kb' }));
 
+  app.get('/api-docs/openapi.json', (_req, res) => res.json(openapiSpec));
   app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(openapiSpec));
 
   // Notification owns no database tables (docs/database/core.dbml note).
   app.get('/health', (_req, res) => {
-    ok(res, { status: 'ok', service: 'notification-service' });
+    ok(res, {
+      status: 'ok',
+      service: 'notification-service',
+      deliveryConfigured: config.provider !== 'disabled',
+    });
   });
   app.get('/ready', (_req, res) => {
-    ok(res, { status: 'ok', service: 'notification-service' });
+    ok(res, {
+      status: 'ok',
+      service: 'notification-service',
+      deliveryConfigured: config.provider !== 'disabled',
+    });
   });
 
-  const transport = nodemailer.createTransport({
-    host: config.smtp.host,
-    port: config.smtp.port,
-    connectionTimeout: 3000,
-    greetingTimeout: 3000,
-    socketTimeout: 5000,
-    disableFileAccess: true,
-    disableUrlAccess: true,
-  });
-  app.use('/api/v1', createTicketEmailRouter(transport, config.smtp.from, config.serviceKey));
+  const transport = createEmailSender(config);
+  app.use(
+    '/api/v1',
+    createEmailRouter(transport, {
+      from: config.smtp.from,
+      key: config.serviceKey,
+      linkOrigins: config.linkOrigins,
+      paymentOrigins: config.paymentOrigins,
+      deliveryConfigured: config.provider !== 'disabled',
+    }),
+  );
   app.use((req: Request, _res: Response, next: NextFunction) => {
     next(new ApiError(404, 'RESOURCE_NOT_FOUND', `No route for ${req.method} ${req.path}.`));
   });
