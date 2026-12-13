@@ -16,6 +16,12 @@ Test date: 13 December 2026 (Asia/Ho_Chi_Minh).
 
 ## Local evidence
 
+The required repository check passed on the branch rebased onto `aa4a3a7`:
+lint, format, TypeScript, Core OpenAPI and 482 tests passed; six existing
+PostgreSQL checks are skipped unless explicitly enabled. Web TypeScript,
+Notification OpenAPI/Redocly, all 14 AP Bank and all 14 legacy Payment checks
+also passed. The CI integration job separately enables PostgreSQL and Playwright.
+
 The Notification suite passed all 37 tests. V8 includes every `src/**/*.ts` file,
 including startup code: 90.04% lines, 85.83% statements, 82.24% branches and
 82.92% functions; all four 60% gates passed.
@@ -75,6 +81,30 @@ exactly-once delivery or delivery to a real recipient's inbox.
 
 ## Deployment status
 
-Hosted rollout results will be recorded after the separate Render service is live.
+The separate Free Node 22 service is live at
+https://absolutecinema-notification.onrender.com with Swagger at `/api-docs/`.
+Source commit: `b4e0275`; service ID: `srv-dceu4gs0916s739783eg`;
+first deployment: `dep-dceu4hc0916s739785ag`. Auto-deploy is off.
+
+All fourteen hosted checks passed: health/readiness, generated documentation,
+missing/invalid key, strict body validation, expired request, unapproved link,
+authenticated disabled-provider deferral, malformed/oversized JSON, missing
+internal route and request/correlation/security headers.
+
+Local Core now targets this hosted URL using its dedicated backend key. Five
+additional integration checks passed against a fresh PostgreSQL database:
+Core registration queues an encrypted event, the hosted API authenticates Core,
+`EMAIL_NOT_CONFIGURED` preserves the event and its zero attempt count, and a
+second pass respects the retry delay. Existing local Core still has five bookings,
+five payment bindings and two refund records; counts and total amounts match
+before/after the migration check. Bank and hosted Payment were not redeployed.
+
+Gmail is deliberately not configured. Notification returns `503` rather than
+claiming delivery, and pending messages remain subject to their normal expiry.
+Real SMTP acceptance was verified locally; real Gmail/inbox delivery is pending.
+Render Free blocks SMTP ports 25/465/587, so its Gmail HTTPS adapter needs
+`GMAIL_USER`, `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET` and `GMAIL_REFRESH_TOKEN`.
+Use a sender-authorized `gmail.send` token; store credentials only in Render.
+
 Only the new additive Core migration is introduced; existing financial migrations
 and Payment/Bank services are unchanged. Notification itself owns no database.

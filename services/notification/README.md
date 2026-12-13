@@ -5,6 +5,10 @@ sends messages, qrcode generates PNGs, and Zod defines the generated OpenAPI.
 Core calls this service over HTTP; Notification never reads Core, Payment or Bank SQL.
 Notification owns no database: Core owns the durable outgoing-email outbox.
 
+Hosted API: https://absolutecinema-notification.onrender.com
+Swagger: https://absolutecinema-notification.onrender.com/api-docs/
+The initial deployment uses `EMAIL_PROVIDER=disabled` until Gmail is configured.
+
 ## API
 
 POST /api/v1/notifications/email requires X-Service-Key. The body contains eventId,

@@ -1,6 +1,7 @@
 # Notification API
 
 Generated OpenAPI: services/notification/openai.yaml; Swagger: /api-docs/.
+Hosted base: https://absolutecinema-notification.onrender.com (Gmail setup pending).
 Core sends POST /api/v1/notifications/email with X-Service-Key and a typed body:
 
 ```json
