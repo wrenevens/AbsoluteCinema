@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
+import type { Movie } from '../apps/web/src/types';
 import {
   buyTicket,
   chooseShowtime,
@@ -17,10 +18,43 @@ test.beforeAll(async ({ request }) => {
 
 test('featured posters slide on desktop and mobile and respect reduced motion', async ({
   page,
+  baseURL,
 }) => {
+  const movies = ['/images/demo/train-to-busan.png', '/images/cinema.png'].map(
+    (poster, index): Movie => ({
+      id: randomUUID(),
+      title: `Featured movie ${index + 1}`,
+      posterUrl: new URL(poster, baseURL).href,
+      description: null,
+      durationMinutes: 100,
+      releaseDate: null,
+      ageRating: null,
+      director: null,
+      actors: null,
+      language: null,
+      trailerUrl: null,
+      genreIds: [],
+      createdAt: '2026-12-01T00:00:00.000Z',
+    }),
+  );
+  await page.route(
+    (url) => url.pathname.endsWith('/movies') && url.searchParams.get('limit') === '5',
+    (route) =>
+      route.fulfill({
+        headers: { 'Access-Control-Allow-Origin': '*' },
+        json: {
+          success: true,
+          data: movies,
+          meta: { pagination: { page: 1, limit: 5, totalItems: movies.length, totalPages: 1 } },
+        },
+      }),
+  );
+
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
   const featured = page.getByRole('region', { name: 'Phim nổi bật' });
   const next = featured.getByRole('button', { name: 'Phim tiếp theo' });
   const detail = featured.getByRole('link', { name: 'Xem chi tiết' });
+  const backdrops = featured.locator('.featured-movies__backdrop-image');
   const clickAndReadAnimations = () =>
     next.evaluate(async (button) => {
       button.click();
@@ -40,19 +74,20 @@ test('featured posters slide on desktop and mobile and respect reduced motion', 
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto('/');
-    await expect(detail).toHaveAttribute('href', /\/movies\//);
-    const before = await detail.getAttribute('href');
+    await expect(detail).toHaveAttribute('href', `/movies/${movies[0].id}`);
+    await expect(backdrops.nth(0)).toHaveCSS('opacity', '1');
+    await expect(backdrops.nth(1)).toHaveCSS('opacity', '0');
     const animations = await clickAndReadAnimations();
     expect(animations.posters).toBeGreaterThan(0);
     expect(animations.backdrop).toBeGreaterThan(0);
-    await expect(detail).not.toHaveAttribute('href', before!);
+    await expect(detail).toHaveAttribute('href', `/movies/${movies[1].id}`);
+    await expect(backdrops.nth(1)).toHaveCSS('opacity', '1');
     await expect(next).toBeEnabled();
   }
 
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  const before = await detail.getAttribute('href');
   expect(await clickAndReadAnimations()).toEqual({ posters: 0, backdrop: 0 });
-  await expect(detail).not.toHaveAttribute('href', before!);
+  await expect(detail).toHaveAttribute('href', `/movies/${movies[0].id}`);
 });
 
 test('registration, email verification, login and booking history', async ({ page, request }) => {

@@ -312,6 +312,7 @@ test('manager opens sales, staff checks in an attendee and manager completes the
         ),
       );
       const roster = staff.getByRole('main').getByRole('link', { name: 'Danh sách vé' });
+      await expect(screening).toHaveValue('');
       await expect(roster).toHaveAttribute(
         'href',
         `/admin/check-in/tickets?cinema=${cinema}&showtime=${showtime}`,

@@ -39,6 +39,7 @@ export function CheckInPage() {
       });
     },
   });
+  const rosterShowtime = checkIn.isSuccess ? checkIn.variables.showtimeId : showtime;
 
   function resetResult() {
     setError('');
@@ -66,7 +67,7 @@ export function CheckInPage() {
           cinema && (
             <Button asChild variant="secondary">
               <Link
-                to={`/admin/check-in/tickets?${new URLSearchParams({ cinema, ...(showtime ? { showtime } : {}) })}`}
+                to={`/admin/check-in/tickets?${new URLSearchParams({ cinema, ...(rosterShowtime ? { showtime: rosterShowtime } : {}) })}`}
               >
                 Danh sách vé
               </Link>
