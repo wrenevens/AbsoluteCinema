@@ -5,6 +5,7 @@ import QRCode from 'qrcode';
 import { z } from 'zod';
 import { formatTicketQr } from '../../shared/ticket-format.js';
 import { ApiError } from './http/errors.js';
+import { emailLayout } from './email-layout.js';
 
 export const ticketSchema = z
   .strictObject({
@@ -36,14 +37,6 @@ const dateFormat = new Intl.DateTimeFormat('vi-VN', {
   timeStyle: 'short',
   timeZone: 'Asia/Ho_Chi_Minh',
 });
-const escapes: Record<string, string> = {
-  '&': '&amp;',
-  '<': '&lt;',
-  '>': '&gt;',
-  '"': '&quot;',
-  "'": '&#39;',
-};
-const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (char) => escapes[char]);
 const digest = (value: string) => createHash('sha256').update(value, 'utf8').digest();
 
 export async function renderTicketEmail(
@@ -71,9 +64,13 @@ export async function renderTicketEmail(
     disableFileAccess: true,
     disableUrlAccess: true,
     text: lines.join('\n'),
-    html:
-      lines.map((line) => `<p>${escapeHtml(line)}</p>`).join('') +
-      '<img src="cid:cinema-ticket-qr" alt="Mã QR soát vé" width="280" height="280">',
+    html: emailLayout({
+      heading: lines[0],
+      lines,
+      qr: { cid: 'cinema-ticket-qr', label: 'Mã QR soát vé' },
+      positive: true,
+      pending: false,
+    }),
     attachments: [
       {
         filename: 've-qr.png',

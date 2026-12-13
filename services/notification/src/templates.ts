@@ -2,12 +2,8 @@ import type { SendMailOptions } from 'nodemailer';
 import QRCode from 'qrcode';
 import { formatTicketQr, seatLabel } from '../../shared/ticket-format.js';
 import type { Notification } from '../../shared/notification.schemas.js';
-
-export const escapeHtml = (s: string) =>
-  s.replace(
-    /[&<>"']/g,
-    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!,
-  );
+import { emailLayout } from './email-layout.js';
+export { escapeHtml } from './email-layout.js';
 const labels = {
   email_verification: 'Xác thực email',
   password_reset: 'Đặt lại mật khẩu',
@@ -32,6 +28,14 @@ export async function renderNotification(
       text: input.type === 'email_verification' ? 'Xác thực email' : 'Đặt lại mật khẩu',
       url: input.data.link,
     };
+    lines.push(
+      input.type === 'email_verification'
+        ? 'Chỉ còn một bước để hoàn tất tài khoản của bạn. Nhấn nút bên dưới để xác thực địa chỉ email.'
+        : 'Chúng tôi đã nhận được yêu cầu đặt lại mật khẩu. Nhấn nút bên dưới để chọn mật khẩu mới.',
+    );
+    lines.push(
+      `Liên kết hết hạn: ${new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date(input.expiresAt))}`,
+    );
     lines.push('Nếu bạn không yêu cầu, hãy bỏ qua email này.');
   } else {
     const d = input.data;
@@ -73,10 +77,19 @@ export async function renderNotification(
         'Vé đã bị hủy. Nếu có hoàn tiền, chúng tôi sẽ thông báo riêng về tiến trình hoàn tiền.',
       );
   }
-  let html = lines.map((s) => `<p>${escapeHtml(s)}</p>`).join('');
-  if (button) html += `<p><a href="${escapeHtml(button.url)}">${escapeHtml(button.text)}</a></p>`;
-  for (const a of attachments)
-    html += `<img src="cid:${a.cid}" alt="${a.cid === 'ticket-qr' ? 'Mã QR vé' : 'Mã QR thanh toán'}" width="280" height="280">`;
+  const html = emailLayout({
+    heading,
+    lines,
+    button,
+    qr: attachments.length
+      ? {
+          cid: String(attachments[0].cid),
+          label: input.type === 'ticket_issued' ? 'MÃ QR VÉ VÀO RẠP' : 'MÃ QR THANH TOÁN',
+        }
+      : undefined,
+    positive: ['ticket_issued', 'refund_completed'].includes(input.type),
+    pending: ['refund_requested', 'refund_attention', 'payment_requested'].includes(input.type),
+  });
   return {
     from,
     to: input.to,
