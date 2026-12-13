@@ -1,5 +1,5 @@
 import { apiClient } from '../../services/apiClient';
-import { withBookingSession } from './bookingSession';
+import { legacyBookingSession, withBookingSession } from './bookingSession';
 import { readCoreData, type CorePage } from './core';
 
 export interface BookingTicket {
@@ -50,7 +50,16 @@ function guestBookingKey(id: string) {
 }
 
 export function isGuestBooking(id: string) {
-  return sessionStorage.getItem(guestBookingKey(id)) === 'true';
+  return sessionStorage.getItem(guestBookingKey(id)) !== null;
+}
+
+function withGuestBooking<T>(id: string, request: (headers: Record<string, string>) => Promise<T>) {
+  // Tickets created before the shared cookie still belong to their original tab session.
+  if (sessionStorage.getItem(guestBookingKey(id)) === 'true') {
+    const legacy = legacyBookingSession();
+    if (legacy) return request({ 'X-Booking-Session': legacy });
+  }
+  return withBookingSession(request, true);
 }
 
 function bookingPath(id: string) {
@@ -75,30 +84,26 @@ export const customerBookingsApi = {
         headers: { ...headers, 'Idempotency-Key': key },
         body: JSON.stringify(input),
       });
-      if (guest) sessionStorage.setItem(guestBookingKey(result.bookingId), 'true');
+      if (guest) sessionStorage.setItem(guestBookingKey(result.bookingId), 'shared');
       return result;
     }, guest);
   },
 
   getGuest(id: string, signal: AbortSignal) {
-    return withBookingSession(
-      (headers) => readCoreData<BookingTicket>(bookingPath(id), { headers, signal }),
-      true,
+    return withGuestBooking(id, (headers) =>
+      readCoreData<BookingTicket>(bookingPath(id), { headers, signal }),
     );
   },
 
   pay(id: string) {
-    return withBookingSession(
-      (headers) => readCoreData(`${bookingPath(id)}/payment`, { headers, method: 'POST' }),
-      isGuestBooking(id),
-    );
+    const pay = (headers: Record<string, string>) =>
+      readCoreData(`${bookingPath(id)}/payment`, { headers, method: 'POST' });
+    return isGuestBooking(id) ? withGuestBooking(id, pay) : withBookingSession(pay, false);
   },
 
   cancelGuest(id: string) {
-    return withBookingSession(
-      (headers) =>
-        readCoreData<BookingTicket>(`${bookingPath(id)}/cancel`, { headers, method: 'POST' }),
-      true,
+    return withGuestBooking(id, (headers) =>
+      readCoreData<BookingTicket>(`${bookingPath(id)}/cancel`, { headers, method: 'POST' }),
     );
   },
 

@@ -3126,6 +3126,9 @@ paths:
                         maximum: 100
                       canSelect:
                         type: boolean
+                      serverTime:
+                        type: string
+                        format: date-time
                       seats:
                         type: array
                         items:
@@ -3186,6 +3189,7 @@ paths:
                       - width
                       - height
                       - canSelect
+                      - serverTime
                       - seats
                     additionalProperties: false
                   meta:
@@ -5935,6 +5939,7 @@ paths:
                 data:
                   - id: 00000000-0000-4000-8000-000000000030
                     title: Interstellar
+                    posterUrl: null
                 meta: null
               schema:
                 $ref: '#/components/schemas/MovieSuggestionResponse'
@@ -7111,9 +7116,15 @@ components:
           type: string
           minLength: 1
           maxLength: 200
+        posterUrl:
+          type:
+            - string
+            - 'null'
+          maxLength: 2048
       required:
         - id
         - title
+        - posterUrl
       additionalProperties: false
     MovieResponse:
       type: object

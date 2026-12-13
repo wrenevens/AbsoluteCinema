@@ -36,7 +36,11 @@ const movie: MovieDto = {
   genreIds: [genreId],
   createdAt: '2026-11-30T10:00:00.000Z',
 };
-const suggestion: MovieSuggestionDto = { id: movie.id, title: movie.title };
+const suggestion: MovieSuggestionDto = {
+  id: movie.id,
+  title: movie.title,
+  posterUrl: 'https://example.test/interstellar.jpg',
+};
 
 function makeApp(
   result: Awaited<ReturnType<MovieRepository['list']>> = {
@@ -308,6 +312,11 @@ describe('Movie repository SQL', () => {
     expect(items.toSQL().sql).toContain('order by ' + order + ' nulls last, "movie"."id" asc');
   });
 
+  const selectSuggestions =
+    'select "movie"."id", "movie"."title", "details"."poster_url" as "posterUrl" ' +
+    'from "core"."movies" as "movie" left join "core"."movie_details" as "details" ' +
+    'on "details"."movie_id" = "movie"."id" ';
+
   it.each([
     ['InTeR', 'InTeR%'],
     ['%_\\', '\\%\\_\\\\%'],
@@ -315,11 +324,12 @@ describe('Movie repository SQL', () => {
     const { sql, bindings } = buildMovieSuggestionQuery(db, q).toSQL();
 
     expect(sql.replace(/\s+/g, ' ')).toBe(
-      'select "id", "title" from "core"."movies" where lower(title) like lower(?) or lower(title) %> lower(?) ' +
-        'order by (lower(title) = lower(?)) desc, (lower(title) like lower(?)) desc, ' +
-        'case when lower(title) not like lower(?) then word_similarity(lower(?), lower(title)) end desc nulls last, ' +
-        'case when lower(title) not like lower(?) then similarity(lower(?), lower(title)) end desc nulls last, ' +
-        'lower(title) asc, "id" asc limit ?',
+      selectSuggestions +
+        'where lower(movie.title) like lower(?) or lower(movie.title) %> lower(?) ' +
+        'order by (lower(movie.title) = lower(?)) desc, (lower(movie.title) like lower(?)) desc, ' +
+        'case when lower(movie.title) not like lower(?) then word_similarity(lower(?), lower(movie.title)) end desc nulls last, ' +
+        'case when lower(movie.title) not like lower(?) then similarity(lower(?), lower(movie.title)) end desc nulls last, ' +
+        'lower(movie.title) asc, "movie"."id" asc limit ?',
     );
     expect(bindings).toEqual([prefix, q, q, prefix, prefix, q, prefix, q, 10]);
   });
@@ -328,8 +338,9 @@ describe('Movie repository SQL', () => {
     const { sql, bindings } = buildMovieSuggestionQuery(db, q).toSQL();
 
     expect(sql).toBe(
-      'select "id", "title" from "core"."movies" where lower(title) like lower(?) ' +
-        'order by (lower(title) = lower(?)) desc, lower(title) asc, "id" asc limit ?',
+      selectSuggestions +
+        'where lower(movie.title) like lower(?) ' +
+        'order by (lower(movie.title) = lower(?)) desc, lower(movie.title) asc, "movie"."id" asc limit ?',
     );
     expect(bindings).toEqual([q + '%', q, 10]);
   });

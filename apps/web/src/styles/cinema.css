@@ -214,6 +214,32 @@
   background: var(--accent);
 }
 
+.cinema-search__movie {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.cinema-search__poster {
+  flex: none;
+  inline-size: var(--space-8);
+  aspect-ratio: 2 / 3;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.cinema-search__poster img {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+
+.cinema-search__poster .movie-poster-fallback {
+  padding: 0;
+}
+
 .cinema-control {
   display: inline-flex;
   align-items: center;

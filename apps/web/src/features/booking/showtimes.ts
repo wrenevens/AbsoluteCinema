@@ -14,6 +14,7 @@ export function showtimeSeats(id?: string) {
     queryKey: ['showtimes', 'seats', id],
     queryFn: id ? ({ signal }) => customerShowtimesApi.getSeats(id, signal) : skipToken,
     refetchInterval: 5_000,
+    refetchOnWindowFocus: 'always',
     retry: false,
   });
 }

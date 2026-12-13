@@ -81,7 +81,13 @@ export function generateMovieOpenApi() {
             schema: movieSuggestionResponseSchema,
             example: {
               success: true,
-              data: [{ id: '00000000-0000-4000-8000-000000000030', title: 'Interstellar' }],
+              data: [
+                {
+                  id: '00000000-0000-4000-8000-000000000030',
+                  title: 'Interstellar',
+                  posterUrl: null,
+                },
+              ],
               meta: null,
             },
           },

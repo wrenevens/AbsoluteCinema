@@ -136,6 +136,7 @@ export const publicShowtime = managedShowtime.extend({
   canSelect: bool,
 });
 export const showtimeSeats = publicShowtime.extend({
+  serverTime: timestamp,
   seats: z.array(
     position.extend({
       seatId: uuid,

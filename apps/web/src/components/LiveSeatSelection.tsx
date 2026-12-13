@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { customerBookingsApi } from '../customer/api/bookings';
 import type { ShowtimeLayout } from '../customer/api/showtimes';
@@ -17,9 +17,43 @@ import { BookingContact, bookingContactFormId } from './BookingContact';
 import { BookingSummary } from './BookingSummary';
 import { CatalogStatus } from './CatalogStatus';
 import { SeatGrid } from './SeatGrid';
-import { formatTime } from '../lib/format';
 
-export function LiveSeatSelection({ layout }: { layout: ShowtimeLayout }) {
+const pendingBookingMessage =
+  'Suất chiếu này có đơn đang chờ thanh toán. Hãy hoàn tất hoặc hủy đơn trước khi chọn thêm ghế.';
+
+function useHoldCountdown(deadline: number | null, receivedAt: number) {
+  const [now, setNow] = useState(Date.now);
+
+  useEffect(() => {
+    if (deadline === null) return;
+    let timeout: number;
+    const tick = () => {
+      window.clearTimeout(timeout);
+      const currentTime = Date.now();
+      setNow(currentTime);
+      const remaining = deadline - currentTime;
+      if (remaining > 0) timeout = window.setTimeout(tick, remaining % 1_000 || 1_000);
+    };
+    tick();
+    document.addEventListener('visibilitychange', tick);
+    return () => {
+      window.clearTimeout(timeout);
+      document.removeEventListener('visibilitychange', tick);
+    };
+  }, [deadline]);
+
+  return deadline === null
+    ? null
+    : Math.max(0, Math.ceil((deadline - Math.max(now, receivedAt)) / 1_000));
+}
+
+export function LiveSeatSelection({
+  layout,
+  receivedAt,
+}: {
+  layout: ShowtimeLayout;
+  receivedAt: number;
+}) {
   const navigate = useNavigate();
   const client = useQueryClient();
   const profile = useQuery({ ...profileQuery, enabled: layout.canSelect });
@@ -52,33 +86,75 @@ export function LiveSeatSelection({ layout }: { layout: ShowtimeLayout }) {
     ? null
     : selectedSeats.reduce((total, { price }) => total + (price ?? 0), 0);
   const status = new Map(layout.seats.map((seat) => [seat.id, seat.status]));
+  const earliestExpiry = selectedSeats.reduce(
+    (earliest, { heldUntil }) => (heldUntil ? Math.min(earliest, Date.parse(heldUntil)) : earliest),
+    Infinity,
+  );
+  const nextExpiry = Number.isFinite(earliestExpiry) ? earliestExpiry : null;
+  const snapshotTime = Date.parse(layout.serverTime ?? '');
+  const serverTime = Number.isFinite(snapshotTime) ? snapshotTime : receivedAt;
+  const deadline = nextExpiry === null ? null : receivedAt + nextExpiry - serverTime;
+  const remainingSeconds = useHoldCountdown(deadline, receivedAt);
+  const hasActiveHold = remainingSeconds !== null && remainingSeconds > 0;
+  const reachedDeadline = remainingSeconds === 0;
+  const lastExpiry = useRef<number | null>(null);
+  const [holdExpired, setHoldExpired] = useState(false);
+  const showExpiry = reachedDeadline || (nextExpiry === null && holdExpired);
+
+  useEffect(() => {
+    if (nextExpiry !== null) {
+      lastExpiry.current = nextExpiry;
+      setHoldExpired(false);
+    } else if (lastExpiry.current !== null) {
+      setHoldExpired(serverTime >= lastExpiry.current);
+      lastExpiry.current = null;
+    }
+  }, [nextExpiry, serverTime]);
+
+  useEffect(() => {
+    if (reachedDeadline) {
+      void client.invalidateQueries({ queryKey: showtimeSeats(layout.id).queryKey, exact: true });
+    }
+  }, [client, layout.id, reachedDeadline]);
+
   const canPay =
     layout.canSelect &&
-    ids.length > 0 &&
+    hasActiveHold &&
     seatTotal !== null &&
     !hold.pending &&
     !checkout.isPending &&
     profile.isSuccess;
 
-  const nextExpiry = selectedSeats.reduce(
-    (earliest, { heldUntil }) =>
-      heldUntil && (!earliest || heldUntil < earliest) ? heldUntil : earliest,
-    '',
-  );
   const holdError = hold.error instanceof ApiError ? hold.error.code : undefined;
 
   return (
     <>
-      <p className="seat-booking__availability" role="status">
-        {layout.canSelect ? 'Chọn ghế để giữ chỗ tạm thời.' : 'Suất này hiện chưa mở chọn ghế.'}
-      </p>
+      <div className="seat-booking__hold-status">
+        <p className="seat-booking__availability" role="status">
+          {layout.canSelect ? 'Chọn ghế để giữ chỗ tạm thời.' : 'Suất này hiện chưa mở chọn ghế.'}
+        </p>
+        {hasActiveHold && (
+          <p className="seat-booking__timer" role="timer" aria-label="Thời gian giữ ghế còn lại">
+            Giữ ghế còn{' '}
+            <time dateTime={`PT${remainingSeconds}S`}>
+              {String(Math.floor(remainingSeconds / 60)).padStart(2, '0')}:
+              {String(remainingSeconds % 60).padStart(2, '0')}
+            </time>
+          </p>
+        )}
+        <p role="status" className={showExpiry ? 'seat-booking__hold-expired' : 'cinema-sr-only'}>
+          {showExpiry && 'Đã hết thời gian giữ ghế. Vui lòng chọn lại ghế.'}
+        </p>
+      </div>
       {hold.error && (
         <p role="alert">
           {holdError === 'SEATS_UNAVAILABLE'
             ? 'Ghế vừa được người khác giữ hoặc đặt. Hãy chọn ghế khác.'
-            : holdError === 'VALIDATION_ERROR' && ids.length === 8
-              ? 'Có thể giữ tối đa 8 ghế mỗi suất.'
-              : 'Không thể cập nhật ghế. Vui lòng thử lại.'}
+            : holdError === 'BOOKING_ALREADY_PENDING'
+              ? pendingBookingMessage
+              : holdError === 'VALIDATION_ERROR' && ids.length === 8
+                ? 'Có thể giữ tối đa 8 ghế mỗi suất.'
+                : 'Không thể cập nhật ghế. Vui lòng thử lại.'}
         </p>
       )}
       <div className="seat-booking__layout">
@@ -102,11 +178,6 @@ export function LiveSeatSelection({ layout }: { layout: ShowtimeLayout }) {
             combos={combos.selected}
             preview={false}
           />
-          {nextExpiry && (
-            <p>
-              Giữ đến <time dateTime={nextExpiry}>{formatTime(nextExpiry)}</time>
-            </p>
-          )}
           {ids.length > 0 && (
             <button
               type="button"
@@ -146,7 +217,7 @@ export function LiveSeatSelection({ layout }: { layout: ShowtimeLayout }) {
               <BookingContact
                 profile={profile}
                 onPaymentSubmit={(contact) => {
-                  if (!canPay) return;
+                  if (!canPay || deadline === null || Date.now() >= deadline) return;
                   checkout.mutate({
                     ...contact,
                     showtimeId: layout.id,
@@ -179,8 +250,11 @@ export function LiveSeatSelection({ layout }: { layout: ShowtimeLayout }) {
         {checkout.isError && (
           <p className="seat-booking__payment-notice" role="alert">
             {checkout.error instanceof ApiError && checkout.error.code === 'HOLD_REQUIRED'
-              ? 'Thời gian giữ chỗ đã hết. Hãy chọn lại ghế.'
-              : 'Không thể tạo đơn. Kiểm tra thông tin và thử lại.'}
+              ? 'Thời gian giữ chỗ đã hết hoặc lựa chọn ghế đã thay đổi. Hãy kiểm tra lại ghế.'
+              : checkout.error instanceof ApiError &&
+                  checkout.error.code === 'BOOKING_ALREADY_PENDING'
+                ? pendingBookingMessage
+                : 'Không thể tạo đơn. Kiểm tra thông tin và thử lại.'}
           </p>
         )}
       </div>

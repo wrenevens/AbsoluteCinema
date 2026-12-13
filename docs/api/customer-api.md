@@ -1,6 +1,6 @@
 # API tích hợp frontend khách hàng
 
-Web gọi Core tại `VITE_CORE_API_URL`, mặc định là `http://localhost:3000/api/v1`. Core cấu hình origin của web qua `CORS_ORIGIN`. Web và Core cần cùng site để gửi cookie `SameSite=Strict`. API dùng envelope chuẩn, UUID cho ID, số nguyên VND cho tiền và ISO 8601 UTC cho timestamp. Frontend hiển thị giờ theo `Asia/Ho_Chi_Minh`. [Quy ước API](./conventions.md) · [OpenAPI Core](../../services/core/openai.yaml)
+Web gọi Core tại `VITE_CORE_API_URL`, mặc định là `http://localhost:3000/api/v1`. Core cấu hình origin của web qua `CORS_ORIGIN`. Cookie làm mới đăng nhập (`SameSite=Strict`) yêu cầu Web và Core cùng site. API dùng envelope chuẩn, UUID cho ID, số nguyên VND cho tiền và ISO 8601 UTC cho timestamp. Frontend hiển thị giờ theo `Asia/Ho_Chi_Minh`. [Quy ước API](./conventions.md) · [OpenAPI Core](../../services/core/openai.yaml)
 
 ## API đã có
 
@@ -17,8 +17,9 @@ Web gọi Core tại `VITE_CORE_API_URL`, mặc định là `http://localhost:30
 ## API lịch chiếu và ghế
 
 - `GET /showtimes` trả các suất `on_sale` trong tương lai, theo giờ bắt đầu rồi theo ID. Bộ lọc và phân trang theo đặc tả Core.
-- `GET /showtimes/:showtimeId/seats` trả sơ đồ và giá ghế theo định dạng từ Core. Backend dùng `available`, `held` và `sold`. Với `X-Booking-Session` hợp lệ, `heldUntil` cho biết ghế của chính phiên đó để giao diện đánh dấu đã chọn. Trình duyệt làm mới sơ đồ mỗi 5 giây.
+- `GET /showtimes/:showtimeId/seats` trả sơ đồ và giá ghế theo định dạng từ Core. Backend dùng `available`, `held` và `sold`. Với `X-Booking-Session` hợp lệ, `heldUntil` cho biết hạn giữ ghế của phiên đó. Giao diện dùng `serverTime` và `heldUntil` để đếm ngược và làm mới sơ đồ khi hết hạn. Trình duyệt cũng làm mới sơ đồ mỗi 5 giây.
 - `PUT /showtimes/:showtimeId/hold` nhận `{ "seatIds": [...] }` gồm tối đa 8 ghế và header `X-Booking-Session`. Phiên dùng một chuỗi base64url từ 32 byte ngẫu nhiên. Thời gian giữ tối đa 5 phút và kết thúc trước hoặc đúng giờ bắt đầu. Các lần chỉnh lựa chọn giữ nguyên hết hạn của lượt giữ đang có. Xung đột trả `409 SEATS_UNAVAILABLE`.
+- Web lưu mã phiên đặt vé trong cookie của trang để các tab dùng chung một nhóm ghế cho mỗi suất. Nếu phiên hoặc tài khoản đã có đơn chờ thanh toán cho suất đó, Core trả `409 BOOKING_ALREADY_PENDING` khi giữ thêm ghế hoặc tạo đơn mới.
 - `DELETE /showtimes/:showtimeId/hold` nhả ghế của phiên và trả `204`. Core dùng chung khóa hàng suất chiếu khi giữ ghế, checkout và hủy đơn. Ràng buộc duy nhất trên lượt chiếm ghế đang hoạt động ngăn hai đơn chiếm cùng một ghế trên một suất.
 
 ## API tra cứu, lịch sử và hủy vé

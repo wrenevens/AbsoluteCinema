@@ -100,7 +100,7 @@ export const movieListResponseSchema = z
   })
   .meta({ id: 'MovieListResponse' });
 
-const movieSuggestionSchema = movieSchema.pick({ id: true, title: true }).meta({
+const movieSuggestionSchema = movieSchema.pick({ id: true, title: true, posterUrl: true }).meta({
   id: 'MovieSuggestion',
 });
 

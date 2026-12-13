@@ -156,6 +156,29 @@ async function booking(identity = owner, seatId = seats[0]) {
 }
 
 describe('Core payment coordination with production SQL', () => {
+  it('shares a hold and pending-booking limit across authentication states in one browser', async () => {
+    const signedIn = { ...owner, userId: user };
+    const first = await service.hold(showtime, owner, [seats[0]]);
+    const replacement = await service.hold(showtime, signedIn, [seats[1]]);
+    expect(replacement.expiresAt).toBe(first.expiresAt);
+    expect(await db('core.seat_holds').pluck('seat_id')).toEqual([seats[1]]);
+
+    const id = await booking(owner, seats[1]);
+    await expect(service.get(id, signedIn)).rejects.toMatchObject({ status: 404 });
+    for (const identity of [owner, signedIn]) {
+      await expect(service.hold(showtime, identity, [seats[0]])).rejects.toMatchObject({
+        code: 'BOOKING_ALREADY_PENDING',
+      });
+    }
+    await expect(service.hold(showtime, other, [seats[0]])).resolves.toMatchObject({
+      seatIds: [seats[0]],
+    });
+    await service.cancel(id, owner);
+    await expect(service.hold(showtime, owner, [seats[1]])).resolves.toMatchObject({
+      seatIds: [seats[1]],
+    });
+  });
+
   it('creates an asynchronous guest payment outside locks and withholds ticket until confirmation', async () => {
     const id = await booking();
     const pending = await service.pay(id, owner);
