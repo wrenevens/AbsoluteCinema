@@ -16,7 +16,6 @@ import { ApiError, errorHandler } from './http/errors.js';
 import { createRateLimiter } from './http/rate-limit.js';
 import { ok } from './http/responses.js';
 import { createAuthenticate } from './middleware/auth.js';
-import { createMockAuthMailer, createSmtpAuthMailer } from './modules/auth/auth.mailer.js';
 import { createAuthRepository } from './modules/auth/auth.repository.js';
 import { createAuthRouter } from './modules/auth/auth.router.js';
 import { createAuthService } from './modules/auth/auth.service.js';
@@ -88,7 +87,7 @@ export function createApp(bankPayments?: PaymentCoordinator): express.Express {
     audience: config.auth.audience,
     accessTtlSeconds: config.auth.accessTtlSeconds,
   });
-  const authRepo = createAuthRepository(db);
+  const authRepo = createAuthRepository(db, config.notification.secret);
   const authenticate = createAuthenticate(async (token) => {
     const claims = await tokens.verifyAccessToken(token);
     if (claims.role === 'customer') return claims;
@@ -102,13 +101,11 @@ export function createApp(bankPayments?: PaymentCoordinator): express.Express {
     }
     return { ...claims, cinemaId: account.cinemaId };
   });
-  const mailer =
-    config.mailDriver === 'mock' ? createMockAuthMailer(logger) : createSmtpAuthMailer(config.smtp);
 
   const authService = createAuthService({
     repo: authRepo,
     tokens,
-    mailer,
+    queueEmails: true,
     appBaseUrl: config.auth.appBaseUrl,
     refreshTtlSeconds: config.auth.refreshTtlSeconds,
     onMailError: (err, kind) => {

@@ -352,3 +352,13 @@ address from the default `http://localhost:3000/api/v1`.
 
 See [Admin integration](ADMIN_INTEGRATION.md) for the local walkthrough and the
 [admin API mapping](docs/api/admin-api.md) for connected and pending screens.
+
+## Transactional Notification service
+
+Core now queues account, payment, ticket, cancellation and refund emails in its
+own durable outbox; Notification owns templates, QR generation and provider access.
+Run Core migrations before starting the new dispatcher. Notification never reads
+Core SQL. See services/notification/README.md and docs/api/notification-api.md.
+Compose uses Mailpit; npm run dev:bank starts Core, Notification and the SPA with
+hosted Payment. Provider credentials are never frontend variables. Gmail SMTP
+requires a host that permits SMTP; Render Free supports the Gmail HTTPS adapter.

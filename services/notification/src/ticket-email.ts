@@ -5,8 +5,9 @@ import QRCode from 'qrcode';
 import { z } from 'zod';
 import { formatTicketQr } from '../../shared/ticket-format.js';
 import { ApiError } from './http/errors.js';
+import { emailLayout } from './email-layout.js';
 
-const ticketSchema = z
+export const ticketSchema = z
   .strictObject({
     bookingId: z.uuid(),
     to: z.email().max(254),
@@ -36,17 +37,12 @@ const dateFormat = new Intl.DateTimeFormat('vi-VN', {
   timeStyle: 'short',
   timeZone: 'Asia/Ho_Chi_Minh',
 });
-const escapes: Record<string, string> = {
-  '&': '&amp;',
-  '<': '&lt;',
-  '>': '&gt;',
-  '"': '&quot;',
-  "'": '&#39;',
-};
-const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (char) => escapes[char]);
 const digest = (value: string) => createHash('sha256').update(value, 'utf8').digest();
 
-async function message(data: z.infer<typeof ticketSchema>, from: string): Promise<SendMailOptions> {
+export async function renderTicketEmail(
+  data: z.infer<typeof ticketSchema>,
+  from: string,
+): Promise<SendMailOptions> {
   const when = dateFormat.format(new Date(data.startsAt));
   const seats = data.seats.map(({ rowNo, colNo }) => `Hàng ${rowNo}, ghế ${colNo}`).join(' · ');
   const qrText = formatTicketQr(data, data.qrToken);
@@ -65,10 +61,16 @@ async function message(data: z.infer<typeof ticketSchema>, from: string): Promis
     to: data.to,
     subject: `Vé Absolute Cinema · ${data.bookingCode}`,
     messageId: `<ticket.${data.bookingId}@absolute-cinema.local>`,
+    disableFileAccess: true,
+    disableUrlAccess: true,
     text: lines.join('\n'),
-    html:
-      lines.map((line) => `<p>${escapeHtml(line)}</p>`).join('') +
-      '<img src="cid:cinema-ticket-qr" alt="Mã QR soát vé" width="280" height="280">',
+    html: emailLayout({
+      heading: lines[0],
+      lines,
+      qr: { cid: 'cinema-ticket-qr', label: 'Mã QR soát vé' },
+      positive: true,
+      pending: false,
+    }),
     attachments: [
       {
         filename: 've-qr.png',
@@ -96,7 +98,7 @@ export function createTicketEmailRouter(
     const parsed = ticketSchema.safeParse(req.body);
     if (!parsed.success) throw new ApiError(422, 'VALIDATION_ERROR', 'Invalid ticket details.');
     try {
-      const mail = await message(parsed.data, from);
+      const mail = await renderTicketEmail(parsed.data, from);
       const result = await transport.sendMail(mail);
       if (result.accepted?.length !== 1) throw new Error('Recipient was rejected.');
     } catch {

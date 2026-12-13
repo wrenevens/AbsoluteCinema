@@ -105,13 +105,10 @@ services:
       PAYMENT_INTERNAL_URL: http://payment:3001
       SERVICE_API_KEY: ${SERVICE_API_KEY}
       NOTIFICATION_INTERNAL_URL: http://notification:3002
+      NOTIFICATION_OUTBOX_SECRET: ${NOTIFICATION_OUTBOX_SECRET:-${JWT_ACCESS_SECRET}}
       NOTIFICATION_API_KEY: ${NOTIFICATION_API_KEY:-${SERVICE_API_KEY}}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
       APP_BASE_URL: ${APP_BASE_URL:-http://localhost:5173}
-      MAIL_DRIVER: ${MAIL_DRIVER:-smtp}
-      SMTP_HOST: mailpit
-      SMTP_PORT: 1025
-      MAIL_FROM: ${MAIL_FROM:-no-reply@cinema.local}
       CORE_DB_HOST: postgres
       CORE_DB_PORT: 5432
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET}
@@ -180,6 +177,11 @@ services:
       <<: *backend-env
       NOTIFICATION_PORT: 3002
       NOTIFICATION_API_KEY: ${NOTIFICATION_API_KEY:-${SERVICE_API_KEY}}
+      EMAIL_PROVIDER: smtp
+      SMTP_SECURE: 'false'
+      SMTP_REQUIRE_TLS: 'false'
+      NOTIFICATION_LINK_ORIGINS: ${NOTIFICATION_LINK_ORIGINS:-http://localhost:5173}
+      NOTIFICATION_PAYMENT_ORIGINS: ${NOTIFICATION_PAYMENT_ORIGINS:-https://ap-bank.vercel.app}
       SMTP_HOST: mailpit
       SMTP_PORT: 1025
       MAIL_FROM: ${MAIL_FROM:-no-reply@cinema.local}
