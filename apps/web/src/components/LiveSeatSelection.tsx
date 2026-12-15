@@ -6,6 +6,7 @@ import type { ShowtimeLayout } from '../customer/api/showtimes';
 import { profileQuery } from '../features/auth/session';
 import { useBookingDraft } from '../features/booking/bookingDraftContext';
 import { bookingCombosQuery, comboSelection } from '../features/booking/combos';
+import { formatCountdown, useCountdown } from '../features/booking/countdown';
 import { formatBookingPrice, movieShowtimesPath } from '../features/booking/preview';
 import { useSeatHold } from '../features/booking/seatHold';
 import { showtimeSeats, toBookingShowtime } from '../features/booking/showtimes';
@@ -20,32 +21,6 @@ import { SeatGrid } from './SeatGrid';
 
 const pendingBookingMessage =
   'Suất chiếu này có đơn đang chờ thanh toán. Hãy hoàn tất hoặc hủy đơn trước khi chọn thêm ghế.';
-
-function useHoldCountdown(deadline: number | null, receivedAt: number) {
-  const [now, setNow] = useState(Date.now);
-
-  useEffect(() => {
-    if (deadline === null) return;
-    let timeout: number;
-    const tick = () => {
-      window.clearTimeout(timeout);
-      const currentTime = Date.now();
-      setNow(currentTime);
-      const remaining = deadline - currentTime;
-      if (remaining > 0) timeout = window.setTimeout(tick, remaining % 1_000 || 1_000);
-    };
-    tick();
-    document.addEventListener('visibilitychange', tick);
-    return () => {
-      window.clearTimeout(timeout);
-      document.removeEventListener('visibilitychange', tick);
-    };
-  }, [deadline]);
-
-  return deadline === null
-    ? null
-    : Math.max(0, Math.ceil((deadline - Math.max(now, receivedAt)) / 1_000));
-}
 
 export function LiveSeatSelection({
   layout,
@@ -94,7 +69,7 @@ export function LiveSeatSelection({
   const snapshotTime = Date.parse(layout.serverTime ?? '');
   const serverTime = Number.isFinite(snapshotTime) ? snapshotTime : receivedAt;
   const deadline = nextExpiry === null ? null : receivedAt + nextExpiry - serverTime;
-  const remainingSeconds = useHoldCountdown(deadline, receivedAt);
+  const remainingSeconds = useCountdown(deadline, receivedAt);
   const hasActiveHold = remainingSeconds !== null && remainingSeconds > 0;
   const reachedDeadline = remainingSeconds === 0;
   const lastExpiry = useRef<number | null>(null);
@@ -136,10 +111,7 @@ export function LiveSeatSelection({
         {hasActiveHold && (
           <p className="seat-booking__timer" role="timer" aria-label="Thời gian giữ ghế còn lại">
             Giữ ghế còn{' '}
-            <time dateTime={`PT${remainingSeconds}S`}>
-              {String(Math.floor(remainingSeconds / 60)).padStart(2, '0')}:
-              {String(remainingSeconds % 60).padStart(2, '0')}
-            </time>
+            <time dateTime={`PT${remainingSeconds}S`}>{formatCountdown(remainingSeconds)}</time>
           </p>
         )}
         <p role="status" className={showExpiry ? 'seat-booking__hold-expired' : 'cinema-sr-only'}>

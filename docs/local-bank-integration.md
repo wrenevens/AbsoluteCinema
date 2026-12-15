@@ -46,5 +46,7 @@ Local setup in this workspace has PostgreSQL 17.12 and seeded Core demo data.
 The database listens only on 127.0.0.1:5432. Start/stop it with work/local-postgres/
 pgsql/bin/pg_ctl.exe and its work/local-postgres/data directory in the parent workspace.
 
-Notification delivery is separate from payment mode. Compose uses local
-Notification with Mailpit by default; changing payment mode does not enable Gmail.
+Compose uses local Notification with Mailpit by default. To use hosted
+Notification, set `NOTIFICATION_INTERNAL_URL` to its HTTPS base URL and
+`NOTIFICATION_API_KEY` to the key configured for that service. Recreate Core
+with the command above to apply the settings.

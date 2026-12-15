@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
-import { buildCheckInCode } from '../services/shared/check-in-code';
 import {
   adminEmail,
   adminPassword,
@@ -242,6 +241,7 @@ test('manager opens sales, staff checks in an attendee and manager completes the
   try {
     await guest.goto(`/booking/${showtime}`);
     const booking = await buyTicket(guest, `ops-${tag()}@example.test`);
+    const ticketImage = await guest.locator('.booking-ticket__qr svg').screenshot();
     const staff = await browser.newPage();
     const secondStaff = await browser.newPage();
     try {
@@ -260,7 +260,6 @@ test('manager opens sales, staff checks in an attendee and manager completes the
       await expect(staff.getByRole('heading', { name: 'Soát vé', exact: true })).toBeVisible();
       const screening = staff.getByRole('combobox', { name: 'Suất chiếu', exact: true });
       await expect(screening).toHaveValue('');
-      const qr = buildCheckInCode(showtime, booking.qrToken);
       const legacyQr = `abscinema:check-in:${showtime}:${booking.qrToken}`;
       const colleague = await registerCustomer(secondStaff, request);
       const { accessToken: adminToken } = await apiData<{ accessToken: string }>(
@@ -279,18 +278,26 @@ test('manager opens sales, staff checks in an attendee and manager completes the
         .getByRole('combobox', { name: 'Suất chiếu', exact: true })
         .selectOption(showtime);
       const operators = [staff, secondStaff];
-      await Promise.all([
-        staff.getByLabel('Nội dung QR').fill(qr),
-        secondStaff.getByLabel('Nội dung QR').fill(legacyQr),
-      ]);
+      await secondStaff.getByLabel('Nội dung QR').fill(legacyQr);
+      const waitForScan = (operator: Page) =>
+        operator.waitForResponse(
+          (candidate) =>
+            candidate.request().method() === 'POST' &&
+            candidate.url() === `${coreURL}/cinemas/${cinema}/showtimes/${showtime}/check-in`,
+        );
       const scans = await Promise.all(
         operators.map(async (operator) => {
-          const response = operator.waitForResponse(
-            (candidate) =>
-              candidate.request().method() === 'POST' &&
-              candidate.url() === `${coreURL}/cinemas/${cinema}/showtimes/${showtime}/check-in`,
-          );
-          await operator.getByRole('button', { name: 'Xác nhận soát vé' }).click();
+          const response = waitForScan(operator);
+          if (operator === staff) {
+            await operator.evaluate((base64) => {
+              const bytes = Uint8Array.from(atob(base64), (byte) => byte.charCodeAt(0));
+              const clipboardData = new DataTransfer();
+              clipboardData.items.add(new File([bytes], 'ticket.png', { type: 'image/png' }));
+              document.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true }));
+            }, ticketImage.toString('base64'));
+          } else {
+            await operator.getByRole('button', { name: 'Xác nhận soát vé' }).click();
+          }
           return apiData<{ alreadyCheckedIn: boolean; checkedInAt: string; bookingId: string }>(
             await response,
           );
@@ -311,6 +318,16 @@ test('manager opens sales, staff checks in an attendee and manager completes the
           ).toBeVisible(),
         ),
       );
+      const repeatedScan = waitForScan(staff);
+      await staff.getByLabel('Ảnh mã QR').setInputFiles({
+        name: 'ticket.png',
+        mimeType: 'image/png',
+        buffer: ticketImage,
+      });
+      expect(await apiData(await repeatedScan)).toMatchObject({
+        alreadyCheckedIn: true,
+        checkedInAt: scans[0].checkedInAt,
+      });
       const roster = staff.getByRole('main').getByRole('link', { name: 'Danh sách vé' });
       await expect(screening).toHaveValue('');
       await expect(roster).toHaveAttribute(

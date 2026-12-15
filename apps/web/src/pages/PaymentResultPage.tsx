@@ -1,12 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ticket } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
+import { useEffect } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { BookingTicketView } from '../components/BookingTicketView';
 import { CatalogStatus } from '../components/CatalogStatus';
 import { PaymentSuccess } from '../components/PaymentSuccess';
 import { customerBookingsApi, isGuestBooking } from '../customer/api/bookings';
 import { profileQuery } from '../features/auth/session';
+import { formatCountdown, useCountdown } from '../features/booking/countdown';
 import type { PaymentReceipt } from '../features/booking/paymentResult';
 import {
   bookingDetail,
@@ -79,11 +81,36 @@ function BookingResult({ id }: { id: string }) {
   const pay = useMutation({
     mutationFn: () => customerBookingsApi.pay(id),
     onSuccess: () => client.invalidateQueries({ queryKey: ticketQueryKey }),
+    onError: (error) => {
+      if (error instanceof ApiError && error.code === 'CHECKOUT_EXPIRED') {
+        return client.invalidateQueries({ queryKey: ticketQueryKey });
+      }
+    },
   });
   const canLoadTicket = guest || Boolean(profile.data);
-  const ticket = canLoadTicket && result.isSuccess ? result.data : undefined;
+  const ticket = canLoadTicket ? result.data : undefined;
   const bankMode = ticket?.paymentMethod === 'ap-bank';
-  const bankQr = ticket?.paymentStatus === 'pending' ? ticket.payment?.qr : null;
+  const awaitingPayment = ticket?.ticketStatus === 'pending' && ticket.paymentStatus === 'pending';
+  const reconciling = ticket?.paymentStatus === 'reconciling';
+  const expiry = Date.parse(ticket?.expiresAt ?? '');
+  const serverTime = Date.parse(ticket?.serverTime ?? '');
+  const deadline =
+    (awaitingPayment || reconciling) && Number.isFinite(expiry) && Number.isFinite(serverTime)
+      ? result.dataUpdatedAt + expiry - serverTime
+      : null;
+  const remainingSeconds = useCountdown(deadline, result.dataUpdatedAt);
+  const deadlineReached = remainingSeconds === 0;
+  const canPay = awaitingPayment && !deadlineReached;
+  const bankQr = canPay ? ticket.payment?.qr : null;
+  const paymentExpired =
+    deadlineReached || (ticket?.ticketStatus === 'expired' && ticket.paymentStatus !== 'paid');
+  const checkingPayment =
+    reconciling || (deadlineReached && (pay.isPending || Boolean(ticket?.payment)));
+  const { refetch } = result;
+
+  useEffect(() => {
+    if (awaitingPayment && deadlineReached) void refetch({ cancelRefetch: false });
+  }, [awaitingPayment, deadlineReached, refetch]);
 
   if (!guest && profile.data === null) {
     return <GuestBookingResult returnTo={location.pathname + location.search} />;
@@ -113,6 +140,31 @@ function BookingResult({ id }: { id: string }) {
           retry={() => void result.refetch()}
         />
       )}
+      {canPay && remainingSeconds !== null && (
+        <p className="payment-deadline" role="timer" aria-label="Thời gian thanh toán còn lại">
+          Thời gian thanh toán còn lại
+          <time dateTime={`PT${remainingSeconds}S`}>{formatCountdown(remainingSeconds)}</time>
+        </p>
+      )}
+      {(paymentExpired || checkingPayment) && (
+        <div className="payment-deadline" data-expired={paymentExpired || undefined}>
+          <div role="status">
+            {paymentExpired && <strong>Đã hết thời gian thanh toán.</strong>}
+            <p>
+              {checkingPayment
+                ? ticket?.payment?.cancelRequested
+                  ? 'Đang xác minh yêu cầu hủy với AP Bank.'
+                  : 'Đang kiểm tra kết quả thanh toán. Trang này sẽ tự cập nhật.'
+                : 'Vui lòng chọn suất chiếu để đặt vé lại.'}
+            </p>
+          </div>
+          {paymentExpired && !checkingPayment && (
+            <Link className="cinema-control" to="/showtimes">
+              Chọn suất chiếu
+            </Link>
+          )}
+        </div>
+      )}
       {ticket && (
         <BookingTicketView
           ticket={ticket}
@@ -124,14 +176,7 @@ function BookingResult({ id }: { id: string }) {
           }
         />
       )}
-      {ticket?.paymentStatus === 'reconciling' && (
-        <p className="payment-bank" role="status">
-          {ticket.payment?.cancelRequested
-            ? 'Đang xác minh yêu cầu hủy với AP Bank.'
-            : 'Đang đối soát với AP Bank. Kết quả sẽ tự cập nhật.'}
-        </p>
-      )}
-      {ticket?.paymentStatus === 'pending' && ticket.ticketStatus === 'pending' && bankQr && (
+      {canPay && bankQr && (
         <section className="payment-bank" aria-label="Thanh toán qua AP Bank">
           <QRCodeSVG
             value={bankQr.bankUrl}
@@ -144,19 +189,24 @@ function BookingResult({ id }: { id: string }) {
             href={bankQr.bankUrl}
             target="_blank"
             rel="noreferrer"
+            onClick={(event) => {
+              if (deadline !== null && Date.now() >= deadline) event.preventDefault();
+            }}
           >
             Mở AP Bank để thanh toán
           </a>
           <p role="status">Trang này sẽ tự cập nhật khi AP Bank xác nhận.</p>
         </section>
       )}
-      {ticket?.paymentStatus === 'pending' && ticket.ticketStatus === 'pending' && !bankQr && (
+      {canPay && !bankQr && (
         <div className="ticket-actions">
           <button
             className="cinema-control cinema-control--primary"
             type="button"
             disabled={pay.isPending || (bankMode && Boolean(ticket.payment))}
-            onClick={() => pay.mutate()}
+            onClick={() => {
+              if (deadline === null || Date.now() < deadline) pay.mutate();
+            }}
           >
             {bankMode
               ? pay.isPending || ticket.payment
