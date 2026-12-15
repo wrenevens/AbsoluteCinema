@@ -158,6 +158,28 @@ async function booking(identity = owner, seatId = seats[0]) {
 }
 
 describe('Core payment coordination with production SQL', () => {
+  it('allows ten minutes after checkout, then rejects payment and makes the seat available', async () => {
+    const id = await booking();
+    const row = await db('core.bookings').where({ id }).first('created_at', 'hold_expires_at');
+    expect(row.hold_expires_at.getTime() - row.created_at.getTime()).toBe(600_000);
+    await expect(service.get(id, owner)).resolves.toMatchObject({
+      expiresAt: row.hold_expires_at.toISOString(),
+      paymentStatus: 'pending',
+    });
+
+    await db('core.bookings')
+      .where({ id })
+      .update({
+        created_at: db.raw("clock_timestamp() - interval '11 minutes'"),
+        hold_expires_at: db.raw("clock_timestamp() - interval '1 minute'"),
+      });
+    await expect(service.pay(id, owner)).rejects.toMatchObject({ code: 'CHECKOUT_EXPIRED' });
+    await expect(service.get(id, owner)).resolves.toMatchObject({ ticketStatus: 'expired' });
+    await expect(service.hold(showtime, other, [seats[0]])).resolves.toMatchObject({
+      seatIds: [seats[0]],
+    });
+  });
+
   it('shares a hold and pending-booking limit across authentication states in one browser', async () => {
     const signedIn = { ...owner, userId: user };
     const first = await service.hold(showtime, owner, [seats[0]]);

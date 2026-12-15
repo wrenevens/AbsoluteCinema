@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { QRCodeSVG } from 'qrcode.react';
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import {
   customerBookingsApi,
   type BookingTicket,
@@ -104,6 +104,44 @@ function CancelTicket({ onCancel }: { onCancel: () => Promise<void> }) {
   );
 }
 
+function CopyQrImage({ value }: { value: string }) {
+  const [feedback, setFeedback] = useState('');
+
+  async function copy() {
+    try {
+      if (!navigator.clipboard?.write || typeof ClipboardItem === 'undefined') {
+        throw new Error('Clipboard images are unavailable.');
+      }
+      const image = import('qrcode')
+        .then(({ toCanvas }) =>
+          toCanvas(value, { width: 420, margin: 4, errorCorrectionLevel: 'M' }),
+        )
+        .then(
+          (canvas) =>
+            new Promise<Blob>((resolve, reject) => {
+              canvas.toBlob((blob) => {
+                if (blob) resolve(blob);
+                else reject(new Error('Cannot create the QR image.'));
+              }, 'image/png');
+            }),
+        );
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': image })]);
+      setFeedback('Đã sao chép ảnh QR.');
+    } catch {
+      setFeedback('Không sao chép được ảnh. Bạn có thể chụp riêng mã QR để dán.');
+    }
+  }
+
+  return (
+    <>
+      <button className="cinema-control" type="button" onClick={() => void copy()}>
+        Sao chép ảnh QR
+      </button>
+      <p role="status">{feedback}</p>
+    </>
+  );
+}
+
 export function BookingTicketView({
   ticket,
   receivedAt,
@@ -124,7 +162,9 @@ export function BookingTicketView({
   );
   const status = ticketStatusAt(ticket, ended ? end : Date.parse(ticket.serverTime));
   const bookingCode = ticket.paymentStatus === 'paid' ? ticket.bookingCode : null;
-  const showQr = bookingCode && status === 'valid';
+  const qrText =
+    bookingCode && status === 'valid' ? ticketQrText({ ...ticket, bookingCode }) : null;
+  const canCopyQr = 'qrToken' in ticket && ticket.qrToken && ticket.showtimeId;
   const cancel =
     onCancel ??
     ('id' in ticket
@@ -214,10 +254,10 @@ export function BookingTicketView({
           </div>
         )}
       </dl>
-      {showQr && (
+      {qrText && (
         <figure className="booking-ticket__qr">
           <QRCodeSVG
-            value={ticketQrText({ ...ticket, bookingCode })}
+            value={qrText}
             size={220}
             level="M"
             marginSize={4}
@@ -232,10 +272,11 @@ export function BookingTicketView({
         <dt>Tổng tiền</dt>
         <dd>{formatBookingPrice(ticket.totalAmount)}</dd>
       </dl>
-      {(canCancel || showQr) && (
+      {(canCancel || qrText) && (
         <div className="ticket-actions booking-ticket__actions">
           {canCancel && cancel && <CancelTicket onCancel={cancel} />}
-          {showQr && (
+          {qrText && canCopyQr && <CopyQrImage value={qrText} />}
+          {qrText && (
             <button type="button" className="cinema-control" onClick={print}>
               In vé
             </button>

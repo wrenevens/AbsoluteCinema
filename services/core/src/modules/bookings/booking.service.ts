@@ -14,6 +14,7 @@ import { unsettledPaymentStatuses } from './bank-payment.schemas.js';
 import { cancellationDeadline, readBookingPolicy } from './policy.js';
 
 const holdMinutes = 5;
+const paymentMinutes = 10;
 const codeAlphabet = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 
 type Owner = { userId: string | null; sessionHash: string };
@@ -256,8 +257,7 @@ export function createBookingService(
         const held = await sessionHolds(trx, showtime.id, owner)
           .whereRaw('user_id IS NOT DISTINCT FROM ?::uuid', [owner.userId])
           .whereIn('seat_id', input.seatIds)
-          .orderBy('expires_at')
-          .select<{ expires_at: Date }[]>('expires_at');
+          .select('seat_id');
         if (held.length !== input.seatIds.length)
           throw conflict('HOLD_REQUIRED', 'Hold these seats before checkout.');
 
@@ -300,7 +300,12 @@ export function createBookingService(
             contact_phone: input.contactPhone ?? null,
             status: 'pending',
             total_amount: total,
-            hold_expires_at: held[0].expires_at,
+            hold_expires_at: new Date(
+              Math.min(
+                showtime.start_time.getTime(),
+                showtime.now.getTime() + paymentMinutes * 60_000,
+              ),
+            ),
             created_at: showtime.now,
             idempotency_key: key,
             request_hash: requestHash,

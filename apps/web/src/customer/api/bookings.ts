@@ -14,6 +14,7 @@ export interface BookingTicket {
   startsAt: string;
   endsAt: string;
   serverTime: string;
+  expiresAt?: string;
   totalAmount: number;
   ticketStatus: 'pending' | 'valid' | 'expired' | 'cancelled';
   paymentStatus: 'pending' | 'paid' | 'unconfirmed' | 'reconciling';
