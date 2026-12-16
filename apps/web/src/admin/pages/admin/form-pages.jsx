@@ -6,6 +6,7 @@ import { useAdminCatalog } from '@/admin/api/catalog-context';
 import { refreshCatalog } from '@/admin/api/catalog-queries';
 import { FormField } from '@/admin/components/forms/form-field';
 import { FormDialog } from '@/admin/components/forms/form-dialog';
+import { GenrePicker } from '@/admin/components/forms/genre-picker';
 import { Input, Select } from '@/admin/components/ui/input';
 import { Textarea } from '@/admin/components/ui/textarea';
 import { useToast } from '@/admin/components/feedback/toast';
@@ -133,9 +134,19 @@ export function AdminFormFields({ fields, record, errors = {}, register, disable
         className={wide ? 'sm:col-span-2' : undefined}
         error={errors[name]}
       >
-        {options ? (
-          <Select {...inputProps} multiple={multiple} className={multiple ? 'h-28' : undefined}>
-            {!multiple && <option value="">{attrs.required ? 'Chọn…' : 'Chưa cập nhật'}</option>}
+        {multiple ? (
+          <GenrePicker
+            id={id}
+            name={name}
+            label={label}
+            options={options}
+            defaultValue={defaultValue}
+            disabled={inputProps.disabled}
+            aria-invalid={Boolean(errors[name])}
+          />
+        ) : options ? (
+          <Select {...inputProps}>
+            <option value="">{attrs.required ? 'Chọn…' : 'Chưa cập nhật'}</option>
             {options.map(([value, text]) => (
               <option key={value} value={value}>
                 {text}
@@ -175,6 +186,9 @@ function useCatalogForm(domain, record) {
 
   async function save(form) {
     const input = readFormFields(fields, form);
+    if (fields.some((field) => field.required && field.multiple && !input[field.name]?.length)) {
+      throw new Error('Vui lòng chọn ít nhất một thể loại.');
+    }
     if (fields.some((field) => field.required && input[field.name] === '')) {
       throw new Error('Vui lòng điền đầy đủ các trường bắt buộc.');
     }
