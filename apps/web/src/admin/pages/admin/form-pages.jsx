@@ -6,6 +6,11 @@ import { useAdminCatalog } from '@/admin/api/catalog-context';
 import { refreshCatalog } from '@/admin/api/catalog-queries';
 import { FormField } from '@/admin/components/forms/form-field';
 import { FormDialog } from '@/admin/components/forms/form-dialog';
+import {
+  MAX_POSTER_BYTES,
+  POSTER_SIZE_ERROR,
+  PosterFilePicker,
+} from '@/admin/components/forms/poster-file-picker';
 import { Input, Select } from '@/admin/components/ui/input';
 import { Textarea } from '@/admin/components/ui/textarea';
 import { useToast } from '@/admin/components/feedback/toast';
@@ -43,14 +48,8 @@ const configs = {
       },
       { name: 'language', label: 'Ngôn ngữ', maxLength: 50 },
       { name: 'image', label: 'Đường dẫn poster', maxLength: 2048 },
-      {
-        name: 'posterFile',
-        label: 'Tải ảnh poster',
-        type: 'file',
-        accept: 'image/jpeg,image/png,image/webp',
-        hint: 'JPG, PNG hoặc WebP, tối đa 5 MB. Ảnh đã chọn sẽ được dùng khi lưu phim.',
-      },
       { name: 'trailer', label: 'Đường dẫn trailer', maxLength: 2048 },
+      { name: 'posterFile', label: 'Tải ảnh poster', type: 'file' },
       { name: 'description', label: 'Mô tả', type: 'textarea', wide: true },
     ],
   },
@@ -121,18 +120,18 @@ const configs = {
 
 export function AdminFormFields({ fields, record, errors = {}, register, disabled }) {
   const formId = useId();
-  return fields.map(({ label, name, options, multiple, type, initial, wide, hint, ...attrs }) => {
+  return fields.map(({ label, name, options, multiple, type, initial, wide, ...attrs }) => {
     const id = `${formId}-${name}`;
+    if (type === 'file') {
+      return <PosterFilePicker key={name} id={id} name={name} label={label} disabled={disabled} />;
+    }
     const defaultValue = record?.[name] ?? initial ?? (multiple ? [] : '');
     const inputProps = {
       id,
       ...attrs,
-      ...(register
-        ? register(name)
-        : { name, defaultValue: type === 'file' ? undefined : defaultValue }),
+      ...(register ? register(name) : { name, defaultValue }),
       disabled: disabled || attrs.disabled,
       'aria-invalid': Boolean(errors[name]),
-      'aria-describedby': hint ? `${id}-hint` : undefined,
     };
     return (
       <FormField
@@ -155,14 +154,7 @@ export function AdminFormFields({ fields, record, errors = {}, register, disable
         ) : type === 'textarea' ? (
           <Textarea {...inputProps} />
         ) : (
-          <>
-            <Input {...inputProps} type={type} />
-            {hint && (
-              <p id={`${id}-hint`} className="text-xs text-muted-foreground">
-                {hint}
-              </p>
-            )}
-          </>
+          <Input {...inputProps} type={type} />
         )}
       </FormField>
     );
@@ -199,8 +191,8 @@ function useCatalogForm(domain, record) {
     if (fields.some((field) => field.required && input[field.name] === '')) {
       throw new Error('Vui lòng điền đầy đủ các trường bắt buộc.');
     }
-    if (input.posterFile?.size > 5 * 1024 * 1024) {
-      throw new Error('Ảnh poster phải có dung lượng tối đa 5 MB.');
+    if (input.posterFile?.size > MAX_POSTER_BYTES) {
+      throw new Error(POSTER_SIZE_ERROR);
     }
     try {
       if (record) await adminApi[domain].update(record.id, input);
@@ -208,7 +200,7 @@ function useCatalogForm(domain, record) {
     } catch (error) {
       const message = {
         INVALID_POSTER: 'Vui lòng chọn ảnh JPG, PNG hoặc WebP hợp lệ.',
-        POSTER_TOO_LARGE: 'Ảnh poster phải có dung lượng tối đa 5 MB.',
+        POSTER_TOO_LARGE: POSTER_SIZE_ERROR,
         POSTER_UPLOAD_FAILED: 'Không tải được ảnh poster. Vui lòng thử lại.',
         POSTER_UPLOAD_UNAVAILABLE: 'Tính năng tải ảnh poster hiện chưa được cấu hình.',
       }[error.code];
