@@ -16,6 +16,29 @@ export function fromVietnamDateTime(value) {
   return new Date(`${value}+07:00`).toISOString();
 }
 
+export function formatShowtimeDate(date) {
+  const [year, month, day] = date.split('-');
+  return `${day}/${month}/${year.padStart(4, '0')}`;
+}
+
+export function formatShowtimeInput(local) {
+  const [date, time] = local.split('T');
+  return `${formatShowtimeDate(date)} ${time}`;
+}
+
+export function parseShowtimeDate(value) {
+  const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value);
+  if (!match) return '';
+  const [, day, month, year] = match;
+  return `${year}-${month}-${day}`;
+}
+
+export function parseShowtimeInput(value) {
+  const [date, time, ...extra] = value.trim().split(/\s+/);
+  const isoDate = parseShowtimeDate(date);
+  return isoDate && time && !extra.length ? `${isoDate}T${time}` : '';
+}
+
 export const showtimeStatuses = {
   draft: 'Bản nháp',
   scheduled: 'Đã lên lịch',

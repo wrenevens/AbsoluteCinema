@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useForm } from 'react-hook-form';
+import { Controller, useForm } from 'react-hook-form';
 import { Link, useLoaderData, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { z } from 'zod';
 import { request, requestPage } from '@/admin/api/http-client';
@@ -12,13 +12,16 @@ import { PERMISSIONS } from '@/admin/app/permissions';
 import { DataTable } from '@/admin/components/data-table/data-table';
 import { Pagination } from '@/admin/components/list/pagination';
 import { useToast } from '@/admin/components/feedback/toast';
+import { ShowtimeDateTimeField } from '@/admin/components/forms/showtime-date-time-field';
 import { Button } from '@/admin/components/ui/button';
 import { YearCalendar, todayInCinema } from '@/components/YearCalendar';
 import { formatDate, formatTime } from '@/admin/lib/format';
 import { applyFormErrors } from '@/admin/lib/form-errors';
 import {
+  formatShowtimeInput,
   fromVietnamDateTime,
   nextShowtimeStatus,
+  parseShowtimeInput,
   showtimeCollection,
   showtimeSaveError,
   showtimeStatuses,
@@ -275,14 +278,19 @@ export function ShowtimeFormPage() {
 
 const formats = ['2D', '3D', 'IMAX'];
 const localDateTime = (message) =>
-  z.iso
-    .datetime({ local: true, precision: -1, error: message })
-    .refine((value) => value.length === 16 && !value.startsWith('0000'), { message });
+  z
+    .string()
+    .transform(parseShowtimeInput)
+    .pipe(
+      z.iso
+        .datetime({ local: true, precision: -1, error: message })
+        .refine((value) => value.length === 16 && !value.startsWith('0000'), { message }),
+    );
 const showtimeFields = z.strictObject({
   auditoriumId: z.uuid({ error: 'Chọn phòng chiếu.' }),
   movieId: z.uuid({ error: 'Chọn phim.' }),
-  startsAt: localDateTime('Nhập giờ bắt đầu hợp lệ.'),
-  endsAt: localDateTime('Nhập giờ kết thúc hợp lệ.'),
+  startsAt: localDateTime('Nhập ngày giờ bắt đầu theo dd/MM/yyyy HH:mm.'),
+  endsAt: localDateTime('Nhập ngày giờ kết thúc theo dd/MM/yyyy HH:mm.'),
   format: z.enum(formats, { error: 'Chọn định dạng chiếu.' }),
 });
 
@@ -295,25 +303,28 @@ function ShowtimeForm({ record, initialCinema }) {
   const values = {
     auditoriumId: record?.auditoriumId ?? '',
     movieId: record?.movieId ?? '',
-    startsAt: record ? toVietnamDateTime(record.startsAt) : '',
-    endsAt: record ? toVietnamDateTime(record.endsAt) : '',
+    startsAt: record ? formatShowtimeInput(toVietnamDateTime(record.startsAt)) : '',
+    endsAt: record ? formatShowtimeInput(toVietnamDateTime(record.endsAt)) : '',
     format: record?.format ?? '2D',
   };
   const schedule = showtimeFields
     .transform((data) => ({
       ...data,
       startsAt:
-        record && data.startsAt === values.startsAt
+        record && data.startsAt === parseShowtimeInput(values.startsAt)
           ? record.startsAt
           : fromVietnamDateTime(data.startsAt),
       endsAt:
-        record && data.endsAt === values.endsAt ? record.endsAt : fromVietnamDateTime(data.endsAt),
+        record && data.endsAt === parseShowtimeInput(values.endsAt)
+          ? record.endsAt
+          : fromVietnamDateTime(data.endsAt),
     }))
     .refine(({ startsAt, endsAt }) => Date.parse(endsAt) > Date.parse(startsAt), {
       path: ['endsAt'],
       message: 'Giờ kết thúc phải sau giờ bắt đầu.',
     });
   const {
+    control,
     register,
     resetField,
     setError,
@@ -332,20 +343,6 @@ function ShowtimeForm({ record, initialCinema }) {
       label: 'Phim',
       required: true,
       options: movies.map(({ id, title }) => [id, title]),
-    },
-    {
-      name: 'startsAt',
-      label: 'Bắt đầu (giờ Việt Nam)',
-      type: 'datetime-local',
-      required: true,
-      max: '9999-12-31T23:59',
-    },
-    {
-      name: 'endsAt',
-      label: 'Kết thúc (giờ Việt Nam)',
-      type: 'datetime-local',
-      required: true,
-      max: '9999-12-31T23:59',
     },
     {
       name: 'format',
@@ -385,6 +382,7 @@ function ShowtimeForm({ record, initialCinema }) {
       sections={[
         {
           title: 'Thông tin lịch chiếu',
+          description: 'Nhập ngày/tháng/năm và giờ 24 tiếng theo giờ Việt Nam.',
           children: (
             <>
               <label className="grid gap-2 text-sm">
@@ -410,6 +408,32 @@ function ShowtimeForm({ record, initialCinema }) {
                 fields={fields}
                 disabled={isSubmitting}
                 errors={Object.fromEntries(fields.map(({ name }) => [name, errors[name]?.message]))}
+              />
+              <Controller
+                control={control}
+                name="startsAt"
+                render={({ field, fieldState }) => (
+                  <ShowtimeDateTimeField
+                    label="Bắt đầu (giờ Việt Nam)"
+                    pickerLabel="Chọn ngày bắt đầu"
+                    field={field}
+                    error={fieldState.error?.message}
+                    disabled={isSubmitting}
+                  />
+                )}
+              />
+              <Controller
+                control={control}
+                name="endsAt"
+                render={({ field, fieldState }) => (
+                  <ShowtimeDateTimeField
+                    label="Kết thúc (giờ Việt Nam)"
+                    pickerLabel="Chọn ngày kết thúc"
+                    field={field}
+                    error={fieldState.error?.message}
+                    disabled={isSubmitting}
+                  />
+                )}
               />
             </>
           ),
