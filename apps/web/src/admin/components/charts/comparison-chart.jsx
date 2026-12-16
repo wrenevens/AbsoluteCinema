@@ -12,13 +12,21 @@ import {
   YAxis,
 } from 'recharts';
 import { Card } from '@/admin/components/ui/card';
-import { cn } from '@/admin/lib/utils';
 
 /**
  * Khi số nhóm vượt ngưỡng này, biểu đồ cột trở nên khó đọc nên tự động chuyển
  * sang biểu đồ tròn để người dùng vẫn so sánh được tỷ trọng.
  */
 export const MAXIMUM_ELEMENTS_IN_BAR_CHART = 5;
+
+export function canUsePie(data, dataKey, ratio = false) {
+  return (
+    !ratio &&
+    data.length > MAXIMUM_ELEMENTS_IN_BAR_CHART &&
+    data.every((item) => item[dataKey] >= 0) &&
+    data.some((item) => item[dataKey] > 0)
+  );
+}
 
 export const PIE_COLORS = [
   'var(--color-primary-600)',
@@ -31,18 +39,17 @@ export const PIE_COLORS = [
 ];
 
 /**
- * Màu được gán theo nhãn (không theo thứ tự sắp xếp của từng biểu đồ) để cả
- * ba pie chart dùng chung một bảng chú thích màu không bị lệch.
+ * Màu được gán theo nhóm để các biểu đồ tròn dùng chung một bảng chú thích.
  */
 export function buildPieColorMap(rows) {
   return Object.fromEntries(
     [...rows]
       .sort((left, right) => String(left.label).localeCompare(String(right.label), 'vi'))
-      .map((row, index) => [row.label, PIE_COLORS[index % PIE_COLORS.length]]),
+      .map((row, index) => [row.key, PIE_COLORS[index % PIE_COLORS.length]]),
   );
 }
 
-/** Bảng chú thích màu dùng chung, đặt bên dưới nhóm 3 biểu đồ tròn. */
+/** Bảng chú thích màu dùng chung cho các biểu đồ tròn. */
 export function PieLegend({ items, colorMap, formatLabel }) {
   const labelOf = formatLabel ?? ((value) => value);
 
@@ -50,16 +57,13 @@ export function PieLegend({ items, colorMap, formatLabel }) {
     <Card className="min-w-0 p-4 md:p-6" data-testid="shared-pie-legend">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-sm font-semibold text-neutral-800">Chú thích màu sắc</h2>
-        <p className="text-xs text-neutral-500">
-          Dùng chung cho cả 3 biểu đồ tròn · sắp theo giá trị tăng dần, chiều kim đồng hồ
-        </p>
       </div>
       <ul className="flex flex-wrap gap-x-5 gap-y-2">
         {items.map((item) => (
-          <li key={item.label} className="flex items-center gap-2 text-xs text-neutral-600">
+          <li key={item.key} className="flex items-center gap-2 text-xs text-neutral-600">
             <span
               className="size-2.5 shrink-0 rounded-full"
-              style={{ backgroundColor: colorMap[item.label] }}
+              style={{ backgroundColor: colorMap[item.key] }}
               aria-hidden="true"
             />
             <span>{labelOf(item.label)}</span>
@@ -80,7 +84,7 @@ function EmptyChart() {
 
 /**
  * Biểu đồ so sánh dùng chung cho mọi tiêu chí (cụm rạp, phim, định dạng,
- * trạng thái). Tự đổi sang PieChart khi data.length > MAXIMUM_ELEMENTS_IN_BAR_CHART.
+ * trạng thái). Biểu đồ tròn thể hiện tỷ trọng của các giá trị cộng được.
  */
 export function ComparisonChart({
   title,
@@ -95,7 +99,7 @@ export function ComparisonChart({
   sharedLabels,
   ratio = false,
 }) {
-  const usePie = data.length > MAXIMUM_ELEMENTS_IN_BAR_CHART;
+  const usePie = canUsePie(data, dataKey, ratio);
   const total = data.reduce((sum, item) => sum + item[dataKey], 0);
   const labelOf = formatLabel ?? ((value) => value);
   const sortedPieData = usePie
@@ -103,7 +107,7 @@ export function ComparisonChart({
     : data;
   const localLegendData =
     usePie && sharedLabels
-      ? sortedPieData.filter((item) => !sharedLabels.includes(item.label))
+      ? sortedPieData.filter((item) => !sharedLabels.includes(item.key))
       : sortedPieData;
 
   const tooltipFormatter = (value, name) => {
@@ -118,32 +122,21 @@ export function ComparisonChart({
   return (
     <Card
       className="min-w-0 p-4 md:p-6"
+      aria-label={title}
+      role="region"
       data-testid="comparison-chart"
       data-chart-type={usePie ? 'pie' : 'bar'}
     >
-      <div className="mb-4 flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h2 className="text-lg font-semibold tracking-[-0.025em] text-neutral-900">{title}</h2>
-          {description ? <p className="mt-1 text-xs text-neutral-500">{description}</p> : null}
-        </div>
-        <span
-          className={cn(
-            'shrink-0 rounded-full px-2 py-1 text-[10px] font-medium',
-            usePie ? 'bg-primary-50 text-primary-700' : 'bg-neutral-100 text-neutral-500',
-          )}
-          title={`Ngưỡng tối đa của biểu đồ cột: ${MAXIMUM_ELEMENTS_IN_BAR_CHART} nhóm`}
-        >
-          {usePie
-            ? `Pie chart · ${data.length} > ${MAXIMUM_ELEMENTS_IN_BAR_CHART}`
-            : `Bar chart · ${data.length}/${MAXIMUM_ELEMENTS_IN_BAR_CHART}`}
-        </span>
+      <div className="mb-4">
+        <h2 className="text-lg font-semibold tracking-[-0.025em] text-neutral-900">{title}</h2>
+        {description ? <p className="mt-1 text-xs text-neutral-500">{description}</p> : null}
       </div>
 
       {data.length === 0 ? (
         <EmptyChart />
       ) : (
-        <div className="h-60 w-full">
-          <ResponsiveContainer width="100%" height="100%">
+        <div className="max-h-80 overflow-y-auto">
+          <ResponsiveContainer width="100%" height={ratio ? Math.max(240, data.length * 26) : 240}>
             {usePie ? (
               <PieChart>
                 <Pie
@@ -162,7 +155,7 @@ export function ComparisonChart({
                   {sortedPieData.map((item, index) => (
                     <Cell
                       key={item.key ?? item.label}
-                      fill={colorMap?.[item.label] ?? PIE_COLORS[index % PIE_COLORS.length]}
+                      fill={colorMap?.[item.key] ?? PIE_COLORS[index % PIE_COLORS.length]}
                     />
                   ))}
                 </Pie>
@@ -172,7 +165,7 @@ export function ComparisonChart({
                     payload={localLegendData.map((item, index) => ({
                       value: labelOf(item.label),
                       type: 'circle',
-                      color: colorMap?.[item.label] ?? PIE_COLORS[index % PIE_COLORS.length],
+                      color: colorMap?.[item.key] ?? PIE_COLORS[index % PIE_COLORS.length],
                     }))}
                     iconSize={8}
                     wrapperStyle={{ fontSize: 11, lineHeight: '16px' }}
@@ -225,6 +218,7 @@ export function ComparisonChart({
                   tick={{ fontSize: 11, fill: 'var(--color-neutral-500)' }}
                 />
                 <YAxis
+                  allowDecimals={dataKey !== 'sold'}
                   tickFormatter={formatAxisTick}
                   tickLine={false}
                   axisLine={false}
