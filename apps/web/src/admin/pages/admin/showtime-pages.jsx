@@ -1,6 +1,9 @@
 import { useState } from 'react';
+import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useForm } from 'react-hook-form';
+import { Link, useLoaderData, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { z } from 'zod';
 import { request, requestPage } from '@/admin/api/http-client';
 import { cinemaShowtimePage, cinemaShowtimes, showtimeKey } from '@/admin/api/showtime-queries';
 import { useAdminCatalog } from '@/admin/api/catalog-context';
@@ -12,6 +15,7 @@ import { useToast } from '@/admin/components/feedback/toast';
 import { Button } from '@/admin/components/ui/button';
 import { YearCalendar, todayInCinema } from '@/components/YearCalendar';
 import { formatDate, formatTime } from '@/admin/lib/format';
+import { applyFormErrors } from '@/admin/lib/form-errors';
 import {
   fromVietnamDateTime,
   nextShowtimeStatus,
@@ -21,7 +25,7 @@ import {
   toVietnamDateTime,
 } from '@/admin/lib/showtimes';
 import { DetailTemplate, FormTemplate, ListTemplate } from '@/admin/templates';
-import { AdminFormFields, readFormFields } from './form-pages';
+import { AdminFormFields } from './form-pages';
 import { CoreData } from './core-data';
 
 const path = '/admin/showtimes';
@@ -150,9 +154,8 @@ async function findShowtime(cinemaId, id, signal) {
 function useShowtimeRecord() {
   const { branches } = useAdminCatalog();
   const { id } = useParams();
-  const [params] = useSearchParams();
   const { branchId } = useAuth();
-  const requested = params.get('cinema');
+  const { cinema: requested } = useLoaderData();
   const cinemaId = branchId ?? (branches.some((item) => item.id === requested) ? requested : null);
   const query = useQuery({
     queryKey: [...showtimeKey, 'record', cinemaId, id],
@@ -166,6 +169,11 @@ function useShowtimeRecord() {
     },
   });
   return { query, cinemaId, id };
+}
+
+export function showtimeCinemaLoader({ request }) {
+  const parsed = z.uuid().safeParse(new URL(request.url).searchParams.get('cinema'));
+  return { cinema: parsed.success ? parsed.data : null };
 }
 
 export function ShowtimeDetailPage() {
@@ -248,7 +256,7 @@ function ShowtimeDetail({ row }) {
 
 export function ShowtimeFormPage() {
   const { query, cinemaId, id } = useShowtimeRecord();
-  if (!id) return <ShowtimeForm initialCinema={cinemaId} />;
+  if (!id) return <ShowtimeForm key={cinemaId ?? 'create'} initialCinema={cinemaId} />;
   return (
     <CoreData query={query}>
       {(record) =>
@@ -265,13 +273,53 @@ export function ShowtimeFormPage() {
   );
 }
 
+const formats = ['2D', '3D', 'IMAX'];
+const localDateTime = (message) =>
+  z.iso
+    .datetime({ local: true, precision: -1, error: message })
+    .refine((value) => value.length === 16 && !value.startsWith('0000'), { message });
+const showtimeFields = z.strictObject({
+  auditoriumId: z.uuid({ error: 'Chọn phòng chiếu.' }),
+  movieId: z.uuid({ error: 'Chọn phim.' }),
+  startsAt: localDateTime('Nhập giờ bắt đầu hợp lệ.'),
+  endsAt: localDateTime('Nhập giờ kết thúc hợp lệ.'),
+  format: z.enum(formats, { error: 'Chọn định dạng chiếu.' }),
+});
+
 function ShowtimeForm({ record, initialCinema }) {
   const { branches, movies, rooms } = useAdminCatalog();
   const navigate = useNavigate();
   const client = useQueryClient();
   const { push } = useToast();
   const [cinema, setCinema] = useState(initialCinema ?? branches[0]?.id ?? '');
-  const [error, setError] = useState('');
+  const values = {
+    auditoriumId: record?.auditoriumId ?? '',
+    movieId: record?.movieId ?? '',
+    startsAt: record ? toVietnamDateTime(record.startsAt) : '',
+    endsAt: record ? toVietnamDateTime(record.endsAt) : '',
+    format: record?.format ?? '2D',
+  };
+  const schedule = showtimeFields
+    .transform((data) => ({
+      ...data,
+      startsAt:
+        record && data.startsAt === values.startsAt
+          ? record.startsAt
+          : fromVietnamDateTime(data.startsAt),
+      endsAt:
+        record && data.endsAt === values.endsAt ? record.endsAt : fromVietnamDateTime(data.endsAt),
+    }))
+    .refine(({ startsAt, endsAt }) => Date.parse(endsAt) > Date.parse(startsAt), {
+      path: ['endsAt'],
+      message: 'Giờ kết thúc phải sau giờ bắt đầu.',
+    });
+  const {
+    register,
+    resetField,
+    setError,
+    handleSubmit,
+    formState: { errors, isSubmitting },
+  } = useForm({ defaultValues: values, resolver: zodResolver(schedule) });
   const fields = [
     {
       name: 'auditoriumId',
@@ -303,27 +351,28 @@ function ShowtimeForm({ record, initialCinema }) {
       name: 'format',
       label: 'Định dạng',
       required: true,
-      options: ['2D', '3D', 'IMAX'].map((value) => [value, value]),
-      initial: '2D',
+      options: formats.map((value) => [value, value]),
     },
   ];
-  const values = record && {
-    ...record,
-    startsAt: toVietnamDateTime(record.startsAt),
-    endsAt: toVietnamDateTime(record.endsAt),
-  };
-  const save = useMutation({
-    mutationFn: (input) =>
-      request(record ? `${showtimeCollection(cinema)}/${record.id}` : showtimeCollection(cinema), {
+
+  async function save(input) {
+    if (isSubmitting) return;
+    try {
+      const collection = showtimeCollection(cinema);
+      const saved = await request(record ? `${collection}/${record.id}` : collection, {
         method: record ? 'PUT' : 'POST',
         body: JSON.stringify(input),
-      }),
-    onSuccess: (saved) => {
+      });
       void client.invalidateQueries({ queryKey: showtimeKey });
       push('Đã lưu suất chiếu.');
       navigate(showtimeLink(saved));
-    },
-  });
+    } catch (error) {
+      const message = showtimeSaveError(error) || 'Không thể lưu suất chiếu.';
+      const details =
+        error.code === 'SHOWTIME_OVERLAP' ? [{ field: 'startsAt', message }] : error.details;
+      applyFormErrors(setError, showtimeFields.shape, details, message);
+    }
+  }
 
   if (!cinema)
     return <DetailTemplate title="Cần có cụm rạp trước khi tạo suất chiếu" backTo={path} />;
@@ -331,26 +380,8 @@ function ShowtimeForm({ record, initialCinema }) {
     <FormTemplate
       title={record ? 'Chỉnh sửa suất chiếu' : 'Tạo suất chiếu'}
       backTo={`${path}?cinema=${cinema}`}
-      isSubmitting={save.isPending}
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (save.isPending || !event.currentTarget.reportValidity()) return;
-        const data = readFormFields(fields, event.currentTarget);
-        const startsAt =
-          record && data.startsAt === values.startsAt
-            ? record.startsAt
-            : fromVietnamDateTime(data.startsAt);
-        const endsAt =
-          record && data.endsAt === values.endsAt
-            ? record.endsAt
-            : fromVietnamDateTime(data.endsAt);
-        if (Date.parse(endsAt) <= Date.parse(startsAt)) {
-          setError('Giờ kết thúc phải sau giờ bắt đầu.');
-          return;
-        }
-        setError('');
-        save.mutate({ ...data, startsAt, endsAt });
-      }}
+      isSubmitting={isSubmitting}
+      onSubmit={handleSubmit(save)}
       sections={[
         {
           title: 'Thông tin lịch chiếu',
@@ -361,8 +392,11 @@ function ShowtimeForm({ record, initialCinema }) {
                 <select
                   className="h-10 rounded-lg border border-neutral-200 bg-white px-2"
                   value={cinema}
-                  disabled={Boolean(record) || branches.length < 2 || save.isPending}
-                  onChange={(event) => setCinema(event.target.value)}
+                  disabled={Boolean(record) || branches.length < 2 || isSubmitting}
+                  onChange={(event) => {
+                    setCinema(event.target.value);
+                    resetField('auditoriumId');
+                  }}
                 >
                   {branches.map(({ id, name }) => (
                     <option key={id} value={id}>
@@ -371,15 +405,20 @@ function ShowtimeForm({ record, initialCinema }) {
                   ))}
                 </select>
               </label>
-              <AdminFormFields key={cinema} record={values} fields={fields} />
+              <AdminFormFields
+                register={register}
+                fields={fields}
+                disabled={isSubmitting}
+                errors={Object.fromEntries(fields.map(({ name }) => [name, errors[name]?.message]))}
+              />
             </>
           ),
         },
       ]}
     >
-      {(error || save.isError) && (
+      {errors.root?.server && (
         <p role="alert" className="text-error">
-          {error || showtimeSaveError(save.error)}
+          {errors.root.server.message}
         </p>
       )}
     </FormTemplate>

@@ -112,12 +112,18 @@ const configs = {
   },
 };
 
-export function AdminFormFields({ fields, record, errors = {} }) {
+export function AdminFormFields({ fields, record, errors = {}, register, disabled }) {
   const formId = useId();
   return fields.map(({ label, name, options, multiple, type, initial, wide, ...attrs }) => {
     const id = `${formId}-${name}`;
     const defaultValue = record?.[name] ?? initial ?? (multiple ? [] : '');
-    const inputProps = { id, name, defaultValue, ...attrs, 'aria-invalid': Boolean(errors[name]) };
+    const inputProps = {
+      id,
+      ...attrs,
+      ...(register ? register(name) : { name, defaultValue }),
+      disabled: disabled || attrs.disabled,
+      'aria-invalid': Boolean(errors[name]),
+    };
     return (
       <FormField
         key={name}

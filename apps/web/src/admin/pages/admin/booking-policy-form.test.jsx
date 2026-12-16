@@ -1,17 +1,33 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { request } from '@/admin/api/http-client';
-import { BookingPolicyForm } from './booking-policy-form';
+import { BookingPolicyForm, saveBookingPolicy } from './booking-policy-form';
 
 vi.mock('@/admin/api/http-client', () => ({ request: vi.fn() }));
-vi.mock('@/admin/components/feedback/toast', () => ({ useToast: () => ({ push: vi.fn() }) }));
+const { push } = vi.hoisted(() => ({ push: vi.fn() }));
+vi.mock('@/admin/components/feedback/toast', () => ({ useToast: () => ({ push }) }));
 
 const policy = {
   paidCancellationEnabled: true,
   cancellationCutoffMinutes: 120,
   refundPercent: 50,
 };
+
+function renderPolicyForm() {
+  const router = createMemoryRouter(
+    [{ path: '/admin/settings', element: <BookingPolicyForm />, action: saveBookingPolicy }],
+    { initialEntries: ['/admin/settings'] },
+  );
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+}
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -31,17 +47,19 @@ afterEach(() => {
 });
 
 it('constrains the refund percentage to the permitted range', async () => {
-  render(<BookingPolicyForm />);
+  renderPolicyForm();
   const refund = await screen.findByRole('spinbutton', { name: 'Tỉ lệ hoàn tiền (%)' });
   fireEvent.change(refund, { target: { value: '101' } });
-  expect(refund.validity.rangeOverflow).toBe(true);
-  fireEvent.change(refund, { target: { value: '100' } });
-  expect(refund.checkValidity()).toBe(true);
+  fireEvent.click(screen.getByRole('button', { name: 'Lưu chính sách hủy vé' }));
+  const error = await screen.findByText('Nhập tỉ lệ hoàn tiền từ 0 đến 100 theo số nguyên.');
+  expect(refund.getAttribute('aria-describedby')).toBe(error.id);
+  expect(refund.getAttribute('aria-invalid')).toBe('true');
+  expect(request).toHaveBeenCalledTimes(1);
 });
 
 it('submits numeric values and displays a server rejection', async () => {
   request.mockRejectedValueOnce(new Error('Không thể cập nhật chính sách.'));
-  render(<BookingPolicyForm />);
+  renderPolicyForm();
   const refund = await screen.findByRole('spinbutton', { name: 'Tỉ lệ hoàn tiền (%)' });
   fireEvent.change(refund, { target: { value: '75' } });
   fireEvent.click(screen.getByRole('button', { name: 'Lưu chính sách hủy vé' }));
@@ -49,6 +67,28 @@ it('submits numeric values and displays a server rejection', async () => {
   expect(request).toHaveBeenLastCalledWith('/admin/booking-policy', {
     method: 'PUT',
     body: JSON.stringify({ ...policy, refundPercent: 75 }),
+    signal: expect.anything(),
   });
   expect(refund.value).toBe('75');
+});
+
+it('associates API validation errors with the field and lets the user retry', async () => {
+  const error = Object.assign(new Error('Invalid request data.'), {
+    details: [{ field: 'refundPercent', message: 'Tỉ lệ này không hợp lệ.' }],
+  });
+  request.mockRejectedValueOnce(error).mockResolvedValueOnce({ ...policy, refundPercent: 25 });
+  renderPolicyForm();
+  const refund = await screen.findByRole('spinbutton', { name: 'Tỉ lệ hoàn tiền (%)' });
+  fireEvent.change(refund, { target: { value: '75' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Lưu chính sách hủy vé' }));
+  const issue = await screen.findByText('Tỉ lệ này không hợp lệ.');
+  expect(refund.getAttribute('aria-describedby')).toBe(issue.id);
+  expect(refund.value).toBe('75');
+
+  fireEvent.change(refund, { target: { value: '25' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Lưu chính sách hủy vé' }));
+  await screen.findByRole('button', { name: 'Lưu chính sách hủy vé' });
+  expect(push).toHaveBeenCalledWith('Đã lưu chính sách hủy vé.', 'success');
+  expect(screen.queryByText('Tỉ lệ này không hợp lệ.')).toBeNull();
+  expect(refund.value).toBe('25');
 });
