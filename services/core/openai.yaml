@@ -137,7 +137,7 @@ paths:
       tags:
         - Reports
       summary: Aggregate sales and capacity by cinema, movie, format, status and showtime date
-      description: Admin sees all cinemas. Managers are restricted to their assigned cinema.
+      description: Admins can report across cinemas. Managers are restricted to their assigned cinema, including when branchId is omitted or set to all. The report groups by the showtime start in Asia/Ho_Chi_Minh. An explicit from/to pair includes both dates and may span up to 366 days. Only records are paginated. Totals and groups use the full matching set. Week keys use the local Monday, and month keys use YYYY-MM.
       security:
         - bearerAuth: []
       responses:
@@ -175,20 +175,28 @@ paths:
                             type: integer
                           capacity:
                             type: integer
+                            description: Sellable seat assignments from showtime snapshots or a legacy layout estimate.
                           sold:
                             type: integer
+                            description: Active seat assignments on paid or checked-in bookings. A couple seat is one assignment.
                           tickets:
                             type: integer
+                            description: Issued seat assignments, including assignments released after cancellation.
                           confirmed:
                             type: integer
+                            description: Count of paid or checked-in bookings.
                           gross:
                             type: integer
+                            description: Captured booking amounts in VND, including concessions and later cancellations.
                           refunded:
                             type: integer
+                            description: Settled refunds in VND for the selected showtimes.
                           revenue:
                             type: integer
+                            description: Gross less settled refunds, in VND.
                           occupancy:
                             type: number
+                            description: Sold assignments divided by capacity, as a percentage rounded to two decimals. Zero when capacity is zero.
                         required:
                           - showtimes
                           - capacity
@@ -6246,20 +6254,28 @@ components:
           type: integer
         capacity:
           type: integer
+          description: Sellable seat assignments from showtime snapshots or a legacy layout estimate.
         sold:
           type: integer
+          description: Active seat assignments on paid or checked-in bookings. A couple seat is one assignment.
         tickets:
           type: integer
+          description: Issued seat assignments, including assignments released after cancellation.
         confirmed:
           type: integer
+          description: Count of paid or checked-in bookings.
         gross:
           type: integer
+          description: Captured booking amounts in VND, including concessions and later cancellations.
         refunded:
           type: integer
+          description: Settled refunds in VND for the selected showtimes.
         revenue:
           type: integer
+          description: Gross less settled refunds, in VND.
         occupancy:
           type: number
+          description: Sold assignments divided by capacity, as a percentage rounded to two decimals. Zero when capacity is zero.
         key:
           type: string
         label:

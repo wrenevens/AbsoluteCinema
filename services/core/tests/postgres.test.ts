@@ -13,6 +13,7 @@ describe.skipIf(process.env.RUN_POSTGRES_TESTS !== '1')('Core on PostgreSQL', ()
     ['movie catalog', () => import('./movies.postgres.integration.js')],
     ['sales catalog and check-in', () => import('./sales-catalog.postgres.integration.js')],
     ['historical demo sales', () => import('./demo-sales.postgres.integration.js')],
+    ['analytics accounting and API contract', () => import('./analytics.postgres.integration.js')],
   ] as const)(
     'checks %s',
     async (_name, check) => {
