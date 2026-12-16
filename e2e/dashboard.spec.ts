@@ -11,7 +11,10 @@ import {
   login,
 } from './fixtures';
 
-test('dashboard charts and rankings reflect a paid booking', async ({ page, request }) => {
+test('dashboard charts and rankings reflect a paid booking', async ({
+  page,
+  request,
+}, testInfo) => {
   test.setTimeout(60_000);
   const movieId = await createCustomerScreening(request);
   await chooseShowtime(page, movieId);
@@ -53,6 +56,10 @@ test('dashboard charts and rankings reflect a paid booking', async ({ page, requ
   const ranking = page.getByRole('region', { name: 'Top phim theo số vé bán' });
   const movie = ranking.getByRole('listitem').filter({ hasText: movieTitle });
   await expect(movie.getByText('1 vé', { exact: true })).toBeVisible();
+
+  const evidence = testInfo.outputPath('admin-dashboard-sales.png');
+  await page.screenshot({ path: evidence, fullPage: true });
+  await testInfo.attach('admin-dashboard-sales', { path: evidence, contentType: 'image/png' });
 });
 
 test('manager dashboard stays scoped to the assigned cinema', async ({ page, request }) => {

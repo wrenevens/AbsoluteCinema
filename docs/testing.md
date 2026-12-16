@@ -61,6 +61,19 @@ Các kịch bản trình duyệt dùng dịch vụ thanh toán giả lập của
 Payment và AP Bank kiểm tra luồng tích hợp riêng. Test SQL dành cho môi trường
 Supabase hosted cần môi trường tương ứng.
 
+## Nghiệm thu Admin Portal
+
+Chạy `npm run test:e2e -- e2e/admin.spec.ts e2e/dashboard.spec.ts e2e/admin-acceptance.spec.ts`
+trên môi trường kiểm thử. Bộ ca xác minh thiết lập rạp, bảng giá, combo, lịch chiếu,
+soát QR, danh sách khán giả, báo cáo và quyền theo vai trò. Ca tablet kiểm tra vòng
+focus bằng Tab và Shift+Tab, đóng menu bằng Escape, chuyển sang desktop và điều
+hướng báo cáo. Ca xóa combo kiểm tra dữ liệu còn sau khi hủy xác nhận. Ca staff
+kiểm tra màn hình báo cáo bị chặn và Core trả HTTP 403.
+
+Báo cáo Playwright đính kèm ảnh dashboard và menu ở 768 × 1024 px, dashboard
+có số liệu từ đơn đã thanh toán, báo cáo ở 1280 × 900 px và màn hình staff bị
+từ chối quyền. Các ảnh dùng dữ liệu kiểm thử.
+
 ## Tính đúng đắn của luồng nghiệp vụ
 
 | Nơi kiểm tra | Kịch bản |
