@@ -44,6 +44,7 @@ import * as users from '../src/modules/users/user.schemas.js';
 
 type Request = Pick<NonNullable<RouteConfig['request']>, 'params' | 'query' | 'headers'> & {
   json?: z.ZodType;
+  multipart?: z.ZodType;
 };
 type Output = Record<number, z.ZodType>;
 function route(
@@ -74,6 +75,13 @@ const genre = success(response.genre);
 const session = success(response.session);
 const policy = success(bookingPolicySchema);
 const accepted = success(z.null());
+const comboMultipart = z.strictObject({
+  combo: z.string().meta({ description: 'JSON encoded combo write body.' }),
+  image: z.string().meta({
+    format: 'binary',
+    description: 'JPEG, PNG or WebP image, up to 5 MB. Takes precedence over imageUrl.',
+  }),
+});
 
 // Request validators are the same Zod objects parsed by the route handlers.
 // Movies keep their dedicated registry, including their examples and DTOs.
@@ -191,11 +199,16 @@ export const coreOperations = [
     { 200: managedShowtime },
   ),
   route('get', '/combos', { query: combos.comboQuerySchema }, { 200: paginated(response.combo) }),
-  route('post', '/combos', { json: combos.createComboSchema }, { 201: success(response.combo) }),
+  route(
+    'post',
+    '/combos',
+    { json: combos.createComboSchema, multipart: comboMultipart },
+    { 201: success(response.combo) },
+  ),
   route(
     'patch',
     '/combos/{comboId}',
-    { params: combos.comboIdSchema, json: combos.updateComboSchema },
+    { params: combos.comboIdSchema, json: combos.updateComboSchema, multipart: comboMultipart },
     { 200: success(response.combo) },
   ),
   route('delete', '/combos/{comboId}', { params: combos.comboIdSchema }),
