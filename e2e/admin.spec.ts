@@ -193,12 +193,20 @@ test('admin configures a cinema, auditorium layout, catalog, price, combo and sc
 
   await adminNav(page, 'Suất chiếu').click();
   await page.locator('a[href^="/admin/showtimes/create"]').click();
+  const screeningStart = Date.now() + 10 * 86_400_000;
+  const startsAt = page.getByLabel('Bắt đầu (giờ Việt Nam)');
+  await startsAt.fill(vietnamTime(screeningStart));
   await page
     .getByRole('combobox', { name: 'Cụm rạp', exact: true })
     .selectOption({ label: cinema });
+  await expect(startsAt).toHaveValue(vietnamTime(screeningStart));
   await page.getByRole('combobox', { name: /^Phòng chiếu/ }).selectOption({ label: room });
   await page.getByRole('combobox', { name: /^Phim/ }).selectOption({ label: movie });
-  await schedule(page, Date.now() + 10 * 86_400_000);
+  const endsAt = page.getByLabel('Kết thúc (giờ Việt Nam)');
+  await endsAt.fill(vietnamTime(screeningStart - 3_600_000));
+  await save(page).click();
+  await expect(endsAt).toHaveAccessibleDescription('Giờ kết thúc phải sau giờ bắt đầu.');
+  await schedule(page, screeningStart);
   await expect(page.getByRole('heading', { name: movie, exact: true })).toBeVisible();
   await changeShowtimeStatus(page, 'Đã lên lịch');
   await changeShowtimeStatus(page, 'Đang mở bán');
@@ -488,6 +496,7 @@ test('changing a manager’s cinema blocks saving a form left open for the previ
     await save(managerPage).click();
     expect((await update).status()).toBe(404);
     await expect(managerPage.getByRole('alert')).toBeVisible();
+    await expect(endsAt).toHaveValue(vietnamTime(start + 4 * 3_600_000));
     const saved = await apiData<{ id: string; endsAt: string }[]>(
       await request.get(collection, { headers: admin, params: { limit: 100 } }),
     );
@@ -496,5 +505,38 @@ test('changing a manager’s cinema blocks saving a form left open for the previ
     });
   } finally {
     await managerPage.close();
+  }
+});
+
+test('admin validates cancellation policy and reloads the saved values', async ({
+  page,
+  request,
+}) => {
+  const headers = authorization(await login(page, '/admin/settings', adminEmail, adminPassword));
+  const endpoint = `${coreURL}/admin/booking-policy`;
+  const original = await apiData<{ refundPercent: number }>(
+    await request.get(endpoint, { headers }),
+  );
+  const refund = page.getByRole('spinbutton', { name: 'Tỉ lệ hoàn tiền (%)' });
+  const submit = page.getByRole('button', { name: 'Lưu chính sách hủy vé' });
+  await expect(refund).toHaveValue(String(original.refundPercent));
+  await refund.fill('101');
+  await submit.click();
+  await expect(refund).toHaveAccessibleDescription(
+    'Nhập tỉ lệ hoàn tiền từ 0 đến 100 theo số nguyên.',
+  );
+
+  const updated = original.refundPercent === 25 ? 50 : 25;
+  try {
+    const saved = page.waitForResponse(
+      (response) => response.url() === endpoint && response.request().method() === 'PUT',
+    );
+    await refund.fill(String(updated));
+    await submit.click();
+    expect((await saved).status()).toBe(200);
+    await page.reload();
+    await expect(refund).toHaveValue(String(updated));
+  } finally {
+    await apiData(await request.put(endpoint, { headers, data: original }));
   }
 });

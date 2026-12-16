@@ -16,6 +16,7 @@ import {
   RoomsPage,
 } from '@/admin/pages/admin/list-pages';
 import {
+  showtimeCinemaLoader,
   ShowtimeDetailPage,
   ShowtimeFormPage,
   ShowtimesPage,
@@ -25,7 +26,7 @@ import { CheckInPage } from '@/admin/pages/admin/check-in-page';
 import { BookingDetailPage, BookingsPage } from '@/admin/pages/admin/booking-pages';
 import { TicketRosterPage } from '@/admin/pages/admin/ticket-roster-page';
 import { ReportsPage } from '@/admin/pages/admin/reports-page';
-import { BookingPolicyForm } from '@/admin/pages/admin/booking-policy-form';
+import { BookingPolicyForm, saveBookingPolicy } from '@/admin/pages/admin/booking-policy-form';
 import { ErrorPage, RouteErrorPage } from '@/pages/ErrorPage';
 
 const adminHome = { to: '/admin', label: 'Về trang quản trị' };
@@ -139,9 +140,18 @@ export const adminRoutes = [
         <ShowtimesPage key="calendar" calendar />,
         screenings,
       ),
-      page('showtimes/create', P.SHOWTIME_CREATE, <ShowtimeFormPage />, screenings),
-      page('showtimes/:id/edit', P.SHOWTIME_UPDATE, <ShowtimeFormPage />, screenings),
-      page('showtimes/:id', P.SHOWTIME_READ, <ShowtimeDetailPage />, screenings),
+      {
+        ...page('showtimes/create', P.SHOWTIME_CREATE, <ShowtimeFormPage />, screenings),
+        loader: showtimeCinemaLoader,
+      },
+      {
+        ...page('showtimes/:id/edit', P.SHOWTIME_UPDATE, <ShowtimeFormPage />, screenings),
+        loader: showtimeCinemaLoader,
+      },
+      {
+        ...page('showtimes/:id', P.SHOWTIME_READ, <ShowtimeDetailPage />, screenings),
+        loader: showtimeCinemaLoader,
+      },
       page('pricing', P.PRICING_READ, <PricingPage />, ['pricingRules']),
       page('pricing/:id/edit', P.PRICING_UPDATE, <CatalogForm domain="pricingRules" />, [
         'pricingRules',
@@ -153,15 +163,18 @@ export const adminRoutes = [
       page('employees', P.EMPLOYEE_READ, <UsersPage key="employees" />, ['branches']),
       page('employees/:id/edit', P.EMPLOYEE_UPDATE, <UserFormPage />, ['branches']),
       page('check-in', P.TICKET_CHECKIN, <CheckInPage />, ['branches', 'movies']),
-      page(
-        'settings',
-        P.SETTINGS_READ,
-        <DetailTemplate title="Chính sách hủy vé">
-          <Card className="max-w-2xl p-5">
-            <BookingPolicyForm />
-          </Card>
-        </DetailTemplate>,
-      ),
+      {
+        ...page(
+          'settings',
+          P.SETTINGS_READ,
+          <DetailTemplate title="Chính sách hủy vé">
+            <Card className="max-w-2xl p-5">
+              <BookingPolicyForm />
+            </Card>
+          </DetailTemplate>,
+        ),
+        action: saveBookingPolicy,
+      },
       page('bookings', P.BOOKING_READ, <BookingsPage />, ['branches']),
       page('bookings/:id', P.BOOKING_READ, <BookingDetailPage />, ['branches']),
       page('check-in/tickets', P.TICKET_CHECKIN_READ, <TicketRosterPage />, screenings),
