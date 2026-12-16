@@ -16,6 +16,8 @@
     "db:migrate": "npm run db:migrate --workspaces --if-present",
     "db:rollback": "npm run db:rollback --workspaces --if-present",
     "db:seed": "npm run db:seed --workspaces --if-present",
+    "db:seed:demo": "npm run db:seed:demo -w services/core",
+    "db:seed:demo-sales": "npm run db:seed:demo-sales -w services/core",
     "dev": "concurrently -k -n core,payment,notification -c cyan,magenta,yellow \"npm run dev -w services/core\" \"npm run dev -w services/payment\" \"npm run dev -w services/notification\"",
     "dev:web": "npm run dev -w apps/web",
     "lint": "eslint .",

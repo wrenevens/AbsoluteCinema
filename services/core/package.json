@@ -12,6 +12,8 @@
     "db:seed:local": "node scripts/seed-local-if-empty.js",
     "db:seed:catalog": "node scripts/seed-catalog.js",
     "db:seed:schedule": "node scripts/seed-schedule.js",
+    "db:seed:demo": "node scripts/seed-demo.js",
+    "db:seed:demo-sales": "node scripts/seed-demo.js sales",
     "openapi:generate": "tsx scripts/generate-core-openapi.ts",
     "openapi:check": "npm run openapi:generate -- --check",
     "openapi:movies": "npm run openapi:generate",

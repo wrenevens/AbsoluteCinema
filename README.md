@@ -203,6 +203,15 @@ missing movie genres and demo movies while preserving existing bookings and cata
 Run `npm run db:seed:schedule -w services/core` on local data to add four demo cinemas,
 random seat layouts, and showtimes through the end of the current month in Vietnam time.
 
+After running migrations, use `npm run db:seed:demo` for a full local demo or
+`npm run db:seed:demo-sales` to add sales history to an existing demo database.
+The sales seed adds completed screenings, paid bookings, sold seats, combos and refunds
+for the 365 calendar days through yesterday in Vietnam time. Reruns skip existing or
+overlapping screenings and fill missing dates. In the admin dashboard, select the custom
+range printed as `from` and `to` to view the full period.
+Both commands require a local Core database. Sales are synthetic Core records for
+reporting and do not initiate payments or send email.
+
 | Role     | Email                                        | Password                          | Scope          |
 | -------- | -------------------------------------------- | --------------------------------- | -------------- |
 | Admin    | `admin@cinema.local` (or `SEED_ADMIN_EMAIL`) | `SEED_ADMIN_PASSWORD` from `.env` | Whole system   |
