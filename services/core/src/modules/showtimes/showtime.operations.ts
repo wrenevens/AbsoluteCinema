@@ -33,6 +33,16 @@ async function requireScheduleResources(trx: Knex, cinemaId: string, input: Show
   if (!room || !movie) throw notFound();
 }
 
+async function lockAuditoriumSchedules(trx: Knex, cinemaId: string, auditoriumIds: string[]) {
+  // Serialize writers before they enter or change entries in the GiST exclusion index.
+  await trx('core.auditoriums')
+    .where({ cinema_id: cinemaId })
+    .whereIn('id', auditoriumIds)
+    .orderBy('id')
+    .forNoKeyUpdate()
+    .select('id');
+}
+
 export function createShowtimeOperations(db: Knex) {
   const showtimes = (conn: Knex, cinemaId: string) =>
     conn<ShowtimeRow>('core.showtimes').where({ cinema_id: cinemaId });
@@ -74,6 +84,12 @@ export function createShowtimeOperations(db: Knex) {
             'Only draft or scheduled showtimes can be edited.',
           );
         }
+        if (current.status === 'scheduled') {
+          const rooms = current.auditorium_id
+            ? [current.auditorium_id, input.auditoriumId]
+            : [input.auditoriumId];
+          await lockAuditoriumSchedules(trx, cinemaId, rooms);
+        }
         await requireScheduleResources(trx, cinemaId, input);
         const [row] = await showtimes(trx, cinemaId)
           .where({ id })
@@ -95,6 +111,9 @@ export function createShowtimeOperations(db: Knex) {
           );
         }
         let salesCapacity = current.sales_capacity;
+        if (status === 'scheduled') {
+          await lockAuditoriumSchedules(trx, cinemaId, [current.auditorium_id]);
+        }
         if (status === 'on_sale') {
           await trx('core.auditoriums')
             .where({ id: current.auditorium_id })
