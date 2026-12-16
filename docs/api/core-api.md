@@ -449,16 +449,26 @@ seats in that booking. These lists omit contact email, phone and check-in tokens
 can list their cinema's on-sale, started and completed showtimes using
 `GET /cinemas/:cinemaId/showtimes`.
 
-Analytics filters by showtime date in `Asia/Ho_Chi_Minh`. Use `range` or an inclusive
-`from` and `to` pair up to 366 days. Filter by `branchId` (cinema UUID), `movieId`,
-`format` or Core showtime `status`. Pagination applies to `records`, while totals and
-groups cover the full filtered set. `tickets` counts issued seat assignments and `sold`
-counts active paid seat assignments. A couple seat is one seat assignment. `gross`
-includes the entire captured booking, including combos. `revenue` subtracts confirmed
-refunds only. Occupancy is the sum of sold assignments divided by total sellable capacity.
-New showtimes record the priced seat count at opening. Historical showtimes without a
-snapshot use the currently configured layout as an estimate. Draft, scheduled and
-cancelled showtimes contribute zero capacity.
+Analytics uses the showtime start date in `Asia/Ho_Chi_Minh`. Use `range` or an inclusive
+`from` and `to` pair up to 366 days. Filter by `branchId` (cinema UUID), `movieId`, `format`
+or Core showtime `status`. Managers remain scoped to their cinema when `branchId` is omitted
+or set to `all`. An explicit request for another cinema returns `404 RESOURCE_NOT_FOUND`.
+
+Pagination applies to `records`. Totals and groups cover the full filtered set, even on an
+empty page. Daily keys use the local date, weekly keys use the local Monday, and monthly keys
+use `YYYY-MM`. Automatic granularity uses days for up to 31 days, weeks for up to 120 days and
+months for longer ranges.
+
+`tickets` counts issued seat assignments, including assignments released after cancellation.
+`sold` counts active assignments on paid or checked-in bookings, and `confirmed` counts those
+bookings. A couple seat is one assignment. `gross` includes the entire captured amount in VND,
+including combos. `revenue` subtracts settled refunds from gross. A settled refund contributes
+to its showtime's group regardless of the date it settled. Pending bookings and pending refunds
+do not contribute to gross and refunded amounts, respectively. Occupancy is sold assignments
+divided by total sellable capacity, expressed as a percentage rounded to two decimals. New
+showtimes record the priced seat count at opening. Historical showtimes without a snapshot use
+the currently configured layout as an estimate. Draft, scheduled and cancelled showtimes
+contribute zero capacity.
 
 ## 7. Access control for frozen resources
 

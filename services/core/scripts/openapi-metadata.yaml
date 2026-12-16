@@ -72,7 +72,12 @@ paths:
       tags:
         - Reports
       summary: Aggregate sales and capacity by cinema, movie, format, status and showtime date
-      description: Admin sees all cinemas. Managers are restricted to their assigned cinema.
+      description: >-
+        Admins can report across cinemas. Managers are restricted to their assigned cinema,
+        including when branchId is omitted or set to all. The report groups by the showtime
+        start in Asia/Ho_Chi_Minh. An explicit from/to pair includes both dates and may span
+        up to 366 days. Only records are paginated. Totals and groups use the full matching
+        set. Week keys use the local Monday, and month keys use YYYY-MM.
       security:
         - bearerAuth: []
       responses:

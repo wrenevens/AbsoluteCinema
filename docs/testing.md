@@ -53,7 +53,7 @@ dùng `coverage/lcov.info` khi tổng hợp báo cáo. Mở báo cáo trình duy
 | --- | --- |
 | Unit | Logic suất chiếu admin, bộ lọc và phân trang theo vai trò, schema đặt vé và giữ ghế, reducer, xác thực và giải mã QR. |
 | Component | Form chính sách hủy vé, DataTable và SeatGrid. Kiểm tra giới hạn đầu vào, lỗi từ API, trạng thái ghế và thao tác bằng bàn phím. |
-| Tích hợp API | Supertest và PostgreSQL. Sáu kịch bản PostgreSQL hiện có được đưa vào Vitest khi bật `RUN_POSTGRES_TESTS=1`, gồm đăng ký, chính sách đặt vé, dữ liệu khách hàng, vận hành/báo cáo, danh mục phim và bán vé. |
+| Tích hợp API | Supertest và PostgreSQL. Bật `RUN_POSTGRES_TESTS=1` để chạy tám kịch bản, gồm cả seed doanh số và đối soát báo cáo. |
 | E2E | Thiết lập rạp/phòng/sơ đồ ghế, danh mục, giá, combo và lịch chiếu. Đăng ký và xác thực qua Mailpit. Đặt vé có tài khoản và xem lịch sử. Đặt vé khách vãng lai và tra cứu. Vận hành suất chiếu với manager và staff, gồm kiểm tra phân quyền, soát vé lặp, chi tiết đơn và báo cáo. |
 | Coverage | HTML và LCOV cho Core. Lần chạy với PostgreSQL đạt 78,93% dòng, 76,43% câu lệnh, 64,18% nhánh và 73,84% hàm. |
 
@@ -81,6 +81,7 @@ từ chối quyền. Các ảnh dùng dữ liệu kiểm thử.
 | PostgreSQL, đặt vé và hoàn tiền | Hai ca giữ ghế theo lô và thay lựa chọn bị xung đột. Lỗi khi ghi ghế của đơn phải rollback và cho phép thử lại cùng khóa. Dùng lại khóa với số lượng combo khác bị từ chối. Hủy lại đơn cũ sau khi ghế đã bán cho người khác giữ nguyên ghế của đơn mới và chỉ ghi một khoản hoàn cho đơn cũ. |
 | Điều phối Payment | Từ chối ID thanh toán của đơn khác dù hai đơn có cùng số tiền. Cả hai đơn vẫn chờ thanh toán sau khi sự kiện bị từ chối. |
 | PostgreSQL, lịch chiếu và báo cáo | Phân ngày của hai suất chiếu lúc 23:59 và 00:00 giờ Việt Nam. Đối soát doanh thu, vé và hoàn tiền qua hai rạp, với đơn có combo, vé đã soát và vé đã hủy. |
+| PostgreSQL và hợp đồng báo cáo | Phân nhóm theo ngày, tuần và tháng. Đối soát hoàn tiền đã tất toán, ghế đôi, sức chứa đã lưu và tỷ lệ lấp đầy trên hai rạp. Kiểm tra số tổng qua nhiều trang, phạm vi manager và cấu trúc phản hồi theo schema OpenAPI. |
 | Playwright, khách hàng | Đăng xuất rồi dùng lịch sử trình duyệt. Đăng nhập bằng tài khoản khác trong cùng trình duyệt và mở lại URL vé của tài khoản trước. |
 | Playwright, quản trị | Hai phiên soát cùng mã vé, admin và manager xếp lịch trùng phòng cùng lúc, và manager lưu form sau khi bị chuyển sang rạp khác. |
 

@@ -242,14 +242,26 @@ export const operationalBookingDetail = operationalBooking.extend({
 
 const analyticsSummary = z.strictObject({
   showtimes: int,
-  capacity: int,
-  sold: int,
-  tickets: int,
-  confirmed: int,
-  gross: int,
-  refunded: int,
-  revenue: int,
-  occupancy: z.number(),
+  capacity: int.describe(
+    'Sellable seat assignments from showtime snapshots or a legacy layout estimate.',
+  ),
+  sold: int.describe(
+    'Active seat assignments on paid or checked-in bookings. A couple seat is one assignment.',
+  ),
+  tickets: int.describe(
+    'Issued seat assignments, including assignments released after cancellation.',
+  ),
+  confirmed: int.describe('Count of paid or checked-in bookings.'),
+  gross: int.describe(
+    'Captured booking amounts in VND, including concessions and later cancellations.',
+  ),
+  refunded: int.describe('Settled refunds in VND for the selected showtimes.'),
+  revenue: int.describe('Gross less settled refunds, in VND.'),
+  occupancy: z
+    .number()
+    .describe(
+      'Sold assignments divided by capacity, as a percentage rounded to two decimals. Zero when capacity is zero.',
+    ),
 });
 const analyticsGroups = z.array(
   analyticsSummary.extend({ key: text, label: text }).meta({ id: 'AnalyticsGroup' }),
