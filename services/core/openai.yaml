@@ -5899,6 +5899,21 @@ paths:
                 - durationMinutes
                 - genreIds
               additionalProperties: false
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - movie
+                - poster
+              properties:
+                movie:
+                  type: string
+                  description: JSON encoded movie write body.
+                poster:
+                  type: string
+                  format: binary
+                  description: JPEG, PNG or WebP image, up to 5 MB. Takes precedence over posterUrl.
       responses:
         '201':
           description: Movie created.
@@ -5925,8 +5940,26 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          description: 'POSTER_TOO_LARGE: Poster exceeds 5 MB.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '422':
-          description: MOVIE_GENRE_REQUIRED for a missing required or empty genre list, GENRE_NOT_FOUND for unknown genres, or VALIDATION_ERROR for invalid movie data.
+          description: MOVIE_GENRE_REQUIRED for a missing required or empty genre list, GENRE_NOT_FOUND for unknown genres, INVALID_POSTER for invalid images, or VALIDATION_ERROR for invalid movie data.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: 'POSTER_UPLOAD_FAILED: Cloudinary upload failed.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: 'POSTER_UPLOAD_UNAVAILABLE: Cloudinary is not configured.'
           content:
             application/json:
               schema:
@@ -6069,6 +6102,21 @@ paths:
                     format: uuid
                   minItems: 1
               additionalProperties: false
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - movie
+                - poster
+              properties:
+                movie:
+                  type: string
+                  description: JSON encoded movie write body.
+                poster:
+                  type: string
+                  format: binary
+                  description: JPEG, PNG or WebP image, up to 5 MB. Takes precedence over posterUrl.
       responses:
         '200':
           description: Movie after applying the update.
@@ -6092,8 +6140,26 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
           $ref: '#/components/responses/NotFound'
+        '413':
+          description: 'POSTER_TOO_LARGE: Poster exceeds 5 MB.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '422':
-          description: MOVIE_GENRE_REQUIRED for a missing required or empty genre list, GENRE_NOT_FOUND for unknown genres, or VALIDATION_ERROR for invalid movie data.
+          description: MOVIE_GENRE_REQUIRED for a missing required or empty genre list, GENRE_NOT_FOUND for unknown genres, INVALID_POSTER for invalid images, or VALIDATION_ERROR for invalid movie data.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: 'POSTER_UPLOAD_FAILED: Cloudinary upload failed.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: 'POSTER_UPLOAD_UNAVAILABLE: Cloudinary is not configured.'
           content:
             application/json:
               schema:

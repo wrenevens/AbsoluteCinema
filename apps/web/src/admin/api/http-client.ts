@@ -54,7 +54,7 @@ async function send(path: string, token: string, init?: RequestInit): Promise<Re
   const headers = new Headers(init?.headers);
   headers.set('Accept', 'application/json');
   headers.set('Authorization', `Bearer ${token}`);
-  if (init?.body) headers.set('Content-Type', 'application/json');
+  if (typeof init?.body === 'string') headers.set('Content-Type', 'application/json');
   const response = await fetch(`${API_BASE_URL}${path}`, { ...init, headers });
   if (!response.ok) {
     let body: Envelope<unknown> | null;

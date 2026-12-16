@@ -26,8 +26,30 @@ const movieWriteErrors = {
   403: movieErrorResponse('FORBIDDEN: Admin access required.'),
 };
 
+const multipartMovie = {
+  schema: {
+    type: 'object' as const,
+    additionalProperties: false,
+    required: ['movie', 'poster'],
+    properties: {
+      movie: { type: 'string' as const, description: 'JSON encoded movie write body.' },
+      poster: {
+        type: 'string' as const,
+        format: 'binary',
+        description: 'JPEG, PNG or WebP image, up to 5 MB. Takes precedence over posterUrl.',
+      },
+    },
+  },
+};
+
+const posterWriteErrors = {
+  413: movieErrorResponse('POSTER_TOO_LARGE: Poster exceeds 5 MB.'),
+  502: movieErrorResponse('POSTER_UPLOAD_FAILED: Cloudinary upload failed.'),
+  503: movieErrorResponse('POSTER_UPLOAD_UNAVAILABLE: Cloudinary is not configured.'),
+};
+
 const invalidMovieData = movieErrorResponse(
-  'MOVIE_GENRE_REQUIRED for a missing required or empty genre list, GENRE_NOT_FOUND for unknown genres, or VALIDATION_ERROR for invalid movie data.',
+  'MOVIE_GENRE_REQUIRED for a missing required or empty genre list, GENRE_NOT_FOUND for unknown genres, INVALID_POSTER for invalid images, or VALIDATION_ERROR for invalid movie data.',
 );
 
 export function generateMovieOpenApi() {
@@ -122,7 +144,13 @@ export function generateMovieOpenApi() {
     description: 'Requires Admin access. Saves the movie, details and genre links atomically.',
     security: [{ bearerAuth: [] }],
     request: {
-      body: { required: true, content: { 'application/json': { schema: createMovieBodySchema } } },
+      body: {
+        required: true,
+        content: {
+          'application/json': { schema: createMovieBodySchema },
+          'multipart/form-data': multipartMovie,
+        },
+      },
     },
     responses: {
       201: {
@@ -132,6 +160,7 @@ export function generateMovieOpenApi() {
       },
       ...movieWriteErrors,
       422: invalidMovieData,
+      ...posterWriteErrors,
     },
   });
 
@@ -145,7 +174,13 @@ export function generateMovieOpenApi() {
     security: [{ bearerAuth: [] }],
     request: {
       params: movieIdParamSchema,
-      body: { required: true, content: { 'application/json': { schema: updateMovieBodySchema } } },
+      body: {
+        required: true,
+        content: {
+          'application/json': { schema: updateMovieBodySchema },
+          'multipart/form-data': multipartMovie,
+        },
+      },
     },
     responses: {
       200: {
@@ -155,6 +190,7 @@ export function generateMovieOpenApi() {
       ...movieWriteErrors,
       404: { $ref: '#/components/responses/NotFound' },
       422: invalidMovieData,
+      ...posterWriteErrors,
     },
   });
 

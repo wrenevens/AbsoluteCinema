@@ -5,16 +5,18 @@ export interface ReadResource<T> {
   get(id: string, signal?: AbortSignal): Promise<T | null>;
 }
 
-export interface CrudResource<T> extends ReadResource<T> {
-  create(input: Partial<T>): Promise<T>;
-  update(id: string, input: Partial<T>): Promise<T>;
+export interface CrudResource<T, Input = Partial<T>> extends ReadResource<T> {
+  create(input: Input): Promise<T>;
+  update(id: string, input: Input): Promise<T>;
   remove(id: string): Promise<void>;
 }
+
+export type MovieWriteInput = Partial<Movie> & { posterFile?: File };
 
 export interface AdminApi {
   branches: CrudResource<Branch>;
   genres: CrudResource<Genre>;
-  movies: CrudResource<Movie>;
+  movies: CrudResource<Movie, MovieWriteInput>;
   rooms: CrudResource<Room>;
   pricingRules: Pick<CrudResource<PricingRule>, 'list' | 'get' | 'update'>;
 }
