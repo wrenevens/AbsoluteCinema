@@ -1,6 +1,9 @@
+import { PassThrough } from 'node:stream';
+import { v2 as cloudinary } from 'cloudinary';
 import express from 'express';
+import sharp from 'sharp';
 import request from 'supertest';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { errorHandler } from '../src/http/errors.js';
 import type { ComboRepository } from '../src/modules/combos/combo.repository.js';
 import { createCombosRouter } from '../src/modules/combos/combo.router.js';
@@ -96,5 +99,109 @@ describe('Combo routes', () => {
   it('returns 404 for an already archived or missing combo', async () => {
     const { api } = setup({ archive: vi.fn().mockResolvedValue(false) });
     await api.delete(resource).set('Authorization', ADMIN_AUTH).expect(404);
+  });
+});
+
+const comboPng = await sharp({
+  create: { width: 4, height: 4, channels: 3, background: '#004488' },
+})
+  .png()
+  .toBuffer();
+const imageUrl = 'https://res.cloudinary.com/test/image/upload/combo.webp';
+
+describe('Combo image upload', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
+
+  function mockUpload() {
+    vi.stubEnv('CLOUDINARY_URL', 'cloudinary://test:secret@test');
+    const upload = vi
+      .spyOn(cloudinary.uploader, 'upload_stream')
+      .mockImplementation((...args: Parameters<typeof cloudinary.uploader.upload_stream>) => {
+        const stream = new PassThrough();
+        stream.on('data', () => {});
+        stream.on('end', () => args[1]?.(undefined, { secure_url: imageUrl } as never));
+        return stream;
+      });
+    const destroy = vi.spyOn(cloudinary.uploader, 'destroy').mockResolvedValue({ result: 'ok' });
+    return { upload, destroy };
+  }
+
+  it('creates a combo with the uploaded image instead of the submitted URL', async () => {
+    const { api, repo } = setup();
+    const { upload } = mockUpload();
+    await api
+      .post(collection)
+      .set('Authorization', ADMIN_AUTH)
+      .field(
+        'combo',
+        JSON.stringify({
+          name: sample.name,
+          price: sample.price,
+          imageUrl: 'https://example.com/old.jpg',
+        }),
+      )
+      .attach('image', comboPng, 'combo.png')
+      .expect(201);
+    expect(upload).toHaveBeenCalledWith(
+      expect.objectContaining({
+        public_id: expect.stringMatching(/^absolute-cinema\/combo-images\//),
+      }),
+      expect.any(Function),
+    );
+    expect(repo.create).toHaveBeenCalledExactlyOnceWith({
+      name: sample.name,
+      price: sample.price,
+      imageUrl,
+    });
+  });
+
+  it('supports a multipart patch that changes only the image', async () => {
+    const { api, repo } = setup();
+    mockUpload();
+    await api
+      .patch(resource)
+      .set('Authorization', ADMIN_AUTH)
+      .field('combo', '{}')
+      .attach('image', comboPng, 'combo.png')
+      .expect(200);
+    expect(repo.update).toHaveBeenCalledExactlyOnceWith(sample.id, { imageUrl });
+  });
+
+  it('checks authorization before processing the file and rejects invalid images', async () => {
+    const { api, repo } = setup();
+    const { upload } = mockUpload();
+    await api
+      .patch(resource)
+      .set('Authorization', await bearer('customer'))
+      .field('combo', '{}')
+      .attach('image', comboPng, 'combo.png')
+      .expect(403);
+    const response = await api
+      .patch(resource)
+      .set('Authorization', ADMIN_AUTH)
+      .field('combo', '{}')
+      .attach('image', Buffer.from('invalid PNG'), 'combo.png')
+      .expect(422);
+    expect(response.body.error.code).toBe('INVALID_IMAGE');
+    expect(upload).not.toHaveBeenCalled();
+    expect(repo.update).not.toHaveBeenCalled();
+  });
+
+  it('cleans up the uploaded image when the combo no longer exists', async () => {
+    const { api } = setup({ update: vi.fn().mockResolvedValue(null) });
+    const { upload, destroy } = mockUpload();
+    await api
+      .patch(resource)
+      .set('Authorization', ADMIN_AUTH)
+      .field('combo', '{}')
+      .attach('image', comboPng, 'combo.png')
+      .expect(404);
+    expect(destroy).toHaveBeenCalledExactlyOnceWith(
+      (upload.mock.calls[0][0] as { public_id: string }).public_id,
+      expect.any(Object),
+    );
   });
 });

@@ -6,11 +6,8 @@ import { useAdminCatalog } from '@/admin/api/catalog-context';
 import { refreshCatalog } from '@/admin/api/catalog-queries';
 import { FormField } from '@/admin/components/forms/form-field';
 import { FormDialog } from '@/admin/components/forms/form-dialog';
-import {
-  MAX_POSTER_BYTES,
-  POSTER_SIZE_ERROR,
-  PosterFilePicker,
-} from '@/admin/components/forms/poster-file-picker';
+import { ImageFilePicker } from '@/admin/components/forms/image-file-picker';
+import { imageUploadError } from '@/admin/lib/image-upload';
 import { Input, Select } from '@/admin/components/ui/input';
 import { Textarea } from '@/admin/components/ui/textarea';
 import { useToast } from '@/admin/components/feedback/toast';
@@ -49,7 +46,13 @@ const configs = {
       { name: 'language', label: 'Ngôn ngữ', maxLength: 50 },
       { name: 'image', label: 'Đường dẫn poster', maxLength: 2048 },
       { name: 'trailer', label: 'Đường dẫn trailer', maxLength: 2048 },
-      { name: 'posterFile', label: 'Tải ảnh poster', type: 'file' },
+      {
+        name: 'posterFile',
+        label: 'Tải ảnh poster',
+        type: 'file',
+        imageLabel: 'ảnh poster',
+        imageField: 'image',
+      },
       { name: 'description', label: 'Mô tả', type: 'textarea', wide: true },
     ],
   },
@@ -120,45 +123,58 @@ const configs = {
 
 export function AdminFormFields({ fields, record, errors = {}, register, disabled }) {
   const formId = useId();
-  return fields.map(({ label, name, options, multiple, type, initial, wide, ...attrs }) => {
-    const id = `${formId}-${name}`;
-    if (type === 'file') {
-      return <PosterFilePicker key={name} id={id} name={name} label={label} disabled={disabled} />;
-    }
-    const defaultValue = record?.[name] ?? initial ?? (multiple ? [] : '');
-    const inputProps = {
-      id,
-      ...attrs,
-      ...(register ? register(name) : { name, defaultValue }),
-      disabled: disabled || attrs.disabled,
-      'aria-invalid': Boolean(errors[name]),
-    };
-    return (
-      <FormField
-        key={name}
-        label={label}
-        htmlFor={id}
-        required={attrs.required}
-        className={wide ? 'sm:col-span-2' : undefined}
-        error={errors[name]}
-      >
-        {options ? (
-          <Select {...inputProps} multiple={multiple} className={multiple ? 'h-28' : undefined}>
-            {!multiple && <option value="">{attrs.required ? 'Chọn…' : 'Chưa cập nhật'}</option>}
-            {options.map(([value, text]) => (
-              <option key={value} value={value}>
-                {text}
-              </option>
-            ))}
-          </Select>
-        ) : type === 'textarea' ? (
-          <Textarea {...inputProps} />
-        ) : (
-          <Input {...inputProps} type={type} />
-        )}
-      </FormField>
-    );
-  });
+  return fields.map(
+    ({ label, name, options, multiple, type, initial, wide, imageField, imageLabel, ...attrs }) => {
+      const id = `${formId}-${name}`;
+      if (type === 'file') {
+        return (
+          <ImageFilePicker
+            key={name}
+            id={id}
+            name={name}
+            label={label}
+            imageLabel={imageLabel}
+            initialUrl={record?.[imageField]}
+            disabled={disabled || attrs.disabled}
+            className={wide ? 'sm:col-span-2' : undefined}
+          />
+        );
+      }
+      const defaultValue = record?.[name] ?? initial ?? (multiple ? [] : '');
+      const inputProps = {
+        id,
+        ...attrs,
+        ...(register ? register(name) : { name, defaultValue }),
+        disabled: disabled || attrs.disabled,
+        'aria-invalid': Boolean(errors[name]),
+      };
+      return (
+        <FormField
+          key={name}
+          label={label}
+          htmlFor={id}
+          required={attrs.required}
+          className={wide ? 'sm:col-span-2' : undefined}
+          error={errors[name]}
+        >
+          {options ? (
+            <Select {...inputProps} multiple={multiple} className={multiple ? 'h-28' : undefined}>
+              {!multiple && <option value="">{attrs.required ? 'Chọn…' : 'Chưa cập nhật'}</option>}
+              {options.map(([value, text]) => (
+                <option key={value} value={value}>
+                  {text}
+                </option>
+              ))}
+            </Select>
+          ) : type === 'textarea' ? (
+            <Textarea {...inputProps} />
+          ) : (
+            <Input {...inputProps} type={type} />
+          )}
+        </FormField>
+      );
+    },
+  );
 }
 
 export function readFormFields(fields, form) {
@@ -191,21 +207,11 @@ function useCatalogForm(domain, record) {
     if (fields.some((field) => field.required && input[field.name] === '')) {
       throw new Error('Vui lòng điền đầy đủ các trường bắt buộc.');
     }
-    if (input.posterFile?.size > MAX_POSTER_BYTES) {
-      throw new Error(POSTER_SIZE_ERROR);
-    }
     try {
       if (record) await adminApi[domain].update(record.id, input);
       else await adminApi[domain].create(input);
     } catch (error) {
-      const message = {
-        INVALID_POSTER: 'Vui lòng chọn ảnh JPG, PNG hoặc WebP hợp lệ.',
-        POSTER_TOO_LARGE: POSTER_SIZE_ERROR,
-        POSTER_UPLOAD_FAILED: 'Không tải được ảnh poster. Vui lòng thử lại.',
-        POSTER_UPLOAD_UNAVAILABLE: 'Tính năng tải ảnh poster hiện chưa được cấu hình.',
-      }[error.code];
-      if (message) throw new Error(message, { cause: error });
-      throw error;
+      throw imageUploadError(error);
     }
     push(`Đã lưu ${config.label}.`);
     await refreshCatalog(client, domain, record?.branchId ?? input.branchId).catch(() =>

@@ -17,7 +17,7 @@ export function updateCoreOpenApi(metadata: string): string {
   const registry = new OpenAPIRegistry();
 
   for (const { method, path, input, output } of coreOperations) {
-    const { json, ...parameters } = input;
+    const { json, multipart, ...parameters } = input;
     const responses = Object.fromEntries(
       Object.entries(output).map(([status, schema]) => [
         status,
@@ -29,7 +29,15 @@ export function updateCoreOpenApi(metadata: string): string {
       path,
       request: {
         ...parameters,
-        ...(json && { body: { required: true, content: { [jsonType]: { schema: json } } } }),
+        ...((json || multipart) && {
+          body: {
+            required: true,
+            content: {
+              ...(json && { [jsonType]: { schema: json } }),
+              ...(multipart && { 'multipart/form-data': { schema: multipart } }),
+            },
+          },
+        }),
       },
       responses: Object.keys(responses).length
         ? responses
@@ -96,7 +104,15 @@ function applyContract(operation: Operation, contract: Operation) {
     operation.requestBody = {
       ...hints,
       ...body,
-      content: { [jsonType]: { ...hints?.content[jsonType], ...body.content[jsonType] } },
+      content: {
+        ...hints?.content,
+        ...Object.fromEntries(
+          Object.entries(body.content).map(([type, content]) => [
+            type,
+            { ...hints?.content[type], ...content },
+          ]),
+        ),
+      },
     };
   }
 

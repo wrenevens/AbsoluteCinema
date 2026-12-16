@@ -1,3 +1,4 @@
+import { imageWriteBody } from '@/admin/lib/image-upload';
 import type { AdminApi, CrudResource, MovieWriteInput } from './contracts';
 import { AdminApiError, request, requestAll, requestPage } from './http-client';
 import type {
@@ -142,13 +143,7 @@ function movieBody(input: MovieWriteInput) {
     trailerUrl: input.trailer === undefined ? undefined : input.trailer || null,
     genreIds: input.genreIds,
   };
-  const json = JSON.stringify(movie);
-  if (!input.posterFile) return json;
-
-  const data = new FormData();
-  data.set('movie', json);
-  data.set('poster', input.posterFile);
-  return data;
+  return imageWriteBody(movie, input.posterFile, 'movie', 'poster');
 }
 
 async function getOrNull<T>(path: string, signal?: AbortSignal): Promise<T | null> {

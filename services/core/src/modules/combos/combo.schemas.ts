@@ -20,9 +20,11 @@ export const createComboSchema = z.strictObject({
   description: text(2000).nullable().optional(),
   imageUrl: text(2048).nullable().optional(),
 });
-export const updateComboSchema = createComboSchema
-  .partial()
-  .refine((value) => Object.keys(value).length > 0, 'Provide at least one field to update.');
+export const comboPatchFields = createComboSchema.partial();
+export const updateComboSchema = comboPatchFields.refine(
+  (value) => Object.keys(value).length > 0,
+  'Provide at least one field to update.',
+);
 export type ComboQuery = z.infer<typeof comboQuerySchema>;
 export type NewCombo = z.infer<typeof createComboSchema>;
 export type ComboPatch = z.infer<typeof updateComboSchema>;

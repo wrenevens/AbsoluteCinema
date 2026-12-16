@@ -3,7 +3,7 @@ import type { z } from 'zod';
 import { ApiError } from '../../http/errors.js';
 import { created, noContent, ok } from '../../http/responses.js';
 import { authorize } from '../../middleware/auth.js';
-import { readMoviePoster, withMoviePoster } from './movie-poster.js';
+import { createImageUpload } from '../media/image-upload.js';
 import type { MovieRepository } from './movie.repository.js';
 import {
   createMovieBodySchema,
@@ -12,6 +12,12 @@ import {
   suggestMoviesQuerySchema,
   updateMovieBodySchema,
 } from './movie.schemas.js';
+
+const moviePoster = createImageUpload({
+  bodyField: 'movie',
+  fileField: 'poster',
+  folder: 'movie-posters',
+});
 
 function parseMovieParams<T>(
   schema: z.ZodType<T>,
@@ -73,11 +79,11 @@ export function createMoviesRouter(repo: MovieRepository, authenticate: RequestH
     '/movies',
     authenticate,
     authorize('movies:write'),
-    readMoviePoster,
+    moviePoster.read,
     async (req, res, next) => {
       try {
         const body = parseMovieBody(createMovieBodySchema, req.body);
-        const movie = await withMoviePoster(
+        const movie = await moviePoster.save(
           req.file,
           (posterUrl) => repo.create(posterUrl ? { ...body, posterUrl } : body),
           (publicId) => req.log?.warn({ publicId }, 'Movie poster cleanup failed'),
@@ -93,12 +99,12 @@ export function createMoviesRouter(repo: MovieRepository, authenticate: RequestH
     '/movies/:movieId',
     authenticate,
     authorize('movies:write'),
-    readMoviePoster,
+    moviePoster.read,
     async (req, res, next) => {
       try {
         const { movieId } = parseMovieParams(movieIdParamSchema, req.params, 'params');
         const body = parseMovieBody(updateMovieBodySchema, req.body);
-        const movie = await withMoviePoster(
+        const movie = await moviePoster.save(
           req.file,
           async (posterUrl) => {
             const saved = await repo.update(movieId, posterUrl ? { ...body, posterUrl } : body);
