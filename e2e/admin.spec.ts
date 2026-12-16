@@ -13,6 +13,10 @@ import {
 const save = (page: Page) => page.getByRole('button', { name: 'Lưu thay đổi', exact: true });
 const tag = () => randomUUID().slice(0, 8);
 const vietnamTime = (time: number) => new Date(time + 7 * 3_600_000).toISOString().slice(0, 16);
+const vietnamShowtimeInput = (time: number) => {
+  const [date, clock] = vietnamTime(time).split('T');
+  return `${date.split('-').reverse().join('/')} ${clock}`;
+};
 const adminNav = (page: Page, name: string) =>
   page
     .getByRole('navigation', { name: 'Điều hướng quản trị' })
@@ -20,8 +24,10 @@ const adminNav = (page: Page, name: string) =>
 const authorization = (token: string) => ({ Authorization: `Bearer ${token}` });
 
 async function schedule(page: Page, start: number) {
-  await page.getByLabel('Bắt đầu (giờ Việt Nam)').fill(vietnamTime(start));
-  await page.getByLabel('Kết thúc (giờ Việt Nam)').fill(vietnamTime(start + 3 * 3_600_000));
+  await page.getByLabel('Bắt đầu (giờ Việt Nam)').fill(vietnamShowtimeInput(start));
+  await page
+    .getByLabel('Kết thúc (giờ Việt Nam)')
+    .fill(vietnamShowtimeInput(start + 3 * 3_600_000));
   await save(page).click();
   await expect(page).toHaveURL(/\/admin\/showtimes\/[\da-f-]+\?cinema=/);
 }
@@ -193,19 +199,29 @@ test('admin configures a cinema, auditorium layout, catalog, price, combo and sc
 
   await adminNav(page, 'Suất chiếu').click();
   await page.locator('a[href^="/admin/showtimes/create"]').click();
-  const screeningStart = Date.now() + 10 * 86_400_000;
+  const screeningDay = vietnamTime(Date.now() + 10 * 86_400_000).slice(0, 10);
+  const screeningStart = Date.parse(`${screeningDay}T23:10:00+07:00`);
   const startsAt = page.getByLabel('Bắt đầu (giờ Việt Nam)');
-  await startsAt.fill(vietnamTime(screeningStart));
+  await startsAt.fill(vietnamShowtimeInput(screeningStart));
   await page
     .getByRole('combobox', { name: 'Cụm rạp', exact: true })
     .selectOption({ label: cinema });
-  await expect(startsAt).toHaveValue(vietnamTime(screeningStart));
+  await expect(startsAt).toHaveValue(vietnamShowtimeInput(screeningStart));
+  const followingDay = vietnamTime(screeningStart + 86_400_000).slice(0, 10);
+  await page.locator('form input[type="date"]').first().fill(followingDay);
+  await expect(startsAt).toHaveValue(vietnamShowtimeInput(screeningStart + 86_400_000));
   await page.getByRole('combobox', { name: /^Phòng chiếu/ }).selectOption({ label: room });
   await page.getByRole('combobox', { name: /^Phim/ }).selectOption({ label: movie });
   const endsAt = page.getByLabel('Kết thúc (giờ Việt Nam)');
-  await endsAt.fill(vietnamTime(screeningStart - 3_600_000));
+  await startsAt.fill('22/12/2026 23:10');
+  await endsAt.fill('22/12/2026 12:10');
   await save(page).click();
   await expect(endsAt).toHaveAccessibleDescription('Giờ kết thúc phải sau giờ bắt đầu.');
+  await startsAt.fill('31/02/2027 23:10');
+  await save(page).click();
+  await expect(startsAt).toHaveAccessibleDescription(
+    'Nhập ngày giờ bắt đầu theo dd/MM/yyyy HH:mm.',
+  );
   await schedule(page, screeningStart);
   await expect(page.getByRole('heading', { name: movie, exact: true })).toBeVisible();
   await changeShowtimeStatus(page, 'Đã lên lịch');
@@ -485,8 +501,8 @@ test('changing a manager’s cinema blocks saving a form left open for the previ
     const collection = `${coreURL}/cinemas/${original.id}/showtimes`;
     await managerPage.goto(`${detail.pathname}/edit${detail.search}`);
     const endsAt = managerPage.getByLabel('Kết thúc (giờ Việt Nam)');
-    await expect(endsAt).toHaveValue(vietnamTime(start + 3 * 3_600_000));
-    await endsAt.fill(vietnamTime(start + 4 * 3_600_000));
+    await expect(endsAt).toHaveValue(vietnamShowtimeInput(start + 3 * 3_600_000));
+    await endsAt.fill(vietnamShowtimeInput(start + 4 * 3_600_000));
 
     await apiData(await assignCinema(other.id));
     const update = managerPage.waitForResponse(
@@ -496,7 +512,7 @@ test('changing a manager’s cinema blocks saving a form left open for the previ
     await save(managerPage).click();
     expect((await update).status()).toBe(404);
     await expect(managerPage.getByRole('alert')).toBeVisible();
-    await expect(endsAt).toHaveValue(vietnamTime(start + 4 * 3_600_000));
+    await expect(endsAt).toHaveValue(vietnamShowtimeInput(start + 4 * 3_600_000));
     const saved = await apiData<{ id: string; endsAt: string }[]>(
       await request.get(collection, { headers: admin, params: { limit: 100 } }),
     );

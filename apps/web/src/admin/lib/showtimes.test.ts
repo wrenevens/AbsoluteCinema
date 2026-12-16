@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  formatShowtimeInput,
   fromVietnamDateTime,
   nextShowtimeStatus,
+  parseShowtimeInput,
   showtimeCollection,
   showtimeSaveError,
   toVietnamDateTime,
@@ -15,6 +17,18 @@ describe('admin showtime helpers', () => {
   ])('round-trips %s through Vietnam local time', (instant, local) => {
     expect(toVietnamDateTime(instant)).toBe(local);
     expect(fromVietnamDateTime(local)).toBe(instant);
+  });
+
+  it.each([
+    ['2026-12-22T16:10:00.000Z', '22/12/2026 23:10'],
+    ['2026-12-22T17:10:00.000Z', '23/12/2026 00:10'],
+  ])('displays %s in day-first, 24-hour format', (instant, display) => {
+    expect(formatShowtimeInput(toVietnamDateTime(instant))).toBe(display);
+    expect(fromVietnamDateTime(parseShowtimeInput(display))).toBe(instant);
+  });
+
+  it('does not treat an AM/PM suffix as a 24-hour value', () => {
+    expect(parseShowtimeInput('22/12/2026 11:10 PM')).toBe('');
   });
 
   it.each([
