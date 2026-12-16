@@ -141,9 +141,22 @@ test('admin configures a cinema, auditorium layout, catalog, price, combo and sc
   await page.getByRole('button', { name: 'Thêm phim', exact: true }).click();
   await page.getByLabel('Tên phim').fill(movie);
   await page.getByLabel('Thời lượng (phút)').fill('105');
-  await page.getByRole('dialog', { name: 'Thêm phim' }).getByLabel('Thể loại').selectOption({
-    label: updatedGenre,
-  });
+  const createMovie = page.getByRole('dialog', { name: 'Thêm phim' });
+  const genrePicker = page.getByRole('dialog', { name: 'Thể loại', exact: true });
+  const createGenre = createMovie.getByRole('button', { name: 'Thể loại', exact: true });
+  await save(page).click();
+  await expect(createMovie.getByRole('alert')).toHaveText('Vui lòng chọn ít nhất một thể loại.');
+  await createGenre.click();
+  await genrePicker.getByRole('checkbox', { name: updatedGenre, exact: true }).check();
+  const genreSearch = genrePicker.getByRole('searchbox', { name: 'Tìm thể loại' });
+  await genreSearch.fill('Comedy');
+  await expect(genrePicker.getByRole('checkbox', { name: updatedGenre, exact: true })).toHaveCount(
+    0,
+  );
+  await genrePicker.getByRole('checkbox', { name: 'Comedy', exact: true }).check();
+  await genrePicker.getByRole('button', { name: 'Xong' }).click();
+  await expect(createGenre).toContainText(updatedGenre);
+  await expect(createGenre).toContainText('Comedy');
   await save(page).click();
   await expect(page.getByRole('dialog', { name: 'Thêm phim' })).toBeHidden();
   await expect(page).toHaveURL(/\/admin\/movies$/);
@@ -152,10 +165,23 @@ test('admin configures a cinema, auditorium layout, catalog, price, combo and sc
   await page.getByRole('button', { name: 'Chỉnh sửa', exact: true }).click();
   const editMovie = page.getByRole('dialog', { name: 'Chỉnh sửa phim' });
   await expect(editMovie.getByLabel('Tên phim')).toHaveValue(movie);
+  const editGenrePicker = editMovie.getByRole('button', { name: 'Thể loại', exact: true });
+  await editGenrePicker.press('Enter');
+  await expect(
+    genrePicker.getByRole('checkbox', { name: updatedGenre, exact: true }),
+  ).toBeChecked();
+  const comedy = genrePicker.getByRole('checkbox', { name: 'Comedy', exact: true });
+  await expect(comedy).toBeChecked();
+  await comedy.press('Space');
+  await expect(comedy).not.toBeChecked();
+  await page.keyboard.press('Escape');
+  await expect(genrePicker).toBeHidden();
+  await expect(editGenrePicker).toBeFocused();
   await editMovie.getByLabel('Đạo diễn').fill('Đạo diễn E2E');
   await save(page).click();
   await expect(editMovie).toBeHidden();
   await expect(page.getByText('Đạo diễn E2E', { exact: true })).toBeVisible();
+  await expect(page.getByText(updatedGenre, { exact: true })).toBeVisible();
   await expect(page).toHaveURL(/\/admin\/movies\/[\da-f-]+$/);
 
   await adminNav(page, 'Bảng giá vé').click();
