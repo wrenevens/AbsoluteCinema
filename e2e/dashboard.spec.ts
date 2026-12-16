@@ -87,3 +87,25 @@ test('staff cannot open dashboard analytics', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Không có quyền truy cập' })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Phân tích kinh doanh' })).toHaveCount(0);
 });
+
+test('admin deep link survives reload and navigation between lazy routes', async ({ page }) => {
+  await login(page, '/admin/reports/revenue', adminEmail, adminPassword);
+  const revenue = page.getByRole('heading', { name: 'Báo cáo doanh thu', exact: true });
+  await expect(revenue).toBeVisible();
+
+  await page.reload();
+  await expect(revenue).toBeVisible();
+  const navigation = page.getByRole('navigation', { name: 'Điều hướng quản trị' });
+  await navigation.getByRole('link', { name: 'Tổng quan', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Phân tích kinh doanh' })).toBeVisible();
+
+  await page.goBack();
+  await expect(revenue).toBeVisible();
+
+  await page.goto('/%61dmin/reports/revenue');
+  await expect(revenue).toBeVisible();
+
+  await page.goto('/admin/unknown-page');
+  await expect(page.getByRole('heading', { name: 'Không tìm thấy trang' })).toBeVisible();
+  await expect(navigation).toBeVisible();
+});

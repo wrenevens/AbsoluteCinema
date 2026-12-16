@@ -1,5 +1,10 @@
-import { createBrowserRouter, Navigate, useLocation } from 'react-router-dom';
-import { adminRoutes } from '@/admin/router';
+import {
+  createBrowserRouter,
+  matchRoutes,
+  Navigate,
+  useLocation,
+  type RouteObject,
+} from 'react-router-dom';
 import { CustomerLayout } from '../layouts/CustomerLayout';
 import { HomePage } from '../pages/HomePage';
 import { ErrorPage, RouteErrorPage } from '../pages/ErrorPage';
@@ -25,11 +30,12 @@ function CatalogRedirect() {
   return <Navigate replace to={{ pathname: '/', search, hash: '#movie-catalog' }} />;
 }
 
-export const router = createBrowserRouter([
+const customerRoutes: RouteObject[] = [
   {
     path: '/',
     element: <CustomerLayout />,
     errorElement: <RouteErrorPage />,
+    hydrateFallbackElement: <CatalogStatus message="Đang tải trang…" />,
     children: [
       { index: true, element: <HomePage /> },
       { path: 'demo', element: <HomePage /> },
@@ -98,5 +104,16 @@ export const router = createBrowserRouter([
       { path: '*', element: <ErrorPage status={404} /> },
     ],
   },
-  ...adminRoutes,
-]);
+];
+
+export const router = createBrowserRouter(customerRoutes, {
+  async patchRoutesOnNavigation({ path, matches, patch }) {
+    if (
+      matchRoutes([{ path: '/admin/*' }], path) &&
+      !matches.some(({ route }) => route.id === 'admin')
+    ) {
+      const { adminRoutes } = await import('@/admin/router');
+      patch(null, adminRoutes);
+    }
+  },
+});

@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { Navigate } from 'react-router-dom';
 import { CatalogBoundary, useAdminCatalog } from '@/admin/api/catalog-context';
 import { RequireBranchScope, RequirePermission, useAuth } from '@/admin/app/auth-context';
@@ -5,7 +6,6 @@ import { PERMISSIONS as P } from '@/admin/app/permissions';
 import { AdminLayout } from '@/admin/components/layout/admin-layout';
 import { Card } from '@/admin/components/ui/card';
 import { DetailTemplate } from '@/admin/templates';
-import DashboardPage from '@/admin/pages/admin/dashboard-page';
 import { CatalogDetail } from '@/admin/pages/admin/detail-pages';
 import { CatalogForm } from '@/admin/pages/admin/form-pages';
 import {
@@ -29,6 +29,12 @@ import { BookingPolicyForm } from '@/admin/pages/admin/booking-policy-form';
 import { ErrorPage, RouteErrorPage } from '@/pages/ErrorPage';
 
 const adminHome = { to: '/admin', label: 'Về trang quản trị' };
+const adminLoading = (
+  <p role="status" className="p-6">
+    Đang tải trang quản trị…
+  </p>
+);
+const DashboardPage = lazy(() => import('@/admin/pages/admin/dashboard-page'));
 
 function RoleHome() {
   const { defaultPath } = useAuth();
@@ -81,17 +87,21 @@ function unavailable(
 
 export const adminRoutes = [
   {
+    id: 'admin',
     path: '/admin',
     element: <AdminLayout />,
     errorElement: <RouteErrorPage action={adminHome} />,
-    hydrateFallbackElement: (
-      <p role="status" className="p-6">
-        Đang tải trang quản trị…
-      </p>
-    ),
+    hydrateFallbackElement: adminLoading,
     children: [
       { index: true, element: <RoleHome /> },
-      page('dashboard', P.DASHBOARD_READ, <DashboardPage />, [...venues, ...movieCatalog]),
+      page(
+        'dashboard',
+        P.DASHBOARD_READ,
+        <Suspense fallback={adminLoading}>
+          <DashboardPage />
+        </Suspense>,
+        [...venues, ...movieCatalog],
+      ),
       page('movies', P.MOVIE_READ, <MoviesPage />, movieCatalog),
       page('movies/:id', P.MOVIE_READ, <CatalogDetail domain="movies" />, movieCatalog),
       page('genres', P.GENRE_READ, <GenresPage />, movieCatalog),
