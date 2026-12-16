@@ -71,6 +71,7 @@ export function PosterFilePicker({ id, name, label, disabled }) {
               variant="outline"
               size="sm"
               disabled={disabled}
+              aria-label={selection ? 'Thay ảnh poster' : 'Chọn ảnh poster'}
               onClick={() => input.current.click()}
             >
               {selection ? 'Thay ảnh' : 'Chọn ảnh'}
