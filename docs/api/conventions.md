@@ -215,6 +215,10 @@ Do not use GET for business state transitions.
 
 ## 3.3. Status Code Guidelines
 
+Wait for the database transaction to commit before acknowledging a write. For
+asynchronous commands, return `202 Accepted` after the request has been durably
+recorded for processing. The response represents acceptance of the request.
+
 Examples:
 
 | Scenario | Status |
