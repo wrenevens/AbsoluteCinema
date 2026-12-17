@@ -17,7 +17,7 @@ import {
   ticketQueryKey,
 } from '../features/booking/tickets';
 import { uuidPattern } from '../features/movies/queries';
-import { isResourceNotFound } from '../services/apiClient';
+import { ApiError, isResourceNotFound } from '../services/apiClient';
 
 const sampleReceipt: PaymentReceipt = {
   bookingCode: 'AC-DEMO-2026',
