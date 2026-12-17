@@ -225,6 +225,8 @@ Examples:
 | Missing or expired access token | 401 |
 | User lacks Cinema management permission | 403 |
 | Showtime does not exist | 404 |
+| Collection query matches no records | 200 with empty `data` array |
+| No route matches the HTTP method and path | 404 with `ROUTE_NOT_FOUND` |
 | Resource belongs to another user and must be concealed | 404 |
 | Seat already reserved | 409 |
 | Duplicate idempotency key with different payload | 409 |
@@ -391,7 +393,8 @@ Common codes:
 | Error Code | Meaning |
 |---|---|
 | VALIDATION_ERROR | Validation failed |
-| RESOURCE_NOT_FOUND | Resource not found |
+| RESOURCE_NOT_FOUND | Resource does not exist or is intentionally concealed |
+| ROUTE_NOT_FOUND | No route matches the HTTP method and path |
 | DUPLICATE_RESOURCE | Duplicate resource |
 | UNAUTHORIZED | Authentication required or invalid |
 | FORBIDDEN | Insufficient permission |

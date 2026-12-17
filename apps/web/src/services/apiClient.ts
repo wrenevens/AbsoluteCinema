@@ -12,6 +12,10 @@ export class ApiError extends Error {
   }
 }
 
+export function isResourceNotFound(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 404 && error.code === 'RESOURCE_NOT_FOUND';
+}
+
 export interface ApiResponse<T, Meta = null> {
   success: true;
   data: T;

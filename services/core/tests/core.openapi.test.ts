@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import request from 'supertest';
 import { expect, it, vi } from 'vitest';
 import YAML from 'yaml';
 import { updateCoreOpenApi } from '../scripts/core-openapi.js';
@@ -38,6 +39,14 @@ function registeredOperations(layers: Layer[], prefix = ''): string[] {
     return registeredOperations(handle.stack, mount.path.replace(/^\/api\/v1/, ''));
   });
 }
+
+it('returns a distinct code when the request does not match a route', async () => {
+  const response = await request(createApp()).get('/api/v1/no-such-route').expect(404);
+  expect(response.body).toMatchObject({
+    success: false,
+    error: { code: 'ROUTE_NOT_FOUND' },
+  });
+});
 
 it('publishes the generated OpenAPI 3.1 contract', () => {
   expect(spec.openapi).toBe('3.1.0');

@@ -52,7 +52,7 @@ export function createHandler({ store, bank, worker, jwks, workerSecret, mode = 
         command = { sync: 'sync', cancel: 'cancel', refunds: 'refund' }[paymentRoute[2]];
         scope = command === 'refund' ? 'refunds:create' : 'payments:write';
         id = paymentRoute[1];
-      } else throw new PaymentError(404, 'RESOURCE_NOT_FOUND', 'Endpoint is unavailable.');
+      } else throw new PaymentError(404, 'ROUTE_NOT_FOUND', 'Endpoint is unavailable.');
       if (id && !uuid(id))
         throw new PaymentError(400, 'VALIDATION_ERROR', 'Invalid resource identifier.');
       const client = await verifyServiceToken(

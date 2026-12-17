@@ -127,7 +127,7 @@ export function createApp(options: AppOptions): express.Express {
     );
   if (options.routes) app.use('/api/v1', createPaymentRouter(options.routes));
   app.use((_req, _res, next) =>
-    next(new PaymentError(404, 'RESOURCE_NOT_FOUND', 'Endpoint is unavailable.')),
+    next(new PaymentError(404, 'ROUTE_NOT_FOUND', 'Endpoint is unavailable.')),
   );
   app.use(errorHandler);
   return app;

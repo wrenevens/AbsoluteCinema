@@ -176,7 +176,7 @@ export function createApp(bankPayments?: PaymentCoordinator): express.Express {
   app.use('/api/v1', createSeatPricesRouter(createSeatPriceRepository(db), authenticate));
 
   app.use((req: Request, _res: Response, next: NextFunction) => {
-    next(new ApiError(404, 'RESOURCE_NOT_FOUND', `No route for ${req.method} ${req.path}.`));
+    next(new ApiError(404, 'ROUTE_NOT_FOUND', `No route for ${req.method} ${req.path}.`));
   });
   app.use(errorHandler);
 

@@ -18,7 +18,7 @@ import {
 import { auditoriumDetail, bookingVenues, cinemaDetail } from '../features/booking/venues';
 import { liveCalendar, showtimesList, showtimeSeats } from '../features/booking/showtimes';
 import { movieDetail, uuidPattern } from '../features/movies/queries';
-import { ApiError } from '../services/apiClient';
+import { isResourceNotFound } from '../services/apiClient';
 import { ErrorPage } from './ErrorPage';
 import '../styles/showtime-page.css';
 import '../styles/seat-selection.css';
@@ -53,7 +53,7 @@ function LiveShowtimeList({ movieId }: { movieId?: string }) {
   const movie = useQuery(movieDetail(movieId ?? ''));
   const validMovie = !movieId || uuidPattern.test(movieId);
   const slots = useQuery({ ...showtimesList(movieId), enabled: validMovie });
-  const missing = !validMovie || (movie.error instanceof ApiError && movie.error.status === 404);
+  const missing = !validMovie || isResourceNotFound(movie.error);
   return (
     <section className="showtime-page" aria-labelledby="booking-title">
       <header className="showtime-heading">
@@ -79,7 +79,7 @@ function LiveShowtimeList({ movieId }: { movieId?: string }) {
 function LiveShowtimeSeats({ showtimeId }: { showtimeId: string | null }) {
   const valid = Boolean(showtimeId && uuidPattern.test(showtimeId));
   const layout = useQuery(showtimeSeats(valid ? showtimeId! : undefined));
-  const notFound = !valid || (layout.error instanceof ApiError && layout.error.status === 404);
+  const notFound = !valid || isResourceNotFound(layout.error);
   if (notFound) {
     return (
       <ErrorPage
@@ -156,8 +156,7 @@ function PreviewMovieBookingPage({ step }: { step: 'showtimes' | 'seats' }) {
   }
 
   if (!movie) {
-    const missing =
-      !uuidPattern.test(id) || (query.error instanceof ApiError && query.error.status === 404);
+    const missing = !uuidPattern.test(id) || isResourceNotFound(query.error);
     return (
       <section className="catalog-page movie-message">
         {back}

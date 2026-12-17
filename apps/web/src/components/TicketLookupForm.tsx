@@ -3,7 +3,7 @@ import { useId, useRef, useState, type FormEvent } from 'react';
 import { z } from 'zod';
 import { customerBookingsApi, type BookingContactProof } from '../customer/api/bookings';
 import { bookingCodePattern, bookingLookupNotFound } from '../features/booking/tickets';
-import { ApiError } from '../services/apiClient';
+import { ApiError, isResourceNotFound } from '../services/apiClient';
 import { BookingTicketView } from './BookingTicketView';
 import { CatalogStatus } from './CatalogStatus';
 import { phonePattern, TicketContactFields } from './TicketContactFields';
@@ -116,7 +116,7 @@ export function TicketLookupForm() {
       {attempt && lookup.isError && (
         <CatalogStatus
           message={
-            lookup.error instanceof ApiError && lookup.error.status === 404
+            isResourceNotFound(lookup.error)
               ? bookingLookupNotFound
               : lookup.error instanceof ApiError && lookup.error.status === 429
                 ? 'Bạn đã tra cứu quá nhiều lần. Vui lòng thử lại sau.'

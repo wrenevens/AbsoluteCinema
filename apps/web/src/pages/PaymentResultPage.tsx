@@ -17,7 +17,7 @@ import {
   ticketQueryKey,
 } from '../features/booking/tickets';
 import { uuidPattern } from '../features/movies/queries';
-import { ApiError } from '../services/apiClient';
+import { isResourceNotFound } from '../services/apiClient';
 
 const sampleReceipt: PaymentReceipt = {
   bookingCode: 'AC-DEMO-2026',
@@ -133,7 +133,7 @@ function BookingResult({ id }: { id: string }) {
       {canLoadTicket && result.isError && (
         <CatalogStatus
           message={
-            result.error instanceof ApiError && result.error.status === 404
+            isResourceNotFound(result.error)
               ? 'Không tìm thấy đơn đặt vé trong phiên này.'
               : 'Không tải được kết quả thanh toán.'
           }
