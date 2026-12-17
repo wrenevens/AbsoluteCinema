@@ -7,6 +7,8 @@ export class ApiError extends Error {
   constructor(
     readonly status: number,
     readonly code?: string,
+    readonly serverMessage?: string,
+    readonly details?: unknown,
   ) {
     super(`API request failed with status ${status}`);
   }
@@ -40,20 +42,76 @@ export function mediaUrl(value: string | null): string | null {
   }
 }
 
-export async function apiClient<T>(path: string, init?: RequestInit): Promise<T> {
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+export type ApiPage<T> = ApiResponse<T[], { pagination: Pagination }>;
+
+function isPagination(value: unknown): value is Pagination {
+  return (
+    isObject(value) &&
+    [value.page, value.limit].every(
+      (n) => typeof n === 'number' && Number.isSafeInteger(n) && n > 0,
+    ) &&
+    [value.totalItems, value.totalPages].every(
+      (n) => typeof n === 'number' && Number.isSafeInteger(n) && n >= 0,
+    )
+  );
+}
+
+async function request(path: string, init?: RequestInit) {
   const headers = new Headers(init?.headers);
   headers.set('Accept', 'application/json');
   if (typeof init?.body === 'string' && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    ...init,
-    headers,
+  return fetch(`${API_BASE_URL}${path}`, { ...init, headers });
+}
+
+async function readEnvelope(response: Response): Promise<ApiResponse<unknown, unknown>> {
+  const body: unknown = await response.json().catch((error: unknown) => {
+    if (error instanceof SyntaxError) return null;
+    throw error;
   });
   if (!response.ok) {
-    const body = (await response.json().catch(() => null)) as { error?: { code?: string } } | null;
-    throw new ApiError(response.status, body?.error?.code);
+    if (
+      isObject(body) &&
+      body.success === false &&
+      isObject(body.error) &&
+      typeof body.error.code === 'string' &&
+      typeof body.error.message === 'string' &&
+      Object.hasOwn(body.error, 'details') &&
+      isObject(body.meta) &&
+      (body.meta.requestId === null || typeof body.meta.requestId === 'string')
+    ) {
+      throw new ApiError(response.status, body.error.code, body.error.message, body.error.details);
+    }
+    throw new ApiError(response.status, 'INVALID_API_RESPONSE');
   }
+
+  if (
+    isObject(body) &&
+    body.success === true &&
+    Object.hasOwn(body, 'data') &&
+    (body.meta === null || isObject(body.meta))
+  ) {
+    return { success: true, data: body.data, meta: body.meta };
+  }
+  throw new ApiError(response.status, 'INVALID_API_RESPONSE');
+}
+
+export async function apiClient<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await request(path, init);
   if (response.status === 204) return undefined as T;
-  return response.json() as Promise<T>;
+  return (await readEnvelope(response)) as T;
+}
+
+export async function apiPage<T>(path: string, init?: RequestInit): Promise<ApiPage<T>> {
+  const response = await request(path, init);
+  const { data, meta } = await readEnvelope(response);
+  if (!Array.isArray(data) || !isObject(meta) || !isPagination(meta.pagination)) {
+    throw new ApiError(response.status, 'INVALID_API_RESPONSE');
+  }
+  return { success: true, data, meta: { pagination: meta.pagination } };
 }

@@ -312,7 +312,7 @@ export function createHttpAdminApi(): AdminApi {
 
   const pricingRules: AdminApi['pricingRules'] = {
     async list(_query, signal) {
-      const items = await requestAll<SeatPriceDto>('/seat-prices', {}, signal);
+      const items = await request<SeatPriceDto[]>('/seat-prices', { signal });
       return {
         items: items.map(mapSeatPrice),
         meta: {

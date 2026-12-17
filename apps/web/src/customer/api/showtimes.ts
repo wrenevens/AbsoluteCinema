@@ -1,6 +1,6 @@
-import { apiClient } from '../../services/apiClient';
+import { apiClient, apiPage } from '../../services/apiClient';
 import { withBookingSession } from './bookingSession';
-import { readCoreData, type CorePage } from './core';
+import { readCoreData } from './core';
 import type { SeatLayout } from './venues';
 
 export type ShowtimeFormat = '2D' | '3D' | 'IMAX';
@@ -54,7 +54,7 @@ export const customerShowtimesApi = {
     if (movieId) params.set('movieId', movieId);
     for (let page = 1; ; page++) {
       params.set('page', String(page));
-      const response = await apiClient<CorePage<PublicShowtime>>(`/showtimes?${params}`, {
+      const response = await apiPage<PublicShowtime>(`/showtimes?${params}`, {
         signal,
       });
       items.push(...response.data);

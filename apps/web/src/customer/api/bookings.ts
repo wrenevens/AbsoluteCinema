@@ -1,6 +1,6 @@
-import { apiClient } from '../../services/apiClient';
+import { apiPage } from '../../services/apiClient';
 import { legacyBookingSession, withBookingSession } from './bookingSession';
-import { readCoreData, type CorePage } from './core';
+import { readCoreData } from './core';
 
 export interface BookingTicket {
   id: string;
@@ -133,10 +133,7 @@ export const customerBookingsApi = {
   },
 
   list(token: string, page: number, signal: AbortSignal) {
-    return apiClient<CorePage<BookingTicket>>(
-      `/me/bookings?page=${page}`,
-      authorized(token, signal),
-    );
+    return apiPage<BookingTicket>(`/me/bookings?page=${page}`, authorized(token, signal));
   },
 
   cancel(token: string, id: string) {
