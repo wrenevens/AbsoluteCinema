@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 import { customerBookingsApi, type BookingTicket } from '../customer/api/bookings';
 import { ticketPath, ticketQueryKey } from '../features/booking/tickets';
+import { ApiError } from '../services/apiClient';
 import { PaymentResultPage } from './PaymentResultPage';
 
 vi.mock('../customer/api/bookings', () => ({
@@ -92,3 +93,35 @@ it.each(['simulated', 'ap-bank'] as const)(
     client.clear();
   },
 );
+
+it('refreshes the booking when the server rejects a late payment', async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
+  const expiresAt = '2026-12-15T13:15:00.000Z';
+  const ticket: BookingTicket = {
+    ...pendingTicket,
+    paymentMethod: 'simulated',
+    expiresAt,
+  };
+  vi.mocked(customerBookingsApi.pay).mockRejectedValue(new ApiError(409, 'CHECKOUT_EXPIRED'));
+  vi.mocked(customerBookingsApi.getGuest).mockResolvedValue({
+    ...ticket,
+    serverTime: expiresAt,
+    ticketStatus: 'expired',
+    paymentStatus: 'unconfirmed',
+  });
+  client.setQueryData([...ticketQueryKey, 'guest', 'detail', ticket.id], ticket);
+
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={[ticketPath(ticket.id)]}>
+        <PaymentResultPage />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Xác nhận thanh toán giả lập' }));
+
+  await waitFor(() => expect(customerBookingsApi.getGuest).toHaveBeenCalledTimes(1));
+  expect(await screen.findByText('Đã hết thời gian thanh toán.')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Xác nhận thanh toán giả lập' })).toBeNull();
+  client.clear();
+});

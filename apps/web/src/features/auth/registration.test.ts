@@ -57,7 +57,18 @@ describe('account onboarding API', () => {
   });
 
   it('preserves the duplicate email code for a field-level error', async () => {
-    mockResponse({ success: false, error: { code: 'DUPLICATE_RESOURCE' } }, 409);
+    mockResponse(
+      {
+        success: false,
+        error: {
+          code: 'DUPLICATE_RESOURCE',
+          message: 'An account with this email already exists.',
+          details: null,
+        },
+        meta: { requestId: 'test' },
+      },
+      409,
+    );
     await expect(
       registerAccount({ email: 'member@example.test', password: 'Cinema42' }),
     ).rejects.toMatchObject({ status: 409, code: 'DUPLICATE_RESOURCE' });
@@ -76,7 +87,14 @@ describe('account onboarding API', () => {
   });
 
   it('preserves the invalid token code for recovery', async () => {
-    mockResponse({ success: false, error: { code: 'INVALID_TOKEN' } }, 422);
+    mockResponse(
+      {
+        success: false,
+        error: { code: 'INVALID_TOKEN', message: 'Token is invalid or expired.', details: null },
+        meta: { requestId: 'test' },
+      },
+      422,
+    );
     await expect(verifyEmail('x'.repeat(43))).rejects.toMatchObject({
       status: 422,
       code: 'INVALID_TOKEN',

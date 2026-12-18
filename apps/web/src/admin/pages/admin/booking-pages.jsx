@@ -9,6 +9,7 @@ import { Input, Select } from '@/admin/components/ui/input';
 import { StatusBadge, statusLabel } from '@/admin/components/ui/status-badge';
 import { formatCurrency } from '@/admin/lib/format';
 import { DetailTemplate, PageShell } from '@/admin/templates';
+import { isResourceNotFound } from '@/services/apiClient';
 import { PageHeader } from '@/admin/components/ui/page-header';
 import { CoreData } from './core-data';
 import {
@@ -157,7 +158,7 @@ export function BookingDetailPage() {
   if (!query.data) {
     return (
       <DetailTemplate title="Chi tiết đặt vé" backTo={backTo}>
-        {query.error?.status === 404 ? (
+        {isResourceNotFound(query.error) ? (
           <p role="alert">Không tìm thấy đơn đặt vé.</p>
         ) : (
           <CoreData query={query}>{() => null}</CoreData>

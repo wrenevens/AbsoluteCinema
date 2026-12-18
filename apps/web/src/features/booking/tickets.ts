@@ -6,7 +6,7 @@ import {
   type TicketQrDetails,
 } from '../../../../../services/shared/ticket-format.js';
 import { customerBookingsApi, type BookingTicket } from '../../customer/api/bookings';
-import type { CorePage } from '../../customer/api/core';
+import type { ApiPage } from '../../services/apiClient';
 import { withAccessToken } from '../auth/session';
 import { paymentResultPath } from './paymentResult';
 
@@ -47,7 +47,7 @@ export function ticketPath(id: string) {
 
 export async function recordCancellation(client: QueryClient, ticket: BookingTicket) {
   await client.cancelQueries({ queryKey: ticketQueryKey });
-  for (const [key, value] of client.getQueriesData<BookingTicket | CorePage<BookingTicket>>({
+  for (const [key, value] of client.getQueriesData<BookingTicket | ApiPage<BookingTicket>>({
     queryKey: ticketQueryKey,
   })) {
     if (!value) continue;

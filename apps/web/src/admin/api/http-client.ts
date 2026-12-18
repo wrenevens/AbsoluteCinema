@@ -1,24 +1,6 @@
 import { withAccessToken } from '@/features/auth/session';
-import { ApiError } from '@/services/apiClient';
-import type { ListQuery, Paged, PaginationMeta } from './types';
-
-const API_BASE_URL = (import.meta.env.VITE_CORE_API_URL || 'http://localhost:3000/api/v1').replace(
-  /\/+$/,
-  '',
-);
-
-interface ErrorBody {
-  code?: string;
-  message?: string;
-  details?: unknown;
-}
-
-interface Envelope<T> {
-  success: boolean;
-  data: T;
-  meta?: { pagination?: PaginationMeta } | null;
-  error?: ErrorBody;
-}
+import { apiClient, ApiError, apiPage, type ApiResponse } from '@/services/apiClient';
+import type { ListQuery, Paged } from './types';
 
 export class AdminApiError extends ApiError {
   readonly status: number;
@@ -46,40 +28,33 @@ export function buildQuery(query?: ListQuery): string {
   return serialized ? `?${serialized}` : '';
 }
 
-function requestResponse(path: string, init?: RequestInit): Promise<Response> {
-  return withAccessToken((token) => send(path, token, init));
-}
-
-async function send(path: string, token: string, init?: RequestInit): Promise<Response> {
-  const headers = new Headers(init?.headers);
-  headers.set('Accept', 'application/json');
-  headers.set('Authorization', `Bearer ${token}`);
-  if (init?.body) headers.set('Content-Type', 'application/json');
-  const response = await fetch(`${API_BASE_URL}${path}`, { ...init, headers });
-  if (!response.ok) {
-    let body: Envelope<unknown> | null;
+function authenticatedRequest<T>(
+  send: (init: RequestInit) => Promise<T>,
+  init?: RequestInit,
+): Promise<T> {
+  return withAccessToken(async (token) => {
+    const headers = new Headers(init?.headers);
+    headers.set('Authorization', `Bearer ${token}`);
     try {
-      body = (await response.json()) as Envelope<unknown>;
-    } catch {
-      body = null;
+      return await send({ ...init, headers });
+    } catch (error) {
+      if (!(error instanceof ApiError)) throw error;
+      const message =
+        error.code === 'INVALID_API_RESPONSE'
+          ? 'Phản hồi từ API không đúng định dạng.'
+          : (error.serverMessage ?? error.message);
+      throw new AdminApiError(error.status, error.code ?? 'REQUEST_FAILED', message, error.details);
     }
-    throw new AdminApiError(
-      response.status,
-      body?.error?.code ?? 'REQUEST_FAILED',
-      body?.error?.message ?? `Request failed with status ${response.status}.`,
-      body?.error?.details,
-    );
-  }
-
-  return response;
+  });
 }
 
 /** Unwraps the Core `{ success, data, meta }` envelope. */
 export async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await requestResponse(path, init);
-  if (response.status === 204) return undefined as T;
-  const body = (await response.json()) as Envelope<T>;
-  return body.data;
+  const body = await authenticatedRequest(
+    (options) => apiClient<ApiResponse<T> | undefined>(path, options),
+    init,
+  );
+  return body?.data as T;
 }
 
 /** Unwraps a paginated Core response. */
@@ -88,20 +63,11 @@ export async function requestPage<T>(
   query?: ListQuery,
   signal?: AbortSignal,
 ): Promise<Paged<T>> {
-  const response = await requestResponse(`${path}${buildQuery(query)}`, { signal });
-  const body = (await response.json()) as Envelope<T[]>;
-  const pagination = body.meta?.pagination;
-  const limit = pagination?.limit ?? query?.limit ?? 20;
-  const items = body.data ?? [];
-  return {
-    items,
-    meta: {
-      page: pagination?.page ?? query?.page ?? 1,
-      limit,
-      totalItems: pagination?.totalItems ?? items.length,
-      totalPages: pagination?.totalPages ?? (items.length > 0 ? 1 : 0),
-    },
-  };
+  const response = await authenticatedRequest(
+    (options) => apiPage<T>(`${path}${buildQuery(query)}`, options),
+    { signal },
+  );
+  return { items: response.data, meta: response.meta.pagination };
 }
 
 /** Fetches every page of a collection (for hydration into the local cache). */

@@ -6,7 +6,7 @@ import { movieShowtimesPath } from '../features/booking/preview';
 import { movieDetail, movieGenres, uuidPattern } from '../features/movies/queries';
 import { youtubeVideoId } from '../features/movies/youtube';
 import { formatDate } from '../lib/format';
-import { ApiError, mediaUrl } from '../services/apiClient';
+import { ApiError, isResourceNotFound, mediaUrl } from '../services/apiClient';
 import '../styles/movie-trailer.css';
 import { ErrorPage } from './ErrorPage';
 
@@ -16,7 +16,11 @@ export function MovieDetailPage() {
   const movie = useQuery(movieDetail(movieId));
   const genres = useQuery({ ...movieGenres, enabled: Boolean(movie.data?.genreIds.length) });
 
-  if (!validId || (movie.error instanceof ApiError && [400, 404].includes(movie.error.status))) {
+  if (
+    !validId ||
+    isResourceNotFound(movie.error) ||
+    (movie.error instanceof ApiError && movie.error.status === 400)
+  ) {
     return (
       <ErrorPage
         status={404}

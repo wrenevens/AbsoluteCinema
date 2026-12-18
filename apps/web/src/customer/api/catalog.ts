@@ -1,6 +1,6 @@
-import { apiClient } from '../../services/apiClient';
+import { apiPage } from '../../services/apiClient';
 import type { AgeRating, Movie } from '../../types';
-import { readAllByName, readCoreData, type CorePage } from './core';
+import { readAllByName, readCoreData } from './core';
 
 export interface MovieFilters {
   page?: number;
@@ -22,7 +22,7 @@ export const customerCatalogApi = {
       if (value !== undefined && value !== '') params.set(key, String(value));
     }
     const query = params.size > 0 ? `?${params}` : '';
-    return apiClient<CorePage<Movie>>(`/movies${query}`, { signal });
+    return apiPage<Movie>(`/movies${query}`, { signal });
   },
 
   getMovie(id: string, signal: AbortSignal) {

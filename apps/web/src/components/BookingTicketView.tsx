@@ -20,7 +20,7 @@ import {
 } from '../features/booking/tickets';
 import { seatLabel } from '../features/booking/venues';
 import { formatDate, formatTime } from '../lib/format';
-import { ApiError } from '../services/apiClient';
+import { ApiError, isResourceNotFound } from '../services/apiClient';
 import { MoviePoster } from './MoviePoster';
 import { BookingCode } from './PaymentSuccess';
 import '../styles/payment-result.css';
@@ -74,7 +74,7 @@ function CancelTicket({ onCancel }: { onCancel: () => Promise<void> }) {
           <p role="alert">
             {cancel.error instanceof ApiError && cancel.error.status === 409
               ? 'Đơn này hiện không đủ điều kiện hủy.'
-              : cancel.error instanceof ApiError && cancel.error.status === 404
+              : isResourceNotFound(cancel.error)
                 ? bookingLookupNotFound
                 : cancel.error instanceof ApiError && cancel.error.status === 429
                   ? 'Bạn đã gửi quá nhiều yêu cầu. Vui lòng thử lại sau.'

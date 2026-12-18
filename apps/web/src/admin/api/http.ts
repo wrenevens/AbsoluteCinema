@@ -1,5 +1,6 @@
 import type { AdminApi, CrudResource } from './contracts';
-import { AdminApiError, request, requestAll, requestPage } from './http-client';
+import { isResourceNotFound } from '@/services/apiClient';
+import { request, requestAll, requestPage } from './http-client';
 import type {
   Branch,
   Genre,
@@ -148,7 +149,7 @@ async function getOrNull<T>(path: string, signal?: AbortSignal): Promise<T | nul
   try {
     return await request<T>(path, { signal });
   } catch (error) {
-    if (error instanceof AdminApiError && error.status === 404) return null;
+    if (isResourceNotFound(error)) return null;
     throw error;
   }
 }
@@ -311,7 +312,7 @@ export function createHttpAdminApi(): AdminApi {
 
   const pricingRules: AdminApi['pricingRules'] = {
     async list(_query, signal) {
-      const items = await requestAll<SeatPriceDto>('/seat-prices', {}, signal);
+      const items = await request<SeatPriceDto[]>('/seat-prices', { signal });
       return {
         items: items.map(mapSeatPrice),
         meta: {

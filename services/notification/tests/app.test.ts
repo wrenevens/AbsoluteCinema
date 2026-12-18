@@ -32,7 +32,7 @@ it('serves generated OpenAPI and Swagger', async () => {
 });
 it('returns standard errors for missing routes and malformed JSON', async () => {
   const r = await api().get('/missing').expect(404);
-  expect(r.body.error.code).toBe('RESOURCE_NOT_FOUND');
+  expect(r.body.error.code).toBe('ROUTE_NOT_FOUND');
   await api()
     .post('/api/v1/notifications/email')
     .set('Content-Type', 'application/json')

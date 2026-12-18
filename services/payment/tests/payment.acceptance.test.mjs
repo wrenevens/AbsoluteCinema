@@ -4,7 +4,7 @@ import express from 'express';
 import pino from 'pino';
 import { testHandler } from './fixtures/http.mjs';
 import { createApp } from '../src/app.js';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { createPaymentDatabase } from './fixtures/payment-db.mjs';
 import { createLocalBank } from './fixtures/bank.mjs';
 import { PaymentStore } from '../src/store.js';
@@ -12,6 +12,8 @@ import { APBank } from '../src/bank.js';
 import { createWorker } from '../src/worker.js';
 import { hmac } from '../src/security.js';
 import { createCoreDatabase } from '../../core/tests/helpers/pglite.mjs';
+import { hashToken } from '../../core/src/modules/auth/auth.crypto.js';
+import { createBookingsRouter } from '../../core/src/modules/bookings/booking.router.js';
 import { createBankPaymentClient } from '../../core/src/modules/bookings/bank-payment-client.js';
 import { createBookingService } from '../../core/src/modules/bookings/booking.service.js';
 import { createPaymentCoordinator } from '../../core/src/modules/bookings/payment-coordinator.js';
@@ -225,30 +227,53 @@ test('drives Core checkout through Bank approval, signed settlement, QR email an
       }),
     );
     const service = createBookingService(db, undefined, coordinator);
-    const owner = { userId: null, sessionHash: 'a'.repeat(64) };
-    await service.hold(showtimeId, owner, [seat]);
-    const { data: booking } = await service.checkout(
-      owner,
-      {
-        showtimeId,
-        seatIds: [seat],
-        combos: [],
-        contactName: 'Sample customer',
-        contactEmail: 'sample@example.test',
-        contactPhone: '0912345678',
-      },
-      randomUUID(),
+    const session = randomBytes(32).toString('base64url');
+    const owner = { userId: null, sessionHash: hashToken(session) };
+    const coreApp = express();
+    coreApp.use('/api/v1', createPaymentWebhook(db, secret));
+    coreApp.use(express.json());
+    coreApp.use(
+      '/api/v1',
+      createBookingsRouter(service, (_req, _res, next) => next()),
     );
+    coreApp.use(errorHandler);
+    const coreHandler = testHandler(coreApp);
+
+    await service.hold(showtimeId, owner, [seat]);
+    const checkout = await coreHandler(
+      new Request('http://core.test/api/v1/bookings', {
+        method: 'POST',
+        headers: { 'X-Booking-Session': session, 'Idempotency-Key': randomUUID() },
+        body: JSON.stringify({
+          showtimeId,
+          seatIds: [seat],
+          combos: [],
+          contactName: 'Sample customer',
+          contactEmail: 'sample@example.test',
+          contactPhone: '0912345678',
+        }),
+      }),
+    );
+    assert.equal(checkout.status, 201);
+    const { data: booking } = await checkout.json();
+    const savedBooking = await db('core.bookings').where({ id: booking.bookingId }).first();
+    assert.equal(savedBooking.status, 'pending');
+    const savedSeats = await db('core.booking_seats').where({ booking_id: booking.bookingId });
+    assert.deepEqual(
+      savedSeats.map((row) => row.seat_id),
+      [seat],
+    );
+    assert.equal(
+      await db('core.seat_holds').where({ showtime_id: showtimeId, seat_id: seat }).first(),
+      undefined,
+    );
+
     const pending = await service.pay(booking.bookingId, owner);
     assert.equal(pending.status, 'pending');
     assert.ok(!pending.qrToken);
     const reference = new URL(pending.payment.qr.bankUrl).searchParams.get('pay');
     await approve({ providerReference: reference });
 
-    const coreApp = express();
-    coreApp.use('/api/v1', createPaymentWebhook(db, secret));
-    coreApp.use(errorHandler);
-    const coreHandler = testHandler(coreApp);
     const deliver = async (type) => {
       await worker.run();
       const event = deliveries.findLast(({ body }) => {
@@ -264,6 +289,8 @@ test('drives Core checkout through Bank approval, signed settlement, QR email an
         }),
       );
       assert.equal(response.status, 200, await response.text());
+      const { eventId } = JSON.parse(event.body);
+      assert.ok(await db('core.webhook_events').where({ event_id: eventId }).first());
     };
     const { payment_id: paymentId } = await db('core.booking_payments')
       .where({ booking_id: booking.bookingId })
@@ -403,6 +430,9 @@ test('partial refunds post separately, replay safely and enforce the cumulative 
     key,
   );
   assert.equal(refund.status, 202, JSON.stringify(refund));
+  const queued = await request(`/refunds/${refund.data.id}`);
+  assert.equal(queued.status, 200);
+  assert.equal(queued.data.status, 'pending');
   await worker.refunds();
   assert.equal((await request(`/refunds/${refund.data.id}`)).data.status, 'succeeded');
   assert.equal(
