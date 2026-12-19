@@ -569,6 +569,7 @@ responses are sent with `Cache-Control: no-store`.
 ### 9.3 Rules
 
 - Email is trimmed and lowercased. Password: 8–72 bytes, at least one letter and one digit.
+- An optional registration `phoneNumber` must contain 9–15 digits after trimming surrounding whitespace.
 - Registration always creates a `customer`. Clients cannot choose a role (unknown fields → 422).
   Admins assign `staff` / `manager` (with `cinemaId`) via `PUT /users/:userId/role`.
 - Login requires a verified email and an unlocked account. Unknown email and wrong

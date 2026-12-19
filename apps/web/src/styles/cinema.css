@@ -564,7 +564,24 @@
 }
 
 .featured-movies__card .catalog-card__caption {
+  min-block-size: calc(
+    2 * var(--text-base--line-height) + 3 * var(--text-sm--line-height) + 2 * var(--space-1)
+  );
+  align-content: start;
   text-align: center;
+}
+
+.featured-movies__card--3 .catalog-card__caption {
+  min-block-size: calc(
+    2 * var(--text-xl--line-height) + 3 * var(--text-sm--line-height) + 2 * var(--space-1)
+  );
+}
+
+.featured-movies__card .catalog-card__caption :is(h3, p:first-of-type) {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
 }
 
 .featured-movies .catalog-card a:is(:hover, :focus-visible) h3 {

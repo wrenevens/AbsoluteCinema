@@ -23,7 +23,12 @@ export const registerBodySchema = z
     email: emailSchema,
     password: passwordSchema,
     fullName: z.string().trim().min(1).max(100).nullable().optional(),
-    phoneNumber: z.string().trim().min(1).max(20).nullable().optional(),
+    phoneNumber: z
+      .string()
+      .trim()
+      .regex(/^[0-9]{9,15}$/, 'Phone number must contain 9 to 15 digits.')
+      .nullable()
+      .optional(),
   })
   .strict();
 
