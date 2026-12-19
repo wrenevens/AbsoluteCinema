@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { expect, test } from '@playwright/test';
+import { expect, test, type WebSocket } from '@playwright/test';
 import type { Movie } from '../apps/web/src/types';
 import {
   buyTicket,
@@ -199,13 +199,26 @@ test('two tabs in the same browser share seat selections', async ({ page, contex
   const second = await context.newPage();
   const seatRequest = (tab: typeof page) =>
     tab.waitForRequest((request) => request.method() === 'GET' && /\/seats$/.test(request.url()));
-  const seatSocket = (tab: typeof page) =>
-    tab.waitForEvent('websocket', (socket) => socket.url().endsWith('/seats/live'));
-  const [firstRequest, secondRequest, , secondSocket] = await Promise.all([
+  const watchSeatSocket = (tab: typeof page) => {
+    let current: WebSocket | undefined;
+    let changes = 0;
+    tab.on('websocket', (socket) => {
+      if (!socket.url().endsWith('/seats/live')) return;
+      socket.on('framereceived', ({ payload }) => {
+        if (payload === '{"type":"seats.ready"}') current = socket;
+        if (payload === '{"type":"seats.changed"}') changes += 1;
+      });
+      socket.on('close', () => {
+        if (current === socket) current = undefined;
+      });
+    });
+    return { ready: () => current !== undefined && !current.isClosed(), changes: () => changes };
+  };
+  const firstSocket = watchSeatSocket(page);
+  const secondSocket = watchSeatSocket(second);
+  const [firstRequest, secondRequest] = await Promise.all([
     seatRequest(page),
     seatRequest(second),
-    seatSocket(page),
-    seatSocket(second),
     chooseShowtime(page, movieId),
     chooseShowtime(second, movieId),
   ]);
@@ -226,14 +239,13 @@ test('two tabs in the same browser share seat selections', async ({ page, contex
   const selectSeat = (tab: typeof page) =>
     seats(tab).locator('button[data-seat-status="available"]').first().click();
   const selected = (tab: typeof page) => seats(tab).getByRole('button', { pressed: true });
-  await Promise.all([
-    secondSocket.waitForEvent(
-      'framereceived',
-      (frame) => frame.payload === '{"type":"seats.changed"}',
-    ),
-    selectSeat(page),
-  ]);
+  await expect.poll(firstSocket.ready).toBe(true);
+  await expect.poll(secondSocket.ready).toBe(true);
+  const changesBefore = secondSocket.changes();
+  await selectSeat(page);
+  await expect.poll(secondSocket.changes).toBeGreaterThan(changesBefore);
   await expect(selected(page)).toHaveCount(1);
+  await expect(selected(second)).toHaveCount(1);
   const timer = page.getByRole('timer').locator('time');
   await expect(timer).toHaveText(/^(05:00|04:[0-5][0-9])$/);
   const firstReading = await timer.textContent();

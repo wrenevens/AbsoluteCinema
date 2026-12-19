@@ -81,6 +81,7 @@ export function startSeatUpdates(
         });
         ws.on('pong', () => awaitingPong.delete(ws));
         ws.on('message', () => ws.close(1008, 'Read-only subscription'));
+        ws.send(JSON.stringify({ type: 'seats.ready' }));
       });
     } catch {
       reject('503 Service Unavailable');

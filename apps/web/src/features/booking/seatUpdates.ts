@@ -42,21 +42,23 @@ export function useLiveShowtimeSeats(showtimeId?: string) {
         reconnect();
         return;
       }
-      socket.onopen = () => {
-        if (disposed) return;
-        setConnected(true);
-        retryDelay = 1000;
-        // Catch changes committed before the WebSocket handshake completed.
-        refresh();
-      };
       socket.onmessage = (event) => {
-        if (!disposed && event.data === '{"type":"seats.changed"}') refresh();
+        if (disposed) return;
+        if (event.data === '{"type":"seats.ready"}') {
+          setConnected(true);
+          retryDelay = 1000;
+          // Catch changes committed before the server registered the subscription.
+          refresh();
+        } else if (event.data === '{"type":"seats.changed"}') {
+          refresh();
+        }
       };
       socket.onclose = reconnect;
       socket.onerror = () => socket?.close();
     }
 
-    connect();
+    // Allow React's initial effect cleanup to cancel a connection before it is opened.
+    queueMicrotask(connect);
     return () => {
       disposed = true;
       clearTimeout(retry);

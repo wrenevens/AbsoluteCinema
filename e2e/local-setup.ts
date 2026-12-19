@@ -179,7 +179,11 @@ export default async function setupLocalE2E() {
     process.env.E2E_MAILPIT_URL ??= `http://localhost:${env.MAILPIT_UI_PORT ?? '8025'}`;
 
     for (const script of ['db:migrate', 'db:seed:local']) {
-      const { finished } = start('npm', ['run', script, '-w', 'services/core'], root, testEnv);
+      const npmArgs = ['run', script, '-w', 'services/core'];
+      // npm.cmd cannot be spawned directly without a shell on Windows.
+      const { finished } = process.env.npm_execpath
+        ? start(process.execPath, [process.env.npm_execpath, ...npmArgs], root, testEnv)
+        : start('npm', npmArgs, root, testEnv);
       const failure = await finished;
       if (failure) throw new Error(`Core ${script} failed (${failure}).`);
     }

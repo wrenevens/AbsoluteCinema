@@ -344,7 +344,11 @@ try {
         handshakeTimeout: 1000,
       });
       try {
-        await once(socket, 'open');
+        const [, [frame]] = await Promise.all([
+          once(socket, 'open'),
+          once(socket, 'message', { signal: AbortSignal.timeout(3000) }),
+        ]);
+        assert.deepEqual(JSON.parse(frame.toString()), { type: 'seats.ready' });
         return socket;
       } catch (error) {
         if (!String(error).includes('503')) throw error;

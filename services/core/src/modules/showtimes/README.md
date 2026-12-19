@@ -10,7 +10,7 @@ showtimes with `on_sale` status and interprets date/time filters in
 - `/api/v1/showtimes/:showtimeId/seats/live` upgrades to a read-only WebSocket.
   PostgreSQL notifications from committed changes invalidate the corresponding
   seat snapshot. Subscribe from an origin configured in `CORS_ORIGIN` and
-  refetch the snapshot on connection and each `seats.changed` event.
+  refetch the snapshot on `seats.ready` and each `seats.changed` event.
 - Admins and managers of the cinema use `GET` or
   `POST /cinemas/:cinemaId/showtimes`, `PUT /cinemas/:cinemaId/showtimes/:showtimeId`,
   and `PATCH /cinemas/:cinemaId/showtimes/:showtimeId/status`.

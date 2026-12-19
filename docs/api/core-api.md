@@ -403,7 +403,7 @@ path parameter); negative price → `422 VALIDATION_ERROR` (DB check
 - `GET /showtimes?historyDate=YYYY-MM-DD` returns showtimes that started on that date in Asia/Ho_Chi_Minh, including completed showtimes. Drafts, unpublished schedules and cancellations are excluded. These records have `canSelect: false`. The date takes precedence over `from` and `to`.
 - `GET /showtimes/:showtimeId` returns `id`, `cinemaId`, `auditoriumId`, `movieId`, `startsAt`, `endsAt`, `format` and `status`.
 - `GET /showtimes/:showtimeId/seats` returns showtime and room details and `seats` with `seatId`, `rowNo`, `colNo`, `type`, `price` and `status`. Paid and checked-in bookings are `sold`. Unexpired holds and pending bookings are `held`. Other active seats are `available`. When `X-Booking-Session` identifies the viewer's hold, its `heldUntil` is returned. The response is a snapshot at read time.
-- The seat snapshot includes `serverTime` and `nextChangeAt` for time-based expiration. Subscribe to `/api/v1/showtimes/:showtimeId/seats/live` with WebSocket to receive `{"type":"seats.changed"}` after a committed seat update. Fetch a new snapshot using the existing session headers. The subscription accepts configured frontend origins and sends no booking or customer details.
+- The seat snapshot includes `serverTime` and `nextChangeAt` for time-based expiration. Subscribe to `/api/v1/showtimes/:showtimeId/seats/live` with WebSocket to receive `{"type":"seats.ready"}` once registered and `{"type":"seats.changed"}` after each committed seat update. Fetch a new snapshot using the existing session headers. The subscription accepts configured frontend origins and sends no booking or customer details.
 
 Detail and layout return 404 for showtimes outside the public list.
 
