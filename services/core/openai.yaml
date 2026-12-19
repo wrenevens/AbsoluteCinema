@@ -2752,8 +2752,8 @@ paths:
     patch:
       tags:
         - Showtimes
-      summary: Advance a showtime status
-      description: Requires an admin or a manager assigned to this cinema.
+      summary: Advance or cancel a showtime
+      description: Requires an admin or a manager assigned to this cinema. Cancellation is available before the screening starts for draft, scheduled, and on-sale showtimes with no active bookings. Existing seat holds are released.
       security:
         - bearerAuth: []
       responses:
@@ -2816,6 +2816,7 @@ paths:
                     - on_sale
                     - started
                     - completed
+                    - cancelled
               required:
                 - status
               additionalProperties: false
@@ -3149,21 +3150,6 @@ paths:
           $ref: '#/components/responses/BadRequest'
       parameters:
         - schema:
-            type: integer
-            minimum: 1
-            default: 1
-          required: false
-          name: page
-          in: query
-        - schema:
-            type: integer
-            minimum: 1
-            maximum: 100
-            default: 20
-          required: false
-          name: limit
-          in: query
-        - schema:
             type: string
             format: uuid
           required: false
@@ -3171,9 +3157,10 @@ paths:
           in: query
         - schema:
             type: string
-            format: uuid
+            minLength: 1
+            maxLength: 100
           required: false
-          name: movieId
+          name: city
           in: query
         - schema:
             type: string
@@ -3198,12 +3185,6 @@ paths:
           in: query
         - schema:
             type: string
-            format: date
-          required: false
-          name: historyDate
-          in: query
-        - schema:
-            type: string
             pattern: ^([01]\d|2[0-3]):[0-5]\d$
           required: false
           name: timeFrom
@@ -3213,6 +3194,33 @@ paths:
             pattern: ^([01]\d|2[0-3]):[0-5]\d$
           required: false
           name: timeTo
+          in: query
+        - schema:
+            type: integer
+            minimum: 1
+            default: 1
+          required: false
+          name: page
+          in: query
+        - schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+          required: false
+          name: limit
+          in: query
+        - schema:
+            type: string
+            format: uuid
+          required: false
+          name: movieId
+          in: query
+        - schema:
+            type: string
+            format: date
+          required: false
+          name: historyDate
           in: query
   /showtimes/{showtimeId}:
     get:
@@ -6011,9 +6019,55 @@ paths:
       tags:
         - Movies
       summary: List movies
-      description: Returns a paginated list of movies. Defaults to newest first, with ties ordered by id. Unknown query parameters are rejected.
+      description: Returns a paginated list of movies. Schedule filters match the same future on-sale showtime, with date and time bounds in Asia/Ho_Chi_Minh. Defaults to newest first, with ties ordered by id. Unknown query parameters are rejected.
       security: []
       parameters:
+        - schema:
+            type: string
+            format: uuid
+          required: false
+          name: cinemaId
+          in: query
+        - schema:
+            type: string
+            minLength: 1
+            maxLength: 100
+          required: false
+          name: city
+          in: query
+        - schema:
+            type: string
+            enum:
+              - 2D
+              - 3D
+              - IMAX
+          required: false
+          name: format
+          in: query
+        - schema:
+            type: string
+            format: date
+          required: false
+          name: from
+          in: query
+        - schema:
+            type: string
+            format: date
+          required: false
+          name: to
+          in: query
+        - schema:
+            type: string
+            pattern: ^([01]\d|2[0-3]):[0-5]\d$
+          required: false
+          name: timeFrom
+          in: query
+        - schema:
+            type: string
+            pattern: ^([01]\d|2[0-3]):[0-5]\d$
+          required: false
+          name: timeTo
+          in: query
         - schema:
             type: integer
             minimum: 1

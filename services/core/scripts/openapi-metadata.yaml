@@ -587,8 +587,8 @@ paths:
     patch:
       tags:
         - Showtimes
-      summary: Advance a showtime status
-      description: Requires an admin or a manager assigned to this cinema.
+      summary: Advance or cancel a showtime
+      description: Requires an admin or a manager assigned to this cinema. Cancellation is available before the screening starts for draft, scheduled, and on-sale showtimes with no active bookings. Existing seat holds are released.
       security:
         - bearerAuth: []
       responses:

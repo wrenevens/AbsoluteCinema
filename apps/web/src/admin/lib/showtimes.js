@@ -60,6 +60,9 @@ export function showtimeCollection(cinemaId) {
 }
 
 export function showtimeSaveError(error) {
+  if (error.code === 'SHOWTIME_HAS_ACTIVE_BOOKINGS') {
+    return 'Suất chiếu còn đơn đang hoạt động. Hãy xử lý các đơn đặt vé trước khi hủy suất chiếu.';
+  }
   if (error.code === 'SHOWTIME_OVERLAP') return 'Phòng đã có suất chiếu trùng thời gian này.';
   if (error.code === 'RESOURCE_NOT_FOUND')
     return 'Không tìm thấy suất chiếu, phim hoặc phòng của cụm rạp.';

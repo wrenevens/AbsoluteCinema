@@ -41,8 +41,11 @@ deadline when policy permits cancellation and the pending state while payment
 reconciliation runs. Core checks the current booking and policy again when the
 admin confirms.
 
-Individual concessions, surcharges and audit logs are pending in the portal.
-Showtime cancellation with booking and refund effects is deferred.
+Admins and scoped managers can cancel draft, scheduled, and on-sale showtimes
+after resolving any active bookings. Cancellation releases holds and removes the
+showtime from public listings. The portal uses combo management and the seat
+price grid for the required catalog operations. Service logs remain available
+through the service runtime.
 See [Core contracts](./core-api.md#611-operations-and-reporting) for endpoint and
 status details.
 

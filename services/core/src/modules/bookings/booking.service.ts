@@ -2,7 +2,11 @@ import { randomBytes, randomInt } from 'node:crypto';
 import type { Knex } from 'knex';
 import { ApiError } from '../../http/errors.js';
 import { hashToken } from '../auth/auth.crypto.js';
-import { bookingContactMatch, createBookingRepository } from './booking.repository.js';
+import {
+  bookingContactMatch,
+  createBookingRepository,
+  expireShowtimeBookings,
+} from './booking.repository.js';
 import type { BookingContactProof, Checkout } from './booking.schemas.js';
 import { simulatePayment } from './payment-client.js';
 import {
@@ -98,31 +102,6 @@ async function requireNoPendingBooking(db: Knex, showtimeId: string, owner: Owne
     throw conflict('BOOKING_ALREADY_PENDING', 'A booking for this showtime is already pending.');
 }
 
-async function expire(db: Knex, showtimeId: string, now: Date) {
-  await db('core.seat_holds')
-    .where({ showtime_id: showtimeId })
-    .where('expires_at', '<=', now)
-    .del();
-  const expired = await db('core.bookings')
-    .where({ showtime_id: showtimeId, status: 'pending' })
-    .where('hold_expires_at', '<=', now)
-    .whereNotExists(
-      db('core.booking_payments')
-        .select(db.raw('1'))
-        .whereRaw('booking_id=core.bookings.id')
-        .whereIn('status', ['requested', 'pending', 'reconciliation_pending']),
-    )
-    .update({ status: 'expired' })
-    .returning('id');
-  if (expired.length)
-    await db('core.booking_seats')
-      .whereIn(
-        'booking_id',
-        expired.map(({ id }) => id),
-      )
-      .update({ active: false });
-}
-
 function bookingInfo(booking: Booking, providerPending = false) {
   return {
     bookingId: booking.id,
@@ -154,7 +133,7 @@ export function createBookingService(
       return db.transaction(async (trx) => {
         const showtime = await lockShowtime(trx, showtimeId);
         requireOnSale(showtime);
-        await expire(trx, showtimeId, showtime.now);
+        await expireShowtimeBookings(trx, showtimeId, showtime.now);
         await requireNoPendingBooking(trx, showtimeId, owner);
 
         const seats = await trx('core.seats')
@@ -252,7 +231,7 @@ export function createBookingService(
         }
 
         requireOnSale(showtime);
-        await expire(trx, showtime.id, showtime.now);
+        await expireShowtimeBookings(trx, showtime.id, showtime.now);
         await requireNoPendingBooking(trx, showtime.id, owner);
         const held = await sessionHolds(trx, showtime.id, owner)
           .whereRaw('user_id IS NOT DISTINCT FROM ?::uuid', [owner.userId])

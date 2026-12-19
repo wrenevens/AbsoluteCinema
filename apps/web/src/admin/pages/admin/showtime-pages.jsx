@@ -199,14 +199,19 @@ function ShowtimeDetail({ row }) {
   const client = useQueryClient();
   const { push } = useToast();
   const next = nextShowtimeStatus[row.status];
+  const canCancel = ['draft', 'scheduled', 'on_sale'].includes(row.status);
   const transition = useMutation({
-    mutationFn: () =>
+    mutationFn: (status) =>
       request(`${showtimeCollection(row.cinemaId)}/${row.id}/status`, {
         method: 'PATCH',
-        body: JSON.stringify({ status: next }),
+        body: JSON.stringify({ status }),
       }),
-    onSuccess: () => {
-      push('Đã cập nhật trạng thái suất chiếu.');
+    onSuccess: (updated) => {
+      push(
+        updated.status === 'cancelled'
+          ? 'Đã hủy suất chiếu.'
+          : 'Đã cập nhật trạng thái suất chiếu.',
+      );
       return client.invalidateQueries({ queryKey: showtimeKey });
     },
   });
@@ -238,11 +243,24 @@ function ShowtimeDetail({ row }) {
                     `Chuyển suất chiếu sang trạng thái ${showtimeStatuses[next].toLowerCase()}?`,
                   )
                 )
-                  transition.mutate();
+                  transition.mutate(next);
               }}
               disabled={transition.isPending}
             >
               {showtimeStatuses[next]}
+            </Button>
+          )}
+          {canCancel && (
+            <Button
+              variant="destructive"
+              disabled={transition.isPending}
+              onClick={() => {
+                if (window.confirm('Hủy suất chiếu này? Khách sẽ không thể chọn suất chiếu này.')) {
+                  transition.mutate('cancelled');
+                }
+              }}
+            >
+              Hủy suất chiếu
             </Button>
           )}
         </PermissionGate>

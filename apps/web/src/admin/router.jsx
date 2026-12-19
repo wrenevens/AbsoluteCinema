@@ -73,19 +73,6 @@ const venues = ['branches', 'rooms'];
 const movieCatalog = ['movies', 'genres'];
 const screenings = [...venues, 'movies'];
 
-function unavailable(
-  path,
-  permission,
-  title,
-  description = 'Chức năng này đang chờ API quản trị từ Core.',
-) {
-  return page(
-    path,
-    permission,
-    <DetailTemplate title={title} description={description} backTo="/admin" />,
-  );
-}
-
 export const adminRoutes = [
   {
     id: 'admin',
@@ -178,12 +165,10 @@ export const adminRoutes = [
       page('bookings', P.BOOKING_READ, <BookingsPage />, ['branches']),
       page('bookings/:id', P.BOOKING_READ, <BookingDetailPage />, ['branches']),
       page('check-in/tickets', P.TICKET_CHECKIN_READ, <TicketRosterPage />, screenings),
-      unavailable('surcharges/*', P.PRICING_READ, 'Phụ thu'),
-      unavailable('concessions/*', P.CONCESSION_READ, 'Sản phẩm bắp nước'),
+      page('concessions', P.CONCESSION_READ, <Navigate to="combos" replace />),
       page('reports', P.REPORT_READ, <Navigate to="summary" replace />),
       page('reports/revenue', P.REPORT_READ, <ReportsPage revenue />, ['branches', 'movies']),
       page('reports/summary', P.REPORT_READ, <ReportsPage />, ['branches', 'movies']),
-      unavailable('audit-logs', P.AUDIT_READ, 'Nhật ký hệ thống'),
       {
         path: '*',
         element: <ErrorPage status={404} action={adminHome} />,

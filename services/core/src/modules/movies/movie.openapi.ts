@@ -43,7 +43,7 @@ export function generateMovieOpenApi() {
     tags: ['Movies'],
     summary: 'List movies',
     description:
-      'Returns a paginated list of movies. Defaults to newest first, with ties ordered by id. Unknown query parameters are rejected.',
+      'Returns a paginated list of movies. Schedule filters match the same future on-sale showtime, with date and time bounds in Asia/Ho_Chi_Minh. Defaults to newest first, with ties ordered by id. Unknown query parameters are rejected.',
     security: [],
     request: { query: listMoviesQuerySchema },
     responses: {

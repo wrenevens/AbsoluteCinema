@@ -11,6 +11,7 @@ import { createPaymentCoordinator } from '../src/modules/bookings/payment-coordi
 import { createPaymentWebhook } from '../src/modules/bookings/payment-webhook.js';
 import { processRefunds } from '../src/modules/bookings/payment-client.js';
 import { createShowtimeRepository } from '../src/modules/showtimes/showtime.repository.js';
+import { createShowtimeOperations } from '../src/modules/showtimes/showtime.operations.js';
 import { errorHandler } from '../src/http/errors.js';
 import type {
   BankPayment,
@@ -304,6 +305,40 @@ describe('Core payment coordination with production SQL', () => {
     state = { ...state!, status: 'expired' };
     await coordinator.apply(state);
     await expect(service.hold(showtime, other, [seats[0]])).resolves.toBeTruthy();
+  });
+  it('blocks showtime cancellation while a payment is unsettled and releases holds after resolution', async () => {
+    const id = await booking();
+    await service.pay(id, owner);
+    await db('core.bookings')
+      .where({ id })
+      .update({
+        created_at: new Date(Date.now() - 600_000),
+        hold_expires_at: new Date(Date.now() - 1000),
+      });
+    await service.hold(showtime, other, [seats[1]]);
+    const ops = createShowtimeOperations(db);
+    await expect(ops.transition(cinema, showtime, 'cancelled')).rejects.toMatchObject({
+      code: 'SHOWTIME_HAS_ACTIVE_BOOKINGS',
+    });
+    const publicReads = createShowtimeRepository(db);
+    expect(await publicReads.findById(showtime)).toMatchObject({ status: 'on_sale' });
+    state = { ...state!, status: 'expired' };
+    await coordinator.apply(state);
+    try {
+      await expect(ops.transition(cinema, showtime, 'cancelled')).resolves.toMatchObject({
+        status: 'cancelled',
+      });
+      await expect(ops.transition(cinema, showtime, 'cancelled')).resolves.toMatchObject({
+        status: 'cancelled',
+      });
+      expect(await db('core.seat_holds').where({ showtime_id: showtime })).toEqual([]);
+      expect(await publicReads.findById(showtime)).toBeNull();
+      await expect(service.hold(showtime, other, [seats[1]])).rejects.toMatchObject({
+        code: 'SHOWTIME_NOT_ON_SALE',
+      });
+    } finally {
+      await db('core.showtimes').where({ id: showtime }).update({ status: 'on_sale' });
+    }
   });
   it('rejects mismatched amount and ignores stale pending events after capture', async () => {
     const id = await booking();

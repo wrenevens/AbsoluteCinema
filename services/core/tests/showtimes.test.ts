@@ -102,8 +102,14 @@ describe('Showtime routes', () => {
       .patch(resource + '/status')
       .set('Authorization', auth)
       .send({ status: 'cancelled' })
+      .expect(200);
+    expect(ops.transition).toHaveBeenLastCalledWith(CINEMA_A, showtime.id, 'cancelled');
+    await api
+      .patch(resource + '/status')
+      .set('Authorization', auth)
+      .send({ status: 'draft' })
       .expect(422);
-    expect(ops.transition).toHaveBeenCalledOnce();
+    expect(ops.transition).toHaveBeenCalledTimes(2);
   });
 
   it('lists staff showtimes only through their cinema scope', async () => {

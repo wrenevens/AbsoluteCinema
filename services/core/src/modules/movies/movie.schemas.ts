@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { showtimeFilterSchema } from '../showtimes/showtime.schemas.js';
 
 const ageRating = z.enum(['P', 'K', 'T13', 'T16', 'T18']);
 const page = z.coerce.number().int().min(1);
@@ -6,7 +7,7 @@ const limit = z.coerce.number().int().min(1).max(100);
 const maxSuggestionQueryLength = 100;
 export const movieSuggestionLimit = 10;
 
-export const listMoviesQuerySchema = z.strictObject({
+export const listMoviesQuerySchema = showtimeFilterSchema.safeExtend({
   page: page.default(1),
   limit: limit.default(20),
   search: z.string().trim().min(1).optional().meta({

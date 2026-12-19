@@ -409,8 +409,12 @@ to advance `draft -> scheduled -> on_sale -> started -> completed`. Managers
 are scoped to their assigned cinema. Create and edit accept `auditoriumId`,
 `movieId`, `startsAt`, `endsAt` and `format`. The status request accepts
 `{ "status": "..." }`. Room overlap returns `409 SHOWTIME_OVERLAP`; opening
-sales requires a future start and an active seat priced for the showtime format. Repeating the current status
-is idempotent. Cancellation with booking/refund effects is deferred.
+sales requires a future start and an active seat priced for the showtime format.
+Repeating the current status is idempotent. A draft, scheduled, or on-sale
+showtime can move to `cancelled` while its lifecycle has yet to reach `started`.
+Cancellation releases seat holds. Core returns `409 SHOWTIME_HAS_ACTIVE_BOOKINGS`
+while any order is pending, paid, or checked in, including a pending payment
+awaiting reconciliation. Bulk booking cancellation and refunds are deferred.
 
 ### 6.9 Ticket check-in (implemented draft)
 
@@ -586,7 +590,7 @@ These endpoints are **not** part of the frozen contract and are not implemented 
 
 | Area | Marker | Reason |
 |---|---|---|
-| Showtime cancellation and refund effects | `[ONWORKING WITH THE .dbml, NEED UPDATE SOON]` | Cancellation and refund rules unsettled. |
+| Showtime cancellation with active bookings | `[ONWORKING WITH THE .dbml, NEED UPDATE SOON]` | Bulk cancellation and refund rules unsettled. |
 | HMAC payment webhooks and service JWT | Draft | The simulator uses synchronous confirmation. See [payment-api.md](./payment-api.md). |
 | Notification delivery | Draft | See [notification-api.md](./notification-api.md). |
 

@@ -1,5 +1,5 @@
 import type { Knex } from 'knex';
-import type { ShowtimeQuery } from './showtime.schemas.js';
+import type { ShowtimeFilters, ShowtimeQuery } from './showtime.schemas.js';
 
 export type ShowtimeRow = {
   id: string;
@@ -15,6 +15,23 @@ export type ShowtimeRow = {
 };
 
 const timeZone = 'Asia/Ho_Chi_Minh';
+
+export function filterShowtimeSchedule(base: Knex.QueryBuilder, filters: ShowtimeFilters) {
+  const { cinemaId, city, format, from, to, timeFrom, timeTo } = filters;
+  if (cinemaId) base.where('st.cinema_id', cinemaId);
+  if (city) base.whereRaw('btrim(cd.city) = ?', [city]);
+  if (format) base.where('st.format', format);
+  if (from) base.whereRaw('st.start_time >= (?::date::timestamp AT TIME ZONE ?)', [from, timeZone]);
+  if (to)
+    base.whereRaw('st.start_time < ((?::date + 1)::timestamp AT TIME ZONE ?)', [to, timeZone]);
+  if (timeFrom)
+    base.whereRaw('(st.start_time AT TIME ZONE ?)::time >= ?::time', [timeZone, timeFrom]);
+  if (timeTo)
+    base.whereRaw("date_trunc('minute', st.start_time AT TIME ZONE ?)::time <= ?::time", [
+      timeZone,
+      timeTo,
+    ]);
+}
 type PublicShowtimeRow = ShowtimeRow & {
   cinema_name: string;
   city: string | null;
@@ -89,22 +106,12 @@ export function createShowtimeRepository(db: Knex) {
             .orWhereILike('cd.city', pattern);
         });
       }
-      if (query.cinemaId) base.where('st.cinema_id', query.cinemaId);
       if (query.movieId) base.where('st.movie_id', query.movieId);
-      if (query.format) base.where('st.format', query.format);
-      const from = history ?? query.from;
-      const to = history ?? query.to;
-      if (from)
-        base.whereRaw('start_time >= (?::date::timestamp AT TIME ZONE ?)', [from, timeZone]);
-      if (to)
-        base.whereRaw('start_time < ((?::date + 1)::timestamp AT TIME ZONE ?)', [to, timeZone]);
-      if (query.timeFrom)
-        base.whereRaw('(start_time AT TIME ZONE ?)::time >= ?::time', [timeZone, query.timeFrom]);
-      if (query.timeTo)
-        base.whereRaw("date_trunc('minute', start_time AT TIME ZONE ?)::time <= ?::time", [
-          timeZone,
-          query.timeTo,
-        ]);
+      filterShowtimeSchedule(base, {
+        ...query,
+        from: history ?? query.from,
+        to: history ?? query.to,
+      });
       const count = await base.clone().count<{ count: string }[]>({ count: '*' }).first();
       const rows = await base
         .select<PublicShowtimeRow[]>(publicColumns)

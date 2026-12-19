@@ -4,8 +4,7 @@ import { CatalogStatus } from './CatalogStatus';
 import { MovieCard } from './MovieCard';
 import { MovieFilters, type MovieFilterValues } from './MovieFilters';
 import { movieShowtimesPath } from '../features/booking/preview';
-import { matchesShowtimeFilters, readShowtimeFilters } from '../features/booking/showtimeFilters';
-import { showtimesList, toBookingShowtime } from '../features/booking/showtimes';
+import { readShowtimeFilters, showtimeFilterQuery } from '../features/booking/showtimeFilters';
 import { movieGenres, movieList, uuidPattern } from '../features/movies/queries';
 import { ageRatings } from '../types';
 
@@ -19,6 +18,7 @@ export function MovieCatalog() {
   const requestedGenre = params.get('genreId') ?? '';
   const genreId = uuidPattern.test(requestedGenre) ? requestedGenre : '';
   const ageRating = ageRatings.find((rating) => rating === params.get('ageRating'));
+  const showtimeFilters = readShowtimeFilters(params);
   const movies = useQuery(
     movieList({
       page,
@@ -26,27 +26,16 @@ export function MovieCatalog() {
       search,
       genreId: genreId || undefined,
       ageRating,
+      ...showtimeFilterQuery(showtimeFilters),
     }),
   );
   const genres = useQuery(movieGenres);
   const genreNames = new Map(genres.data?.map(({ id, name }) => [id, name]));
-  const showtimeFilters = readShowtimeFilters(params);
   const scheduleSearch = new URLSearchParams(
     Object.entries(showtimeFilters).filter(([, value]) => value),
   );
   const filterSchedule = scheduleSearch.size > 0;
-  const filterResults = filterSchedule && Boolean(movies.data?.data.length);
-  const showtimes = useQuery({
-    ...showtimesList(),
-    enabled: filterResults,
-  });
-  const matchingMovies = new Set(
-    showtimes.data
-      ?.filter((slot) => matchesShowtimeFilters(toBookingShowtime(slot), showtimeFilters))
-      .map((slot) => slot.movieId),
-  );
-  const visibleMovies =
-    movies.data?.data.filter(({ id }) => !filterSchedule || matchingMovies.has(id)) ?? [];
+  const visibleMovies = movies.data?.data ?? [];
   const pagination = movies.data?.meta.pagination;
   const title = search ? `Kết quả tìm kiếm cho “${search}”` : 'Danh mục phim';
 
@@ -92,21 +81,13 @@ export function MovieCatalog() {
       {movies.data?.data.length === 0 && (
         <CatalogStatus
           message={
-            search || genreId || ageRating
-              ? 'Không tìm thấy phim phù hợp.'
-              : 'Chưa có phim trong danh mục.'
+            filterSchedule
+              ? 'Không tìm thấy phim có suất chiếu phù hợp.'
+              : search || genreId || ageRating
+                ? 'Không tìm thấy phim phù hợp.'
+                : 'Chưa có phim trong danh mục.'
           }
         />
-      )}
-      {filterResults && showtimes.isPending && <CatalogStatus message="Đang tải lịch chiếu…" />}
-      {filterResults && showtimes.isError && (
-        <CatalogStatus
-          message="Không tải được lịch chiếu."
-          retry={() => void showtimes.refetch()}
-        />
-      )}
-      {filterResults && showtimes.isSuccess && visibleMovies.length === 0 && (
-        <CatalogStatus message="Không có suất chiếu phù hợp trên trang này." />
       )}
       {visibleMovies.length > 0 && (
         <div className="catalog-grid">
