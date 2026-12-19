@@ -22,6 +22,8 @@ servers:
   - url: /api/v1
     description: Core API on the current host
 tags:
+  - name: Chat
+    description: Customer cinema assistant and browser-held chat history
   - name: Auth
     description: Registration, login, token refresh and password management
   - name: Users
@@ -43,6 +45,46 @@ tags:
   - name: Reports
   - name: Movies
 paths:
+  /chat/history:
+    post:
+      tags: [Chat]
+      summary: Decode the browser's encrypted chat history
+      description: Requires an active login. Returns null for a blob that cannot be opened for the current login.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Decoded messages or null. The response is not cacheable.
+        '400':
+          description: Invalid history payload.
+        '401':
+          description: Authentication or active login required.
+        '403':
+          description: Chat permission required.
+        '429':
+          description: Rate limit exceeded.
+        '503':
+          description: History encryption key is unavailable.
+  /chat/messages:
+    post:
+      tags: [Chat]
+      summary: Ask the cinema assistant a question
+      description: Accepts a question and optional encrypted history. Core sends bounded context to the provider and returns messages and replacement ciphertext without persisting the chat. AI and provider failures return HTTP 200 with data.status error and a machine-readable data.error.code.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Answer with history, or a chatbot business error. The response is not cacheable.
+        '400':
+          description: Invalid chat request.
+        '401':
+          description: Authentication or active login required.
+        '403':
+          description: Chat permission required.
+        '409':
+          description: CHAT_HISTORY_INVALID. The submitted history could not be opened for the current login.
+        '429':
+          description: Chat message rate limit exceeded.
   /health:
     get:
       tags:

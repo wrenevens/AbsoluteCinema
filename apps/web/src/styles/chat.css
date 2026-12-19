@@ -1,0 +1,132 @@
+.chat-page {
+  width: min(100% - 2rem, 46rem);
+  margin: 2rem auto 4rem;
+}
+
+.chat-page__hint {
+  margin-block: 0.75rem;
+  color: var(--muted-foreground);
+}
+
+.chat-page__messages {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  list-style: none;
+  padding: 0;
+  margin: 1.25rem 0;
+}
+
+.chat-page__turn {
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  width: fit-content;
+  max-width: 92%;
+  overflow-wrap: anywhere;
+  background: var(--card);
+}
+
+.chat-page__turn--user {
+  justify-self: end;
+  background: var(--muted);
+}
+
+.chat-page__turn--user > p {
+  white-space: pre-wrap;
+  margin-top: 0.25rem;
+}
+
+.chat-page__markdown {
+  margin-top: 0.4rem;
+}
+
+.chat-page__markdown > * + * {
+  margin-top: 0.65rem;
+}
+
+.cinema .chat-page__markdown :is(h1, h2, h3, h4, h5, h6) {
+  font-size: inherit;
+  line-height: inherit;
+  letter-spacing: inherit;
+  font-weight: 700;
+}
+
+.chat-page__markdown :is(ul, ol) {
+  padding-inline-start: 1.4rem;
+}
+
+.chat-page__markdown ul {
+  list-style-type: disc;
+}
+
+.chat-page__markdown ol {
+  list-style-type: decimal;
+}
+
+.chat-page__markdown a {
+  color: var(--primary);
+  text-decoration: underline;
+}
+
+.chat-page__markdown blockquote {
+  padding-inline-start: 0.75rem;
+  border-inline-start: 3px solid var(--border);
+  color: var(--muted-foreground);
+}
+
+.chat-page__markdown :is(pre, :not(pre) > code) {
+  border-radius: 0.35rem;
+  background: var(--muted);
+}
+
+.chat-page__markdown :not(pre) > code {
+  padding: 0.1em 0.25em;
+}
+
+.chat-page__markdown pre,
+.chat-page__table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.chat-page__markdown pre {
+  padding: 0.65rem;
+}
+
+.chat-page__markdown table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.chat-page__markdown :is(th, td) {
+  padding: 0.3rem 0.55rem;
+  border: 1px solid var(--border);
+  text-align: start;
+}
+
+.chat-page__markdown th {
+  background: var(--muted);
+}
+
+.chat-page__form {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.chat-page__form textarea {
+  width: 100%;
+  resize: vertical;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: var(--card);
+}
+
+.chat-page__form button {
+  justify-self: end;
+}
+
+.chat-page__error {
+  color: var(--destructive);
+}

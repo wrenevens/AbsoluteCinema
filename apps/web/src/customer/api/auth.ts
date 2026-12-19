@@ -10,6 +10,7 @@ export interface RegistrationInput {
 
 export interface Session {
   accessToken: string;
+  sessionId?: string;
   tokenType: 'Bearer';
   expiresIn: number;
 }

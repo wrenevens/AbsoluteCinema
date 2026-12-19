@@ -108,6 +108,7 @@ export const profile = accountProfile.extend({
 export const user = accountProfile.extend({ locked: bool }).meta({ id: 'User' });
 export const session = z.strictObject({
   accessToken: text,
+  sessionId: z.uuid(),
   tokenType: z.literal('Bearer'),
   expiresIn: int.min(1).describe('Access token lifetime in seconds.'),
 });

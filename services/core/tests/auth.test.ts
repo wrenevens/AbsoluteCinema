@@ -51,7 +51,10 @@ function makeRepo(overrides: Partial<AuthRepository> = {}): AuthRepository {
       createdAt: '2026-12-01T00:00:00.000Z',
     }),
     insertRefreshToken: vi.fn().mockResolvedValue(undefined),
-    rotateRefreshToken: vi.fn().mockResolvedValue({ status: 'rotated', account }),
+    isSessionActive: vi.fn().mockResolvedValue(true),
+    rotateRefreshToken: vi
+      .fn()
+      .mockResolvedValue({ status: 'rotated', account, familyId: USER_ID }),
     revokeFamilyByTokenHash: vi.fn().mockResolvedValue(undefined),
     replaceOneTimeToken: vi.fn().mockResolvedValue(true),
     verifyEmail: vi.fn().mockResolvedValue(true),
@@ -179,6 +182,7 @@ describe('POST /api/v1/auth/login', () => {
     expect(res.headers['cache-control']).toBe('no-store');
     expect(res.body.data).toEqual({
       accessToken: expect.any(String),
+      sessionId: expect.any(String),
       tokenType: 'Bearer',
       expiresIn: 900,
     });
@@ -187,6 +191,7 @@ describe('POST /api/v1/auth/login', () => {
       id: USER_ID,
       role: 'customer',
       cinemaId: null,
+      sessionId: res.body.data.sessionId,
     });
 
     const cookie = refreshCookie(res)!;
@@ -284,7 +289,9 @@ describe('POST /api/v1/auth/refresh', () => {
       cinemaId: '00000000-0000-4000-8000-000000000010',
     };
     const repo = makeRepo({
-      rotateRefreshToken: vi.fn().mockResolvedValue({ status: 'rotated', account: manager }),
+      rotateRefreshToken: vi
+        .fn()
+        .mockResolvedValue({ status: 'rotated', account: manager, familyId: USER_ID }),
     });
     const res = await request(makeApp(repo))
       .post('/api/v1/auth/refresh')

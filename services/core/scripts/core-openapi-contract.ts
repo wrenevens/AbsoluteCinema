@@ -22,6 +22,12 @@ import {
   sessionSchema,
 } from '../src/modules/bookings/booking.schemas.js';
 import { bookingPolicySchema } from '../src/modules/bookings/policy.js';
+import {
+  chatHistoryBody,
+  chatHistoryResponse,
+  chatMessageBody,
+  chatMessageResponse,
+} from '../src/modules/chat/chat.schemas.js';
 import * as cinemas from '../src/modules/cinemas/cinema.schemas.js';
 import * as combos from '../src/modules/combos/combo.schemas.js';
 import * as genres from '../src/modules/genres/genre.schemas.js';
@@ -322,6 +328,8 @@ export const coreOperations = [
     { json: auth.registerBodySchema },
     { 201: success(response.registeredUser) },
   ),
+  route('post', '/chat/history', { json: chatHistoryBody }, { 200: success(chatHistoryResponse) }),
+  route('post', '/chat/messages', { json: chatMessageBody }, { 200: success(chatMessageResponse) }),
   route('post', '/auth/login', { json: auth.loginBodySchema }, { 200: session }),
   route('post', '/auth/refresh', {}, { 200: session }),
   route('post', '/auth/logout'),

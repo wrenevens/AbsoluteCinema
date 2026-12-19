@@ -28,6 +28,7 @@ import { createBookingService } from './modules/bookings/booking.service.js';
 import type { PaymentCoordinator } from './modules/bookings/payment-coordinator.js';
 import { createPaymentWebhook } from './modules/bookings/payment-webhook.js';
 import { createBookingPolicyRouter } from './modules/bookings/policy.js';
+import { createChatRouter } from './modules/chat/chat.router.js';
 import { createCinemaRepository } from './modules/cinemas/cinema.repository.js';
 import { createCinemasRouter } from './modules/cinemas/cinema.router.js';
 import { createComboRepository } from './modules/combos/combo.repository.js';
@@ -73,6 +74,8 @@ export function createApp(bankPayments?: PaymentCoordinator): express.Express {
         'req.body.currentPassword',
         'req.body.newPassword',
         'req.body.token',
+        'req.body.message',
+        'req.body.history',
         'req.body.qrToken',
         'req.body.code',
         'req.body.contactEmail',
@@ -158,6 +161,7 @@ export function createApp(bankPayments?: PaymentCoordinator): express.Express {
       secureCookie: config.auth.secureCookie,
     }),
   );
+  app.use('/api/v1', createChatRouter(db, authRepo, authenticate, config.chat));
   const bookings = createBookingService(db, undefined, bankPayments);
   app.use('/api/v1', createBookingsRouter(bookings, authenticate));
   app.use('/api/v1', createBookingOperationsRouter(db, authenticate, bookings));

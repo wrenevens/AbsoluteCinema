@@ -8,6 +8,7 @@ import type { Role } from './auth.types.js';
  * route so a manager can only touch their own cinema.
  */
 export const PERMISSIONS = [
+  'chat:use',
   'cinemas:write',
   'venues:write',
   'genres:write',
@@ -26,7 +27,7 @@ export const PERMISSIONS = [
 export type Permission = (typeof PERMISSIONS)[number];
 
 const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
-  customer: [],
+  customer: ['chat:use'],
   staff: ['tickets:check-in', 'tickets:roster'],
   manager: [
     'venues:write',

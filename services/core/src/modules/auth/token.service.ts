@@ -19,6 +19,7 @@ export type TokenServiceOptions = {
 const claimsSchema = z.object({
   sub: z.uuid(),
   role: z.enum(ROLES),
+  sid: z.uuid().optional(),
   cinemaId: z.uuid().nullable(),
 });
 
@@ -32,7 +33,7 @@ export function createTokenService(options: TokenServiceOptions) {
     accessTtlSeconds: options.accessTtlSeconds,
 
     async signAccessToken(user: AuthUser): Promise<string> {
-      return new SignJWT({ role: user.role, cinemaId: user.cinemaId })
+      return new SignJWT({ role: user.role, cinemaId: user.cinemaId, sid: user.sessionId })
         .setProtectedHeader({ alg: ALGORITHM, typ: 'JWT' })
         .setSubject(user.id)
         .setIssuer(options.issuer)
@@ -64,7 +65,8 @@ export function createTokenService(options: TokenServiceOptions) {
       if (!claims.success) {
         throw new ApiError(401, 'UNAUTHORIZED', 'Invalid access token.');
       }
-      return { id: claims.data.sub, role: claims.data.role, cinemaId: claims.data.cinemaId };
+      const { sub, role, cinemaId, sid } = claims.data;
+      return { id: sub, role, cinemaId, ...(sid && { sessionId: sid }) };
     },
   };
 }

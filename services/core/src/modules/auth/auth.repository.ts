@@ -34,7 +34,7 @@ export type NewRefreshToken = {
 };
 
 export type RotateResult =
-  | { status: 'rotated'; account: AccountRecord }
+  | { status: 'rotated'; account: AccountRecord; familyId: string }
   | { status: 'invalid' }
   | { status: 'reused' }
   | { status: 'locked' };
@@ -314,8 +314,18 @@ export function createAuthRepository(db: Knex, notificationSecret?: string) {
           token_hash: next.tokenHash,
           expires_at: next.expiresAt,
         });
-        return { status: 'rotated', account };
+        return { status: 'rotated', account, familyId: row.family_id };
       });
+    },
+
+    async isSessionActive(userId: string, familyId: string): Promise<boolean> {
+      const row = await db('auth.refresh_tokens')
+        .where({ user_id: userId, family_id: familyId })
+        .whereNull('revoked_at')
+        .whereNull('used_at')
+        .where('expires_at', '>', db.fn.now())
+        .first('id');
+      return Boolean(row);
     },
 
     /** Logout: revoke the family of the presented token, if it exists. */

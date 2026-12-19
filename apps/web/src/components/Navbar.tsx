@@ -7,6 +7,7 @@ import { MovieSearch } from './MovieSearch';
 const links = [
   { to: '/', label: 'Trang chủ' },
   { to: '/lookup', label: 'Tra cứu vé' },
+  { to: '/chat', label: 'Trợ lý' },
 ];
 
 function Navigation({
