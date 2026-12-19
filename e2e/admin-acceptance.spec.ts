@@ -82,23 +82,20 @@ test('cancelling combo deletion keeps the item until deletion is confirmed', asy
       attempts.push(request.url());
   });
 
-  const cancelling = page.waitForEvent('dialog');
-  await Promise.all([remove.click(), cancelling.then((prompt) => prompt.dismiss())]);
+  const dialog = page.getByRole('dialog', { name: `Xóa combo “${name}”?` });
+  await remove.click();
+  await expect(dialog.getByRole('button', { name: 'Quay lại' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(remove).toBeFocused();
   await expect(row).toBeVisible();
   expect(attempts).toHaveLength(0);
 
-  const confirming = page.waitForEvent('dialog');
+  await remove.click();
   const deleted = page.waitForResponse(
     (response) => response.url() === deletionUrl && response.request().method() === 'DELETE',
   );
-  await Promise.all([
-    remove.click(),
-    confirming.then(async (prompt) => {
-      expect(prompt.type()).toBe('confirm');
-      expect(prompt.message()).toContain(name);
-      await prompt.accept();
-    }),
-  ]);
+  await dialog.getByRole('button', { name: 'Xác nhận xóa' }).click();
   expect((await deleted).status()).toBe(204);
   await expect(row).toHaveCount(0);
   expect(attempts).toHaveLength(1);

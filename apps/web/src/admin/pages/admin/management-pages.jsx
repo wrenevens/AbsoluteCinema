@@ -16,6 +16,7 @@ import { formatCurrency } from '@/admin/lib/format';
 import { DetailTemplate, FormTemplate, ListTemplate } from '@/admin/templates';
 import { AdminFormFields, readFormFields } from './form-pages';
 import { CoreData } from './core-data';
+import { ConfirmationDialog } from '@/components/ui/confirmation-dialog';
 
 const userKey = ['admin', 'users'];
 const comboKey = ['admin', 'combos'];
@@ -86,16 +87,17 @@ export function CombosPage() {
               }
             />
           </PermissionGate>
-          <Button
-            size="sm"
-            variant="secondary"
-            disabled={remove.isPending}
-            onClick={() => {
-              if (window.confirm(`Xóa combo “${row.name}”?`)) remove.mutate(row.id);
-            }}
-          >
-            Xóa
-          </Button>
+          <ConfirmationDialog
+            trigger={
+              <Button type="button" size="sm" variant="secondary" disabled={remove.isPending}>
+                Xóa
+              </Button>
+            }
+            title={`Xóa combo “${row.name}”?`}
+            confirmLabel="Xác nhận xóa"
+            destructive
+            onConfirm={() => remove.mutate(row.id)}
+          />
         </div>
       ),
     });
@@ -280,17 +282,16 @@ function UserForm({ user, backTo }) {
         if (event.currentTarget.reportValidity() && !update.isPending) update.mutate('role');
       }}
       secondaryActions={
-        <Button
-          type="button"
-          variant="secondary"
-          disabled={update.isPending}
-          onClick={() => {
-            if (window.confirm(`${user.locked ? 'Mở khóa' : 'Khóa'} tài khoản ${user.email}?`))
-              update.mutate(user.locked ? 'unlock' : 'lock');
-          }}
-        >
-          {user.locked ? 'Mở khóa tài khoản' : 'Khóa tài khoản'}
-        </Button>
+        <ConfirmationDialog
+          trigger={
+            <Button type="button" variant="secondary" disabled={update.isPending}>
+              {user.locked ? 'Mở khóa tài khoản' : 'Khóa tài khoản'}
+            </Button>
+          }
+          title={`${user.locked ? 'Mở khóa' : 'Khóa'} tài khoản ${user.email}?`}
+          destructive={!user.locked}
+          onConfirm={() => update.mutate(user.locked ? 'unlock' : 'lock')}
+        />
       }
       sections={[
         {

@@ -14,6 +14,7 @@ import { formatCurrency } from '@/admin/lib/format';
 import { DetailTemplate, PageShell } from '@/admin/templates';
 import { ApiError, isResourceNotFound } from '@/services/apiClient';
 import { PageHeader } from '@/admin/components/ui/page-header';
+import { ConfirmationDialog } from '@/components/ui/confirmation-dialog';
 import { CoreData } from './core-data';
 import {
   bookingStatuses,
@@ -193,13 +194,8 @@ function BookingCancellation({ bookingPath, detailKey, row }) {
 
   if (row.status === 'cancelled' && !cancel.isError) return null;
 
-  function confirm() {
-    const label = row.bookingCode ? `đơn ${row.bookingCode}` : 'đơn đặt vé này';
-    const refund = row.status === 'paid' ? ' Tiền hoàn được tính theo chính sách hiện hành.' : '';
-    if (window.confirm(`Hủy ${label}? Sau khi hủy, ghế sẽ được trả lại cho suất chiếu.${refund}`)) {
-      cancel.mutate();
-    }
-  }
+  const label = row.bookingCode ? `đơn ${row.bookingCode}` : 'đơn đặt vé này';
+  const refund = row.status === 'paid' ? ' Tiền hoàn được tính theo chính sách hiện hành.' : '';
 
   return (
     <section aria-label="Hủy đặt vé" className="mb-6 flex flex-wrap items-center gap-3 text-sm">
@@ -207,9 +203,18 @@ function BookingCancellation({ bookingPath, detailKey, row }) {
         <p role="status">Đang đối soát thanh toán để hoàn tất yêu cầu hủy.</p>
       ) : row.cancelUntil ? (
         <>
-          <Button type="button" variant="destructive" disabled={cancel.isPending} onClick={confirm}>
-            {cancel.isPending ? 'Đang hủy…' : 'Hủy đơn đặt vé'}
-          </Button>
+          <ConfirmationDialog
+            trigger={
+              <Button type="button" variant="destructive" disabled={cancel.isPending}>
+                {cancel.isPending ? 'Đang hủy…' : 'Hủy đơn đặt vé'}
+              </Button>
+            }
+            title={`Hủy ${label}?`}
+            description={`Sau khi hủy, ghế sẽ được trả lại cho suất chiếu.${refund}`}
+            confirmLabel="Xác nhận hủy"
+            destructive
+            onConfirm={() => cancel.mutate()}
+          />
           <p>Có thể hủy trước {formatOperationTime(row.cancelUntil)}.</p>
         </>
       ) : (

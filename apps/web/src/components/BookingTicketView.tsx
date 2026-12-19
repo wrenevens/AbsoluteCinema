@@ -23,15 +23,26 @@ import { formatDate, formatTime } from '../lib/format';
 import { ApiError, isResourceNotFound } from '../services/apiClient';
 import { MoviePoster } from './MoviePoster';
 import { BookingCode } from './PaymentSuccess';
+import { Button } from './ui/button';
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from './ui/dialog';
 import '../styles/payment-result.css';
 
 function CancelTicket({ onCancel }: { onCancel: () => Promise<void> }) {
-  const dialog = useRef<HTMLDialogElement>(null);
+  const [open, setOpen] = useState(false);
   const submitting = useRef(false);
   const cancel = useMutation({
     mutationFn: onCancel,
     onSuccess: () => {
-      dialog.current?.close();
+      setOpen(false);
     },
   });
 
@@ -48,28 +59,24 @@ function CancelTicket({ onCancel }: { onCancel: () => Promise<void> }) {
   }
 
   return (
-    <>
-      <button
-        className="cinema-control"
-        type="button"
-        disabled={cancel.isSuccess}
-        onClick={() => {
-          cancel.reset();
-          dialog.current?.showModal();
-        }}
-      >
-        {cancel.isSuccess ? 'Đã hủy vé' : 'Hủy vé'}
-      </button>
-      <dialog
-        ref={dialog}
-        className="ticket-cancel"
-        aria-label="Xác nhận hủy vé"
-        onCancel={(event) => {
-          if (submitting.current) event.preventDefault();
-        }}
-      >
-        <h3>Hủy đặt vé?</h3>
-        <p>Ghế sẽ được trả lại cho suất chiếu.</p>
+    <Dialog
+      open={open}
+      onOpenChange={(nextOpen: boolean) => {
+        if (submitting.current) return;
+        if (nextOpen) cancel.reset();
+        setOpen(nextOpen);
+      }}
+    >
+      <DialogTrigger asChild>
+        <button className="cinema-control" type="button" disabled={cancel.isSuccess}>
+          {cancel.isSuccess ? 'Đã hủy vé' : 'Hủy vé'}
+        </button>
+      </DialogTrigger>
+      <DialogContent showCloseButton={false}>
+        <DialogHeader>
+          <DialogTitle>Hủy đặt vé?</DialogTitle>
+          <DialogDescription>Ghế sẽ được trả lại cho suất chiếu.</DialogDescription>
+        </DialogHeader>
         {cancel.isError && (
           <p role="alert">
             {cancel.error instanceof ApiError && cancel.error.status === 409
@@ -81,26 +88,23 @@ function CancelTicket({ onCancel }: { onCancel: () => Promise<void> }) {
                   : 'Không thể hủy vé. Vui lòng thử lại.'}
           </p>
         )}
-        <div className="ticket-actions">
-          <button
-            className="cinema-control"
-            type="button"
-            disabled={cancel.isPending}
-            onClick={() => dialog.current?.close()}
-          >
-            Quay lại
-          </button>
-          <button
-            className="cinema-control cinema-control--primary"
+        <DialogFooter>
+          <DialogClose asChild>
+            <Button variant="outline" type="button" disabled={cancel.isPending}>
+              Quay lại
+            </Button>
+          </DialogClose>
+          <Button
+            variant="destructive"
             type="button"
             disabled={cancel.isPending || cancel.isSuccess}
             onClick={() => void confirm()}
           >
             {cancel.isPending ? 'Đang hủy…' : 'Xác nhận hủy'}
-          </button>
-        </div>
-      </dialog>
-    </>
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 

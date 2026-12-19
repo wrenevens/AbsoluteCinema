@@ -220,4 +220,14 @@ test('guest buys a ticket, receives it by email and looks it up', async ({ page,
   await expect(
     page.locator('article code').filter({ hasText: booking.code }).first(),
   ).toBeVisible();
+  const cancel = page.getByRole('button', { name: 'Hủy vé', exact: true });
+  await cancel.click();
+  const dialog = page.getByRole('dialog', { name: 'Hủy đặt vé?' });
+  await expect(dialog.getByRole('button', { name: 'Quay lại' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(cancel).toBeFocused();
+  await cancel.click();
+  await dialog.getByRole('button', { name: 'Xác nhận hủy' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Đã hủy vé' })).toBeVisible();
 });

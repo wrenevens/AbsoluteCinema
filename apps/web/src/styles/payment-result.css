@@ -209,21 +209,6 @@
   padding: var(--space-3) var(--receipt-padding);
 }
 
-.ticket-cancel {
-  margin: auto;
-  padding: var(--card-padding);
-  max-inline-size: min(416px, calc(100vw - 2 * var(--gutter)));
-  border: 1px solid var(--border);
-  border-radius: var(--radius-2xl);
-  background: var(--paper);
-  color: var(--foreground);
-  box-shadow: var(--shadow-lg);
-}
-
-.ticket-cancel .ticket-actions {
-  margin-block-start: var(--space-3);
-}
-
 .booking-history__item {
   border: 1px solid var(--border);
   border-radius: var(--radius-xl);

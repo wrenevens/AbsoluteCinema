@@ -14,6 +14,7 @@ import { useAdminCatalog } from '@/admin/api/catalog-context';
 import { formatCurrency, formatDate } from '@/admin/lib/format';
 import { paginate } from '@/admin/lib/pagination';
 import { ListTemplate } from '@/admin/templates';
+import { ConfirmationDialog } from '@/components/ui/confirmation-dialog';
 import { CatalogFormDialog } from './form-pages';
 
 const linkClass =
@@ -67,7 +68,6 @@ function RowActions({
   const { push } = useToast();
   const [busy, setBusy] = useState(false);
   async function remove() {
-    if (!window.confirm(`Xóa ${label(row)}?`)) return;
     setBusy(true);
     try {
       await adminApi[domain].remove(row.id);
@@ -85,9 +85,17 @@ function RowActions({
     <div className="flex justify-end gap-1">
       {domain && (
         <PermissionGate permission={deletePermission}>
-          <button type="button" disabled={busy} onClick={remove} className={linkClass}>
-            Xóa
-          </button>
+          <ConfirmationDialog
+            trigger={
+              <button type="button" disabled={busy} className={linkClass}>
+                Xóa
+              </button>
+            }
+            title={`Xóa ${label(row)}?`}
+            confirmLabel="Xác nhận xóa"
+            destructive
+            onConfirm={remove}
+          />
         </PermissionGate>
       )}
       {detailPath ? (

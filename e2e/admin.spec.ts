@@ -33,8 +33,8 @@ async function schedule(page: Page, start: number) {
 }
 
 async function changeShowtimeStatus(page: Page, status: string) {
-  page.once('dialog', (dialog) => dialog.accept());
   await page.getByRole('button', { name: status, exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Xác nhận', exact: true }).click();
   await expect(page.locator('dd').filter({ hasText: status })).toBeVisible();
 }
 

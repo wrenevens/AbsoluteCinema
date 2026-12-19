@@ -50,13 +50,15 @@ afterEach(() => {
 
 it('only sends cancellation after confirmation and refreshes booking data', async () => {
   request.mockResolvedValueOnce(paid).mockResolvedValueOnce(cancelled).mockResolvedValue(cancelled);
-  const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
   const client = renderBooking();
   const button = await screen.findByRole('button', { name: 'Hủy đơn đặt vé' });
   fireEvent.click(button);
-  expect(confirm).toHaveBeenCalledWith(expect.stringContaining(paid.bookingCode));
+  expect(screen.getByRole('dialog', { name: `Hủy đơn ${paid.bookingCode}?` })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Quay lại' }));
   expect(request).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole('dialog')).toBeNull();
   fireEvent.click(button);
+  fireEvent.click(screen.getByRole('button', { name: 'Xác nhận hủy' }));
   expect(await screen.findByText('Đã hủy', { exact: true })).toBeTruthy();
   expect(await screen.findByText('Số tiền hoàn', { exact: true })).toBeTruthy();
   expect(request).toHaveBeenCalledWith(cancelPath, { method: 'POST' });
@@ -69,9 +71,9 @@ it('refreshes eligibility after a cancellation rejected by Core', async () => {
     .mockResolvedValueOnce(paid)
     .mockRejectedValueOnce(new ApiError(409, 'BOOKING_NOT_CANCELLABLE'))
     .mockResolvedValue({ ...paid, cancelUntil: null });
-  vi.spyOn(window, 'confirm').mockReturnValue(true);
   renderBooking();
   fireEvent.click(await screen.findByRole('button', { name: 'Hủy đơn đặt vé' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Xác nhận hủy' }));
   expect((await screen.findByRole('alert')).textContent).toMatch(/không còn đủ điều kiện hủy/);
   expect(screen.getByText('Đã thanh toán', { exact: true })).toBeTruthy();
   await waitFor(() => expect(screen.queryByRole('button', { name: 'Hủy đơn đặt vé' })).toBeNull());

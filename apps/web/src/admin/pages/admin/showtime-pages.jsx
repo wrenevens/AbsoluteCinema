@@ -14,6 +14,7 @@ import { Pagination } from '@/admin/components/list/pagination';
 import { useToast } from '@/admin/components/feedback/toast';
 import { ShowtimeDateTimeField } from '@/admin/components/forms/showtime-date-time-field';
 import { Button } from '@/admin/components/ui/button';
+import { ConfirmationDialog } from '@/components/ui/confirmation-dialog';
 import { YearCalendar, todayInCinema } from '@/components/YearCalendar';
 import { formatDate, formatTime } from '@/admin/lib/format';
 import { applyFormErrors } from '@/admin/lib/form-errors';
@@ -236,32 +237,30 @@ function ShowtimeDetail({ row }) {
             </Button>
           )}
           {next && (
-            <Button
-              onClick={() => {
-                if (
-                  window.confirm(
-                    `Chuyển suất chiếu sang trạng thái ${showtimeStatuses[next].toLowerCase()}?`,
-                  )
-                )
-                  transition.mutate(next);
-              }}
-              disabled={transition.isPending}
-            >
-              {showtimeStatuses[next]}
-            </Button>
+            <ConfirmationDialog
+              trigger={
+                <Button type="button" disabled={transition.isPending}>
+                  {showtimeStatuses[next]}
+                </Button>
+              }
+              title="Đổi trạng thái suất chiếu?"
+              description={`Trạng thái mới là ${showtimeStatuses[next].toLowerCase()}.`}
+              onConfirm={() => transition.mutate(next)}
+            />
           )}
           {canCancel && (
-            <Button
-              variant="destructive"
-              disabled={transition.isPending}
-              onClick={() => {
-                if (window.confirm('Hủy suất chiếu này? Khách sẽ không thể chọn suất chiếu này.')) {
-                  transition.mutate('cancelled');
-                }
-              }}
-            >
-              Hủy suất chiếu
-            </Button>
+            <ConfirmationDialog
+              trigger={
+                <Button type="button" variant="destructive" disabled={transition.isPending}>
+                  Hủy suất chiếu
+                </Button>
+              }
+              title="Hủy suất chiếu?"
+              description="Khách sẽ không thể chọn suất chiếu này sau khi hủy."
+              confirmLabel="Xác nhận hủy"
+              destructive
+              onConfirm={() => transition.mutate('cancelled')}
+            />
           )}
         </PermissionGate>
       }
