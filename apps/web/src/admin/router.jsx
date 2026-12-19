@@ -1,32 +1,8 @@
-import { lazy, Suspense } from 'react';
-import { Navigate } from 'react-router-dom';
+import { Navigate } from 'react-router';
 import { CatalogBoundary, useAdminCatalog } from '@/admin/api/catalog-context';
 import { RequireBranchScope, RequirePermission, useAuth } from '@/admin/app/auth-context';
 import { PERMISSIONS as P } from '@/admin/app/permissions';
 import { AdminLayout } from '@/admin/components/layout/admin-layout';
-import { Card } from '@/admin/components/ui/card';
-import { DetailTemplate } from '@/admin/templates';
-import { CatalogDetail } from '@/admin/pages/admin/detail-pages';
-import { CatalogForm } from '@/admin/pages/admin/form-pages';
-import {
-  BranchListPage,
-  GenresPage,
-  MoviesPage,
-  PricingPage,
-  RoomsPage,
-} from '@/admin/pages/admin/list-pages';
-import {
-  showtimeCinemaLoader,
-  ShowtimeDetailPage,
-  ShowtimeFormPage,
-  ShowtimesPage,
-} from '@/admin/pages/admin/showtime-pages';
-import { CombosPage, UserFormPage, UsersPage } from '@/admin/pages/admin/management-pages';
-import { CheckInPage } from '@/admin/pages/admin/check-in-page';
-import { BookingDetailPage, BookingsPage } from '@/admin/pages/admin/booking-pages';
-import { TicketRosterPage } from '@/admin/pages/admin/ticket-roster-page';
-import { ReportsPage } from '@/admin/pages/admin/reports-page';
-import { BookingPolicyForm, saveBookingPolicy } from '@/admin/pages/admin/booking-policy-form';
 import { ErrorPage, RouteErrorPage } from '@/pages/ErrorPage';
 
 const adminHome = { to: '/admin', label: 'Về trang quản trị' };
@@ -35,7 +11,6 @@ const adminLoading = (
     Đang tải trang quản trị…
   </p>
 );
-const DashboardPage = lazy(() => import('@/admin/pages/admin/dashboard-page'));
 
 function RoleHome() {
   const { defaultPath } = useAuth();
@@ -51,27 +26,60 @@ function ScopedCatalog({ scope, children }) {
   );
 }
 
-function page(path, permission, element, resources, scope) {
-  const content = scope ? <ScopedCatalog scope={scope}>{element}</ScopedCatalog> : element;
+function lazyPage(path, permission, load, exportName, options = {}) {
+  const { resources, scope, props, loader, action } = options;
+  return {
+    path,
+    lazy: async () => {
+      const route = await load();
+      const Page = route[exportName];
+      return {
+        Component: () => {
+          const element = <Page {...props} />;
+          const content = scope ? <ScopedCatalog scope={scope}>{element}</ScopedCatalog> : element;
+          return (
+            <RequirePermission permission={permission}>
+              {resources ? (
+                <CatalogBoundary key={path} resources={resources}>
+                  {content}
+                </CatalogBoundary>
+              ) : (
+                content
+              )}
+            </RequirePermission>
+          );
+        },
+        ...(loader && { loader: route[loader] }),
+        ...(action && { action: route[action] }),
+      };
+    },
+  };
+}
+
+function redirect(path, permission, to) {
   return {
     path,
     element: (
       <RequirePermission permission={permission}>
-        {resources ? (
-          <CatalogBoundary key={path} resources={resources}>
-            {content}
-          </CatalogBoundary>
-        ) : (
-          content
-        )}
+        <Navigate to={to} replace />
       </RequirePermission>
     ),
   };
 }
 
+const loadCatalogList = () => import('@/admin/pages/admin/list-pages');
+const loadCatalogDetail = () => import('@/admin/pages/admin/detail-pages');
+const loadCatalogForm = () => import('@/admin/pages/admin/form-pages');
+const loadShowtimes = () => import('@/admin/pages/admin/showtime-pages');
+const loadManagement = () => import('@/admin/pages/admin/management-pages');
+const loadBookings = () => import('@/admin/pages/admin/booking-pages');
+const loadReports = () => import('@/admin/pages/admin/reports-page');
+
 const venues = ['branches', 'rooms'];
 const movieCatalog = ['movies', 'genres'];
 const screenings = [...venues, 'movies'];
+const showtimeRecord = { resources: screenings, loader: 'showtimeCinemaLoader' };
+const calendar = { resources: screenings, props: { calendar: true } };
 
 export const adminRoutes = [
   {
@@ -82,93 +90,148 @@ export const adminRoutes = [
     hydrateFallbackElement: adminLoading,
     children: [
       { index: true, element: <RoleHome /> },
-      page(
+      lazyPage(
         'dashboard',
         P.DASHBOARD_READ,
-        <Suspense fallback={adminLoading}>
-          <DashboardPage />
-        </Suspense>,
-        [...venues, ...movieCatalog],
-      ),
-      page('movies', P.MOVIE_READ, <MoviesPage />, movieCatalog),
-      page('movies/:id', P.MOVIE_READ, <CatalogDetail domain="movies" />, movieCatalog),
-      page('genres', P.GENRE_READ, <GenresPage />, movieCatalog),
-      page('branches', P.BRANCH_READ, <BranchListPage />, venues),
-      page('branches/:id', P.BRANCH_READ, <CatalogDetail domain="branches" />, venues, 'branch'),
-      page('rooms', P.ROOM_READ, <RoomsPage />, venues),
-      page('rooms/create', P.ROOM_CREATE, <CatalogForm domain="rooms" />, ['branches']),
-      page('rooms/:id/edit', P.ROOM_UPDATE, <CatalogForm domain="rooms" />, venues, 'room'),
-      page('rooms/:id', P.ROOM_READ, <CatalogDetail domain="rooms" />, venues, 'room'),
-      {
-        path: 'seat-map',
-        lazy: async () => {
-          const { SeatMapPage } = await import('@/admin/pages/admin/seat-map-page');
-          return {
-            Component: () => (
-              <RequirePermission permission={P.SEAT_MAP_READ}>
-                <CatalogBoundary resources={venues}>
-                  <SeatMapPage />
-                </CatalogBoundary>
-              </RequirePermission>
-            ),
-          };
+        () => import('@/admin/pages/admin/dashboard-page'),
+        'default',
+        {
+          resources: [...venues, ...movieCatalog],
         },
-      },
-      page('showtimes', P.SHOWTIME_READ, <ShowtimesPage />, screenings),
-      page(
-        'showtimes/calendar',
-        P.SHOWTIME_READ,
-        <ShowtimesPage key="calendar" calendar />,
-        screenings,
       ),
-      page(
+      lazyPage('movies', P.MOVIE_READ, loadCatalogList, 'MoviesPage', { resources: movieCatalog }),
+      lazyPage('movies/:id', P.MOVIE_READ, loadCatalogDetail, 'CatalogDetail', {
+        props: { domain: 'movies' },
+        resources: movieCatalog,
+      }),
+      lazyPage('genres', P.GENRE_READ, loadCatalogList, 'GenresPage', { resources: movieCatalog }),
+      lazyPage('branches', P.BRANCH_READ, loadCatalogList, 'BranchListPage', { resources: venues }),
+      lazyPage('branches/:id', P.BRANCH_READ, loadCatalogDetail, 'CatalogDetail', {
+        props: { domain: 'branches' },
+        resources: venues,
+        scope: 'branch',
+      }),
+      lazyPage('rooms', P.ROOM_READ, loadCatalogList, 'RoomsPage', { resources: venues }),
+      lazyPage('rooms/create', P.ROOM_CREATE, loadCatalogForm, 'CatalogForm', {
+        props: { domain: 'rooms' },
+        resources: ['branches'],
+      }),
+      lazyPage('rooms/:id/edit', P.ROOM_UPDATE, loadCatalogForm, 'CatalogForm', {
+        props: { domain: 'rooms' },
+        resources: venues,
+        scope: 'room',
+      }),
+      lazyPage('rooms/:id', P.ROOM_READ, loadCatalogDetail, 'CatalogDetail', {
+        props: { domain: 'rooms' },
+        resources: venues,
+        scope: 'room',
+      }),
+      lazyPage(
+        'seat-map',
+        P.SEAT_MAP_READ,
+        () => import('@/admin/pages/admin/seat-map-page'),
+        'SeatMapPage',
+        {
+          resources: venues,
+        },
+      ),
+      lazyPage('showtimes', P.SHOWTIME_READ, loadShowtimes, 'ShowtimesPage', {
+        resources: screenings,
+      }),
+      lazyPage('showtimes/calendar', P.SHOWTIME_READ, loadShowtimes, 'ShowtimesPage', calendar),
+      lazyPage(
         'showtimes/calendar/:cinemaId',
         P.SHOWTIME_READ,
-        <ShowtimesPage key="calendar" calendar />,
-        screenings,
+        loadShowtimes,
+        'ShowtimesPage',
+        calendar,
       ),
-      {
-        ...page('showtimes/create', P.SHOWTIME_CREATE, <ShowtimeFormPage />, screenings),
-        loader: showtimeCinemaLoader,
-      },
-      {
-        ...page('showtimes/:id/edit', P.SHOWTIME_UPDATE, <ShowtimeFormPage />, screenings),
-        loader: showtimeCinemaLoader,
-      },
-      {
-        ...page('showtimes/:id', P.SHOWTIME_READ, <ShowtimeDetailPage />, screenings),
-        loader: showtimeCinemaLoader,
-      },
-      page('pricing', P.PRICING_READ, <PricingPage />, ['pricingRules']),
-      page('pricing/:id/edit', P.PRICING_UPDATE, <CatalogForm domain="pricingRules" />, [
-        'pricingRules',
-      ]),
-      page('concessions/combos', P.CONCESSION_READ, <CombosPage />),
-      page('customers', P.CUSTOMER_READ, <UsersPage key="customers" customers />, ['branches']),
-      page('customers/:id/edit', P.CUSTOMER_UPDATE, <UserFormPage customers />, ['branches']),
-      page('permissions', P.PERMISSION_READ, <Navigate to="/admin/employees" replace />),
-      page('employees', P.EMPLOYEE_READ, <UsersPage key="employees" />, ['branches']),
-      page('employees/:id/edit', P.EMPLOYEE_UPDATE, <UserFormPage />, ['branches']),
-      page('check-in', P.TICKET_CHECKIN, <CheckInPage />, ['branches', 'movies']),
-      {
-        ...page(
-          'settings',
-          P.SETTINGS_READ,
-          <DetailTemplate title="Chính sách hủy vé">
-            <Card className="max-w-2xl p-5">
-              <BookingPolicyForm />
-            </Card>
-          </DetailTemplate>,
-        ),
-        action: saveBookingPolicy,
-      },
-      page('bookings', P.BOOKING_READ, <BookingsPage />, ['branches']),
-      page('bookings/:id', P.BOOKING_READ, <BookingDetailPage />, ['branches']),
-      page('check-in/tickets', P.TICKET_CHECKIN_READ, <TicketRosterPage />, screenings),
-      page('concessions', P.CONCESSION_READ, <Navigate to="combos" replace />),
-      page('reports', P.REPORT_READ, <Navigate to="summary" replace />),
-      page('reports/revenue', P.REPORT_READ, <ReportsPage revenue />, ['branches', 'movies']),
-      page('reports/summary', P.REPORT_READ, <ReportsPage />, ['branches', 'movies']),
+      lazyPage(
+        'showtimes/create',
+        P.SHOWTIME_CREATE,
+        loadShowtimes,
+        'ShowtimeFormPage',
+        showtimeRecord,
+      ),
+      lazyPage(
+        'showtimes/:id/edit',
+        P.SHOWTIME_UPDATE,
+        loadShowtimes,
+        'ShowtimeFormPage',
+        showtimeRecord,
+      ),
+      lazyPage(
+        'showtimes/:id',
+        P.SHOWTIME_READ,
+        loadShowtimes,
+        'ShowtimeDetailPage',
+        showtimeRecord,
+      ),
+      lazyPage('pricing', P.PRICING_READ, loadCatalogList, 'PricingPage', {
+        resources: ['pricingRules'],
+      }),
+      lazyPage('pricing/:id/edit', P.PRICING_UPDATE, loadCatalogForm, 'CatalogForm', {
+        props: { domain: 'pricingRules' },
+        resources: ['pricingRules'],
+      }),
+      lazyPage('concessions/combos', P.CONCESSION_READ, loadManagement, 'CombosPage'),
+      lazyPage('customers', P.CUSTOMER_READ, loadManagement, 'UsersPage', {
+        props: { customers: true },
+        resources: ['branches'],
+      }),
+      lazyPage('customers/:id/edit', P.CUSTOMER_UPDATE, loadManagement, 'UserFormPage', {
+        props: { customers: true },
+        resources: ['branches'],
+      }),
+      redirect('permissions', P.PERMISSION_READ, '/admin/employees'),
+      lazyPage('employees', P.EMPLOYEE_READ, loadManagement, 'UsersPage', {
+        resources: ['branches'],
+      }),
+      lazyPage('employees/:id/edit', P.EMPLOYEE_UPDATE, loadManagement, 'UserFormPage', {
+        resources: ['branches'],
+      }),
+      lazyPage(
+        'check-in',
+        P.TICKET_CHECKIN,
+        () => import('@/admin/pages/admin/check-in-page'),
+        'CheckInPage',
+        {
+          resources: ['branches', 'movies'],
+        },
+      ),
+      lazyPage(
+        'settings',
+        P.SETTINGS_READ,
+        () => import('@/admin/pages/admin/booking-policy-form'),
+        'BookingPolicyPage',
+        {
+          action: 'saveBookingPolicy',
+        },
+      ),
+      lazyPage('bookings', P.BOOKING_READ, loadBookings, 'BookingsPage', {
+        resources: ['branches'],
+      }),
+      lazyPage('bookings/:id', P.BOOKING_READ, loadBookings, 'BookingDetailPage', {
+        resources: ['branches'],
+      }),
+      lazyPage(
+        'check-in/tickets',
+        P.TICKET_CHECKIN_READ,
+        () => import('@/admin/pages/admin/ticket-roster-page'),
+        'TicketRosterPage',
+        {
+          resources: screenings,
+        },
+      ),
+      redirect('concessions', P.CONCESSION_READ, 'combos'),
+      redirect('reports', P.REPORT_READ, 'summary'),
+      lazyPage('reports/revenue', P.REPORT_READ, loadReports, 'ReportsPage', {
+        props: { revenue: true },
+        resources: ['branches', 'movies'],
+      }),
+      lazyPage('reports/summary', P.REPORT_READ, loadReports, 'ReportsPage', {
+        resources: ['branches', 'movies'],
+      }),
       {
         path: '*',
         element: <ErrorPage status={404} action={adminHome} />,

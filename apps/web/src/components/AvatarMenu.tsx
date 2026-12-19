@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { ChevronLeft, X } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import { profileQuery, useSignOut } from '../features/auth/session';
 import { AccountActions } from './AccountActions';
 import { AccountDetails } from './AccountDetails';

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router';
 import { Save } from 'lucide-react';
 import { request } from '@/admin/api/http-client';
 import { auditoriumSeatLayout, seatLayoutChannel } from '@/features/booking/venues';

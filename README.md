@@ -11,7 +11,7 @@ and SMTP delivery of QR tickets via Notification.
 
 ## 1. Quick start
 
-Requirements: Node.js **≥22**, npm, Docker with Compose.
+Requirements: Node.js **≥22.22.0**, npm, Docker with Compose.
 
 ```bash
 cp -n .env.example .env      # use Copy-Item on PowerShell if .env does not already exist

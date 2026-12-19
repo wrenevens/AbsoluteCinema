@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation } from 'react-router';
 import { AuthPage } from '../components/AuthPage';
 import { CatalogStatus } from '../components/CatalogStatus';
 import { phonePattern } from '../components/TicketContactFields';

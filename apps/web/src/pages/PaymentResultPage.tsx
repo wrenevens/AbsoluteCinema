@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ticket } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { useEffect } from 'react';
-import { Link, useLocation, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router';
 import { BookingTicketView } from '../components/BookingTicketView';
 import { CatalogStatus } from '../components/CatalogStatus';
 import { PaymentSuccess } from '../components/PaymentSuccess';

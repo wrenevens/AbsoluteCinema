@@ -1,7 +1,7 @@
 import { useSignOut } from '@/features/auth/session';
 import { HttpAdminGate } from './http-admin-gate';
 import { useEffect, useRef, useState } from 'react';
-import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Link, Outlet, useLocation, useNavigate } from 'react-router';
 import { Dialog } from 'radix-ui';
 import {
   Clapperboard,

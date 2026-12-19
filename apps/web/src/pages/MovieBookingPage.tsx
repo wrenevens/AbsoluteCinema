@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router';
 import { CatalogStatus } from '../components/CatalogStatus';
 import { LiveSeatSelection } from '../components/LiveSeatSelection';
 import { SeatSelection } from '../components/SeatSelection';

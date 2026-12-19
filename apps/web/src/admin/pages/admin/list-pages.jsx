@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { refreshCatalog } from '@/admin/api/catalog-queries';
 import { useToast } from '@/admin/components/feedback/toast';
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import { Eye, Pencil, Plus } from 'lucide-react';
 import { PermissionGate, useAuth } from '@/admin/app/auth-context';
 import { PERMISSIONS } from '@/admin/app/permissions';

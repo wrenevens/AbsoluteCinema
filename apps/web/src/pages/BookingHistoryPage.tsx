@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import { BookingTicketView } from '../components/BookingTicketView';
 import { CatalogStatus } from '../components/CatalogStatus';
 import { profileQuery } from '../features/auth/session';

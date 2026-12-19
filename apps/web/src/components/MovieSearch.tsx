@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Film, Search } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router';
 import { moviePath, movieSuggestions } from '../features/movies/queries';
 import { MoviePoster } from './MoviePoster';
 

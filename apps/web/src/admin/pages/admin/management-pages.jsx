@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router';
 import { request, requestPage } from '@/admin/api/http-client';
 import { useAdminCatalog } from '@/admin/api/catalog-context';
 import { PermissionGate, useAuth } from '@/admin/app/auth-context';

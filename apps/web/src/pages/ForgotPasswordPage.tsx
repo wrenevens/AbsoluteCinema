@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation } from 'react-router';
 import { AuthPage } from '../components/AuthPage';
 import { customerAuthApi } from '../customer/api/auth';
 import { verificationRequestError } from '../features/auth/registration';

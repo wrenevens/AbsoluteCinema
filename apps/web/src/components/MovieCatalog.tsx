@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router';
 import { CatalogStatus } from './CatalogStatus';
 import { MovieCard } from './MovieCard';
 import { MovieFilters, type MovieFilterValues } from './MovieFilters';

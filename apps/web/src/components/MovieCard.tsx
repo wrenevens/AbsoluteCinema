@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import { moviePath } from '../features/movies/queries';
 import type { Movie } from '../types';
 import { MoviePoster } from './MoviePoster';

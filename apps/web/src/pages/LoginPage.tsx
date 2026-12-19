@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { AuthPage } from '../components/AuthPage';
 import { profileQuery, signIn } from '../features/auth/session';
 import { ApiError } from '../services/apiClient';

@@ -1,5 +1,5 @@
 import { useId, type PropsWithChildren } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import '../styles/auth.css';
 
 export function AuthPage({

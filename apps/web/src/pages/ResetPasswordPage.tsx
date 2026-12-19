@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import { AuthPage } from '../components/AuthPage';
 import { PasswordForm } from '../components/PasswordForm';
 import { verificationTokenPattern } from '../features/auth/registration';

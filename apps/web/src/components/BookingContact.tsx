@@ -1,6 +1,6 @@
 import type { UseQueryResult } from '@tanstack/react-query';
 import { useId, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import type { Profile } from '../features/auth/session';
 import { paymentResultPath } from '../features/booking/paymentResult';
 import { bookingContactId } from '../features/booking/preview';
