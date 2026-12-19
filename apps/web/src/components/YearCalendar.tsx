@@ -1,6 +1,5 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { useState } from 'react';
-import { formatDate } from '../lib/format';
+import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import '../styles/year-calendar.css';
 
 const dateKey = new Intl.DateTimeFormat('sv-SE', {
@@ -25,12 +24,16 @@ function CalendarMonth({
   monthNumber,
   selected,
   today,
+  activeDate,
+  onFocusDate,
   onSelect,
 }: {
   year: number;
   monthNumber: number;
   selected: string;
   today: string;
+  activeDate: string;
+  onFocusDate: (day: string) => void;
   onSelect: (day: string) => void;
 }) {
   const month = String(year).padStart(4, '0') + '-' + String(monthNumber).padStart(2, '0');
@@ -59,9 +62,12 @@ function CalendarMonth({
               type="button"
               className="year-calendar__day"
               data-past={date < today}
-              aria-label={formatDate(date)}
+              aria-label={`${day}, tháng ${monthNumber}, năm ${year}`}
+              data-calendar-date={date}
+              tabIndex={date === activeDate ? 0 : -1}
               aria-pressed={date === selected}
               aria-current={date === today ? 'date' : undefined}
+              onFocus={() => onFocusDate(date)}
               onClick={() => onSelect(date)}
             >
               <time dateTime={date}>{day}</time>
@@ -84,6 +90,46 @@ export function YearCalendar({
   const [view, setView] = useState({ anchor: selectedYear, year: selectedYear });
   const year = view.anchor === selectedYear ? view.year : selectedYear;
   const today = todayInCinema();
+  const months = useRef<HTMLDivElement>(null);
+  const pendingFocus = useRef<string>(null);
+  const [focusedDate, setFocusedDate] = useState({ anchor: selected, date: selected });
+  const yearPrefix = String(year).padStart(4, '0');
+  const activeDate =
+    focusedDate.anchor === selected && focusedDate.date.startsWith(yearPrefix)
+      ? focusedDate.date
+      : year === selectedYear
+        ? selected
+        : yearPrefix + '-01-01';
+
+  useLayoutEffect(() => {
+    if (pendingFocus.current !== activeDate) return;
+    months.current?.querySelector<HTMLElement>(`[data-calendar-date="${activeDate}"]`)?.focus();
+    pendingFocus.current = null;
+  }, [activeDate]);
+
+  function handleDayKey(event: KeyboardEvent<HTMLDivElement>) {
+    const steps: Record<string, number> = {
+      ArrowLeft: -1,
+      ArrowRight: 1,
+      ArrowUp: -7,
+      ArrowDown: 7,
+    };
+    const step = steps[event.key];
+    const day = (event.target as HTMLElement).closest<HTMLElement>('button[data-calendar-date]')
+      ?.dataset.calendarDate;
+    if (!step || !day) return;
+
+    event.preventDefault();
+    const next = new Date(day);
+    next.setUTCDate(next.getUTCDate() + step);
+    const nextYear = next.getUTCFullYear();
+    if (nextYear < 1 || nextYear > 9999) return;
+
+    const date = next.toISOString().slice(0, 10);
+    pendingFocus.current = date;
+    setFocusedDate({ anchor: selected, date });
+    if (nextYear !== year) setView({ anchor: selectedYear, year: nextYear });
+  }
 
   return (
     <div className="year-calendar" role="group" aria-label="Chọn ngày chiếu">
@@ -106,7 +152,7 @@ export function YearCalendar({
           <ChevronRight size={20} aria-hidden="true" />
         </button>
       </div>
-      <div className="year-calendar__months">
+      <div className="year-calendar__months" ref={months} onKeyDown={handleDayKey}>
         {Array.from({ length: 12 }, (_, index) => (
           <CalendarMonth
             key={index}
@@ -114,6 +160,8 @@ export function YearCalendar({
             year={year}
             selected={selected}
             today={today}
+            activeDate={activeDate}
+            onFocusDate={(date) => setFocusedDate({ anchor: selected, date })}
             onSelect={onSelect}
           />
         ))}

@@ -4,15 +4,7 @@ import type { BookingShowtime } from '../features/booking/preview';
 import { showtimeSeats } from '../features/booking/showtimes';
 import { auditoriumSeatLayout } from '../features/booking/venues';
 
-export function ShowtimeSeatCount({
-  id,
-  slot,
-  preview,
-}: {
-  id: string;
-  slot: BookingShowtime;
-  preview: boolean;
-}) {
+export function ShowtimeSeatCount({ slot, preview }: { slot: BookingShowtime; preview: boolean }) {
   const count = useRef<HTMLSpanElement>(null);
   const [visible, setVisible] = useState(false);
   const { queryKey, queryFn } = preview
@@ -52,7 +44,7 @@ export function ShowtimeSeatCount({
   }
 
   return (
-    <span className="showtime-option__seats" id={id} ref={count}>
+    <span className="showtime-option__seats" ref={count}>
       {label}
     </span>
   );

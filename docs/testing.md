@@ -85,6 +85,31 @@ từ chối quyền. Các ảnh dùng dữ liệu kiểm thử.
 | Playwright, khách hàng | Đăng xuất rồi dùng lịch sử trình duyệt. Đăng nhập bằng tài khoản khác trong cùng trình duyệt và mở lại URL vé của tài khoản trước. |
 | Playwright, quản trị | Hai phiên soát cùng mã vé, admin và manager xếp lịch trùng phòng cùng lúc, và manager lưu form sau khi bị chuyển sang rạp khác. |
 
+## Responsive và khả năng tiếp cận
+
+Goal 6 dùng Chromium và axe-core với các quy tắc WCAG mức A/AA. Lượt quét gồm
+22 trạng thái khách hàng ở 360, 768 và 1280 px, cùng 27 trạng thái Admin ở 768
+và 1280 px. Dữ liệu kiểm thử có suất mở bán và đơn đã thanh toán có combo. Trang
+chủ, lịch chiếu, chọn ghế, checkout, vé, tra cứu và tài khoản nằm trong phạm vi
+khách hàng. Phạm vi Admin gồm dashboard, danh mục, sơ đồ ghế, lịch, chi tiết đơn,
+soát vé, báo cáo và cài đặt. 120 lượt quét không phát hiện lỗi tự động hoặc tràn
+ngang ở cấp tài liệu.
+
+Ở các form đã sửa, tỉ lệ tương phản của viền ô nhập `#64748b` là 4,76:1
+trên nền trắng và 4,55:1 trên nền `#f8fafc`. Ngưỡng đối với tín hiệu thị giác
+cần thiết để nhận biết trường nhập là 3:1.
+[WCAG 2.2, tiêu chí 1.4.11](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html).
+
+`e2e/customer.spec.ts` kiểm tra gợi ý tìm phim bằng phím mũi tên, Escape, Enter và
+focus cùng mô tả lỗi ở form tra cứu vé. `e2e/admin-acceptance.spec.ts` kiểm tra
+Tab vào đúng một ngày trong lịch, phím mũi tên qua giao năm, Enter chọn ngày,
+cuộn bảng và chỉnh ô cuối của sơ đồ 100 cột trên tablet.
+
+Ảnh nền, nội dung bị cắt trong vùng cuộn và focus guard của Radix có trường hợp
+axe để lại ở trạng thái cần kiểm tra thủ công. Phạm vi xác minh lần này dùng
+Chromium và thao tác bàn phím. Kiểm thử bằng trình đọc màn hình và trên các
+trình duyệt khác chưa được thực hiện.
+
 ## Kiểm thử bảo mật theo mục 3.1
 
 | Hạng mục | Bằng chứng và giới hạn |

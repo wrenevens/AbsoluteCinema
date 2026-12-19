@@ -7,7 +7,7 @@ function Input({ className, type, ...props }) {
       type={type}
       data-slot="input"
       className={cn(
-        'h-(--control-height) w-full min-w-0 rounded-lg border border-input bg-card px-3 text-base transition-colors selection:bg-primary selection:text-primary-foreground file:inline-flex file:h-8 file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground hover:border-neutral-300 focus-visible:border-ring disabled:border-neutral-300 disabled:bg-secondary aria-invalid:border-destructive md:text-sm',
+        'h-(--control-height) w-full min-w-0 rounded-lg border border-input bg-card px-3 text-base transition-colors selection:bg-primary selection:text-primary-foreground file:inline-flex file:h-8 file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground hover:border-neutral-600 focus-visible:border-ring disabled:border-neutral-300 disabled:bg-secondary aria-invalid:border-destructive md:text-sm',
         className,
       )}
       {...props}
@@ -23,7 +23,7 @@ function Select({ className, children, ...props }) {
     <select
       data-slot="native-select"
       className={cn(
-        'h-(--control-height) w-full min-w-0 rounded-lg border border-input bg-card px-3 text-base text-foreground transition-colors hover:border-neutral-300 focus-visible:border-ring disabled:border-neutral-300 disabled:bg-secondary aria-invalid:border-destructive md:text-sm',
+        'h-(--control-height) w-full min-w-0 rounded-lg border border-input bg-card px-3 text-base text-foreground transition-colors hover:border-neutral-600 focus-visible:border-ring disabled:border-neutral-300 disabled:bg-secondary aria-invalid:border-destructive md:text-sm',
         className,
       )}
       {...props}

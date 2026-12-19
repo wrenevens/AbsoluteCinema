@@ -59,10 +59,84 @@ test('tablet navigation keeps keyboard focus and restores it on close', async ({
   await capture(page, testInfo, 'admin-revenue-desktop');
 });
 
+test('the year calendar has one tab stop for dates and moves focus across years', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 768, height: 900 });
+  await login(page, '/admin/showtimes/calendar', adminEmail, adminPassword);
+  const calendar = page.getByRole('group', { name: 'Chọn ngày chiếu' });
+  const selected = calendar.getByRole('button', { pressed: true });
+  const currentYear = Number((await selected.getAttribute('data-calendar-date'))?.slice(0, 4));
+  await expect(calendar.locator('button[data-calendar-date][tabindex="0"]')).toHaveCount(1);
+  await calendar.getByRole('button', { name: 'Năm sau' }).press('Enter');
+  await page.keyboard.press('Tab');
+  await expect(
+    calendar.getByRole('button', { name: `1, tháng 1, năm ${currentYear + 1}`, exact: true }),
+  ).toBeFocused();
+  await page.keyboard.press('ArrowLeft');
+  const lastDay = calendar.getByRole('button', {
+    name: `31, tháng 12, năm ${currentYear}`,
+    exact: true,
+  });
+  await expect(lastDay).toBeFocused();
+  await expect(lastDay).toHaveAttribute('aria-pressed', 'false');
+  await expect(selected).toHaveCount(1);
+  await page.keyboard.press('Enter');
+  await expect(lastDay).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Tab');
+  await expect(calendar.locator('button[data-calendar-date]:focus')).toHaveCount(0);
+});
+
+test('keyboard editing scrolls a 100-column seat map on tablet', async ({ page, request }) => {
+  test.setTimeout(60_000);
+  await page.setViewportSize({ width: 768, height: 900 });
+  const token = await login(page, '/admin/seat-map', adminEmail, adminPassword);
+  const headers = { Authorization: `Bearer ${token}` };
+  const cinema = await apiData<{ id: string; name: string }>(
+    await request.post(`${coreURL}/cinemas`, {
+      headers,
+      data: {
+        name: `Rạp sơ đồ E2E ${randomUUID().slice(0, 8)}`,
+        address: '1 Đường Kiểm Thử',
+        city: 'Hà Nội',
+      },
+    }),
+    201,
+  );
+  const name = 'Phòng 100 cột';
+  const room = await apiData<{ id: string }>(
+    await request.post(`${coreURL}/cinemas/${cinema.id}/auditoriums`, {
+      headers,
+      data: { name, width: 100, height: 2 },
+    }),
+    201,
+  );
+  await page.goto(`/admin/seat-map?room=${room.id}`);
+  await page
+    .getByRole('combobox', { name: 'Cụm rạp', exact: true })
+    .selectOption({ label: cinema.name });
+  await page
+    .getByRole('combobox', { name: 'Phòng chiếu', exact: true })
+    .selectOption({ label: name });
+  const map = page.getByRole('application', { name: /100 cột/ });
+  await expect(map).toHaveCSS('overflow-x', 'auto');
+  await map.focus();
+  for (let column = 1; column < 100; column++) await page.keyboard.press('ArrowRight');
+  await expect(page.getByText(/^A100 ·/)).toBeVisible();
+  expect(await map.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0);
+  await page.keyboard.press('Enter');
+  const option = page.getByRole('menuitem', { name: 'Ghế thường' });
+  await expect(option).toBeFocused();
+  await expect(option).toBeInViewport();
+  await page.keyboard.press('Escape');
+  await expect(map).toBeFocused();
+});
+
 test('cancelling combo deletion keeps the item until deletion is confirmed', async ({
   page,
   request,
 }) => {
+  await page.setViewportSize({ width: 768, height: 900 });
   const token = await login(page, '/admin/concessions/combos', adminEmail, adminPassword);
   const name = `Combo nghiệm thu ${randomUUID()}`;
   const combo = await apiData<{ id: string }>(
@@ -73,6 +147,11 @@ test('cancelling combo deletion keeps the item until deletion is confirmed', asy
     201,
   );
   await page.getByRole('searchbox', { name: 'Tìm kiếm combo' }).fill(name);
+  const tableViewport = page.getByRole('region', { name: 'Cuộn ngang bảng dữ liệu' });
+  await tableViewport.press('ArrowRight');
+  await expect
+    .poll(() => tableViewport.evaluate((element) => element.scrollLeft))
+    .toBeGreaterThan(0);
   const row = page.getByRole('row').filter({ hasText: name });
   const remove = row.getByRole('button', { name: 'Xóa', exact: true });
   const deletionUrl = `${coreURL}/combos/${combo.id}`;

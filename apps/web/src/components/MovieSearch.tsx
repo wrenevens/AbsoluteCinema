@@ -26,7 +26,8 @@ export function MovieSearch({ initialSearch }: { initialSearch: string }) {
     enabled: visible && term === debounced,
   });
   const options = term === debounced ? (suggestions.data ?? []) : [];
-  const activeId = visible && options[active] ? `${listId}-${active}` : undefined;
+  const popupOpen = visible && options.length > 0;
+  const activeId = popupOpen && options[active] ? `${listId}-${active}` : undefined;
 
   useEffect(() => {
     if (activeId) document.getElementById(activeId)?.scrollIntoView({ block: 'nearest' });
@@ -69,8 +70,8 @@ export function MovieSearch({ initialSearch }: { initialSearch: string }) {
           placeholder="Tìm phim"
           autoComplete="off"
           aria-autocomplete="list"
-          aria-expanded={visible}
-          aria-controls={visible ? listId : undefined}
+          aria-expanded={popupOpen}
+          aria-controls={popupOpen ? listId : undefined}
           aria-activedescendant={activeId}
           value={value}
           onFocus={() => setOpen(true)}
@@ -81,7 +82,8 @@ export function MovieSearch({ initialSearch }: { initialSearch: string }) {
           }}
           onKeyDown={(event) => {
             if (event.nativeEvent.isComposing) return;
-            if (event.key === 'Escape') {
+            if (event.key === 'Escape' && visible) {
+              event.preventDefault();
               setOpen(false);
               setActive(-1);
             }
@@ -96,24 +98,26 @@ export function MovieSearch({ initialSearch }: { initialSearch: string }) {
       </div>
       {visible && (
         <div className="cinema-search__suggestions">
-          <ul id={listId} role="listbox" aria-label="Phim gợi ý">
-            {options.map((movie, index) => (
-              <li
-                className="cinema-search__movie"
-                id={`${listId}-${index}`}
-                role="option"
-                key={movie.id}
-                aria-selected={index === active}
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => selectMovie(movie.id)}
-              >
-                <span className="cinema-search__poster" aria-hidden="true">
-                  <MoviePoster url={movie.posterUrl} alt="" lazy fallback={<Film size={16} />} />
-                </span>
-                <span>{movie.title}</span>
-              </li>
-            ))}
-          </ul>
+          {popupOpen && (
+            <ul id={listId} role="listbox" aria-label="Phim gợi ý">
+              {options.map((movie, index) => (
+                <li
+                  className="cinema-search__movie"
+                  id={`${listId}-${index}`}
+                  role="option"
+                  key={movie.id}
+                  aria-selected={index === active}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => selectMovie(movie.id)}
+                >
+                  <span className="cinema-search__poster" aria-hidden="true">
+                    <MoviePoster url={movie.posterUrl} alt="" lazy fallback={<Film size={16} />} />
+                  </span>
+                  <span>{movie.title}</span>
+                </li>
+              ))}
+            </ul>
+          )}
           {(suggestions.isPending || term !== debounced) && <p role="status">Đang tìm phim…</p>}
           {term === debounced && suggestions.isError && (
             <p role="status">Không tải được gợi ý. Nhấn Enter để tìm trong danh mục.</p>

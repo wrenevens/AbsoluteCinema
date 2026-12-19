@@ -26,7 +26,7 @@ export function DataTable({
   }
 
   return (
-    <Card className={cn('overflow-x-auto', className)}>
+    <Card className={className}>
       <Table className="min-w-[720px] text-left">
         <TableHeader className="border-b border-neutral-200 bg-neutral-50 text-xs font-medium text-neutral-500">
           <TableRow>
