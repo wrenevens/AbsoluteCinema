@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -85,10 +85,16 @@ it('associates API validation errors with the field and lets the user retry', as
   expect(refund.getAttribute('aria-describedby')).toBe(issue.id);
   expect(refund.value).toBe('75');
 
+  const saveButton = await screen.findByRole('button', { name: 'Lưu chính sách hủy vé' });
+  await waitFor(() => expect(saveButton.disabled).toBe(false));
   fireEvent.change(refund, { target: { value: '25' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Lưu chính sách hủy vé' }));
-  await screen.findByRole('button', { name: 'Lưu chính sách hủy vé' });
-  expect(push).toHaveBeenCalledWith('Đã lưu chính sách hủy vé.', 'success');
+  fireEvent.click(saveButton);
+  await waitFor(() => expect(push).toHaveBeenCalledWith('Đã lưu chính sách hủy vé.', 'success'));
+  expect(request).toHaveBeenLastCalledWith('/admin/booking-policy', {
+    method: 'PUT',
+    body: JSON.stringify({ ...policy, refundPercent: 25 }),
+    signal: expect.anything(),
+  });
   expect(screen.queryByText('Tỉ lệ này không hợp lệ.')).toBeNull();
   expect(refund.value).toBe('25');
 });
