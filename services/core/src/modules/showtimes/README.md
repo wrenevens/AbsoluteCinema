@@ -1,9 +1,20 @@
-# Public showtimes
+# Showtimes
 
 The public list, detail and seat availability read `core.showtimes`, `core.auditoriums`,
 `core.seats`, `core.seat_holds` and booking assignments. The list exposes future
-showtimes with `on_sale` status and interprets date/time filters in Asia/Ho_Chi_Minh.
+showtimes with `on_sale` status and interprets date/time filters in
+`Asia/Ho_Chi_Minh`. It can also list past screenings for a requested day.
 
-Run the integration check against a migrated and seeded development database with
-`npm exec -- tsx services/core/tests/sales-catalog.postgres.integration.ts`.
-Test fixtures are rolled back.
+- Public reads use `GET /showtimes`, `GET /showtimes/:showtimeId`, and
+  `GET /showtimes/:showtimeId/seats` under `/api/v1`.
+- Admins and managers of the cinema use `GET` or
+  `POST /cinemas/:cinemaId/showtimes`, `PUT /cinemas/:cinemaId/showtimes/:showtimeId`,
+  and `PATCH /cinemas/:cinemaId/showtimes/:showtimeId/status`.
+  Staff can list showtimes for check-in in their own cinema.
+- Cancelling a draft, scheduled or on-sale showtime releases holds.
+  Active bookings block cancellation.
+
+From the repository root, run
+`npm exec -- vitest run services/core/tests/showtimes.test.ts services/core/tests/payment-coordination.test.ts`.
+The [testing guide](../../../../../docs/testing.md) covers the sales and check-in
+integration checks on a migrated PostgreSQL test database.

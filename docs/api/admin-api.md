@@ -19,7 +19,7 @@ operations.
 | Seat map                | `/auditoriums/:auditoriumId/seats/layout`                                    | View and replace the layout with regular, VIP and couple seats                                |
 | Movies and genres       | `/movies`, `/genres` and their item endpoints                                | List, create, edit and delete. Movie writes use genre IDs and support poster and trailer URLs |
 | Seat prices             | `/seat-prices`, `/seat-prices/:format/:seatType`                             | List and update prices                                                                        |
-| Showtimes and calendar  | `/cinemas/:cinemaId/showtimes` and its schedule and status endpoints         | List by cinema, view by local date, create, reschedule and advance status                     |
+| Showtimes and calendar  | `/cinemas/:cinemaId/showtimes` and its schedule and status endpoints         | List by cinema and date, create, reschedule, advance status and cancel eligible showtimes     |
 | Combos                  | `/combos`, `/combos/:comboId`                                                | List, create, edit and archive                                                                |
 | Customers and employees | `/users`, `/users/:userId`, `/role`, `/lock`, `/unlock` on the user resource | List by role, assign roles and cinemas, lock and unlock                                       |
 | Check-in                | `GET /cinemas/:cinemaId/showtimes`, `POST /cinemas/:cinemaId/showtimes/:showtimeId/check-in` | Select an on-sale or started showtime, submit the ticket credential and distinguish duplicate scans |
