@@ -126,6 +126,23 @@ describe('PUT /api/v1/users/:userId/role', () => {
   });
 });
 
+describe('GET /api/v1/users/:userId', () => {
+  it('returns the administrative profile with a no-store response', async () => {
+    const repo = makeRepo();
+    const response = await request(makeApp(repo))
+      .get(`/api/v1/users/${USER_ID}`)
+      .expect('Cache-Control', 'no-store')
+      .expect(200);
+    expect(response.body.data).toEqual(sampleUser);
+    expect(repo.findById).toHaveBeenCalledWith(USER_ID);
+  });
+
+  it('returns 404 when the requested account does not exist', async () => {
+    const repo = makeRepo({ findById: vi.fn().mockResolvedValue(null) });
+    await request(makeApp(repo)).get(`/api/v1/users/${USER_ID}`).expect(404);
+  });
+});
+
 describe('account locking', () => {
   it('locks an account', async () => {
     const repo = makeRepo();
@@ -140,6 +157,14 @@ describe('account locking', () => {
     const res = await request(makeApp(makeRepo())).post(`/api/v1/users/${USER_ID}/unlock`);
     expect(res.status).toBe(200);
     expect(res.body.data.locked).toBe(false);
+  });
+
+  it('rejects unlock requests by a manager before calling the repository', async () => {
+    const repo = makeRepo();
+    await request(makeApp(repo, await bearer('manager')))
+      .post(`/api/v1/users/${USER_ID}/unlock`)
+      .expect(403);
+    expect(repo.unlock).not.toHaveBeenCalled();
   });
 
   it('prevents admins from locking themselves', async () => {

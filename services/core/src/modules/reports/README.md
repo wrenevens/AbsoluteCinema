@@ -9,8 +9,10 @@ Reports read `core.showtimes`, `core.cinemas`, `core.movies`,
 `core.bookings`, `core.booking_seats`, `core.booking_refunds`,
 `core.seats` and `core.seat_prices`.
 
-Use the [PostgreSQL integration setup](../../../../../docs/testing.md) and run
-the two report scenarios from the repository root.
+Run the reports API cases without a separate database server using
+`npm exec -- vitest run services/core/tests/operations.test.ts -t 'analytics reports'`.
+For full PostgreSQL checks, use the [integration setup](../../../../../docs/testing.md)
+and run the two report scenarios from the repository root.
 
 ```sh
 RUN_POSTGRES_TESTS=1 npm exec -- vitest run services/core/tests/postgres.test.ts -t 'reporting|analytics'

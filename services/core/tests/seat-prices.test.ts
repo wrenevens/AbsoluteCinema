@@ -45,6 +45,18 @@ describe('GET /api/v1/seat-prices', () => {
     expect(res.body).toEqual({ success: true, data: samplePrices, meta: null });
     expect(repo.list).toHaveBeenCalledOnce();
   });
+
+  it('returns a generic error when the price catalog is unavailable', async () => {
+    const repo = makeRepo({
+      list: vi.fn().mockRejectedValue(new Error('private database detail')),
+    });
+    const response = await request(makeApp(repo, null)).get('/api/v1/seat-prices').expect(500);
+    expect(response.body).toEqual({
+      success: false,
+      error: { code: 'INTERNAL_ERROR', message: 'Unexpected server error.', details: null },
+      meta: { requestId: 'req-test' },
+    });
+  });
 });
 
 describe('GET /api/v1/seat-prices/:format/:seatType', () => {

@@ -411,6 +411,28 @@ describe('email verification and password reset', () => {
     expect(mailer.sendPasswordReset).toHaveBeenCalledTimes(1);
   });
 
+  it.each(['forgot-password', 'resend-verification'])(
+    'rejects invalid email input for %s before sending mail',
+    async (endpoint) => {
+      const mailer = makeMailer();
+      await request(makeApp(makeRepo(), mailer))
+        .post('/api/v1/auth/' + endpoint)
+        .send({ email: '' })
+        .expect(422);
+      expect(mailer.sendPasswordReset).not.toHaveBeenCalled();
+      expect(mailer.sendEmailVerification).not.toHaveBeenCalled();
+    },
+  );
+
+  it('rejects a reset request without a new password', async () => {
+    const repo = makeRepo();
+    await request(makeApp(repo))
+      .post('/api/v1/auth/reset-password')
+      .send({ token: VALID_TOKEN })
+      .expect(422);
+    expect(repo.resetPassword).not.toHaveBeenCalled();
+  });
+
   it('does not fail the request when email delivery fails', async () => {
     const mailer = makeMailer();
     vi.mocked(mailer.sendPasswordReset).mockRejectedValue(new Error('smtp down'));

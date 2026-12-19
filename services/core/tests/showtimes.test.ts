@@ -59,6 +59,25 @@ describe('Showtime routes', () => {
       .expect(200);
   });
 
+  it('returns the requested public showtime detail', async () => {
+    const { api, publicReads } = setup();
+    publicReads.findById.mockResolvedValue(showtime);
+    const response = await api.get('/api/v1/showtimes/' + showtime.id).expect(200);
+    expect(response.body.data).toEqual(showtime);
+    expect(publicReads.findById).toHaveBeenCalledExactlyOnceWith(showtime.id);
+  });
+
+  it('does not let a manager reschedule another cinema’s showtime', async () => {
+    const { api, ops } = setup();
+    const { auditoriumId, movieId, startsAt, endsAt, format } = showtime;
+    await api
+      .put(`/api/v1/cinemas/${CINEMA_B}/showtimes/${showtime.id}`)
+      .set('Authorization', await bearer('manager'))
+      .send({ auditoriumId, movieId, startsAt, endsAt, format })
+      .expect(404);
+    expect(ops.reschedule).not.toHaveBeenCalled();
+  });
+
   it('scopes a manager to their cinema and rejects staff writes', async () => {
     const { api, ops } = setup();
     const manager = await bearer('manager');

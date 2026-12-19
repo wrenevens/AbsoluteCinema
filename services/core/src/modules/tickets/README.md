@@ -10,5 +10,7 @@ roster of paid and checked-in bookings and their seat assignments from
 `core.booking_seats` and `core.seats`. The [bookings module](../bookings/README.md)
 implements this read route.
 
-See the [PostgreSQL test setup](../../../../../docs/testing.md) and run
-`RUN_POSTGRES_TESTS=1 npm exec -- vitest run services/core/tests/postgres.test.ts -t 'sales catalog and check-in'`.
+Run the check-in and roster API cases using
+`npm exec -- vitest run services/core/tests/operations.test.ts -t 'ticket check-in and roster'`.
+See the [PostgreSQL test setup](../../../../../docs/testing.md) for the full
+`sales catalog and check-in` scenario.

@@ -4,6 +4,7 @@ import express from 'express';
 import request from 'supertest';
 import type { Knex } from 'knex';
 import { createCoreDatabase } from './helpers/pglite.mjs';
+import { hashToken } from '../src/modules/auth/auth.crypto.js';
 import { createBookingOperationsRouter } from '../src/modules/bookings/booking-operations.router.js';
 import { createBookingsRouter } from '../src/modules/bookings/booking.router.js';
 import { createBookingService } from '../src/modules/bookings/booking.service.js';
@@ -205,16 +206,41 @@ describe('Core payment coordination with production SQL', () => {
   });
 
   it('creates an asynchronous guest payment outside locks and withholds ticket until confirmation', async () => {
-    const id = await booking();
-    const { code } = await db('core.bookings').where({ id }).first('code');
-    const proof = { code, contactEmail: 'customer@example.test', contactPhone: '0912345678' };
     const app = express();
     app.use(express.json());
     app.use(createBookingsRouter(service, (_req, _res, next) => next()));
     app.use(errorHandler);
     const api = request(app);
+    const session = Buffer.alloc(32, 1).toString('base64url');
+    const guest = { userId: null, sessionHash: hashToken(session) };
+    const contact = { contactEmail: 'customer@example.test', contactPhone: '0912345678' };
+    const checkout = {
+      showtimeId: showtime,
+      seatIds: [seats[0]],
+      contactName: 'School customer',
+      combos: [],
+      ...contact,
+    };
+    await api
+      .put(`/showtimes/${showtime}/hold`)
+      .set('X-Booking-Session', session)
+      .send({ seatIds: checkout.seatIds })
+      .expect(200);
+    await api.post('/bookings').set('X-Booking-Session', session).send(checkout).expect(400);
+    const created = await api
+      .post('/bookings')
+      .set('X-Booking-Session', session)
+      .set('Idempotency-Key', randomUUID())
+      .send(checkout)
+      .expect(201);
+    const id = created.body.data.bookingId;
+    const { code } = await db('core.bookings').where({ id }).first('code');
+    const proof = { code, ...contact };
 
-    const pending = await service.pay(id, owner);
+    const pay = (identity: string) =>
+      api.post(`/bookings/${id}/payment`).set('X-Booking-Session', identity);
+    await pay(Buffer.alloc(32, 2).toString('base64url')).expect(404);
+    const pending = (await pay(session).expect(200)).body.data;
     expect(pending.status).toBe('pending');
     expect(pending.code).toBeNull();
     expect(pending).not.toHaveProperty('qrToken');
@@ -226,7 +252,7 @@ describe('Core payment coordination with production SQL', () => {
       const response = await api.post(path).send(proof).expect(404);
       expect(response.body.error).toEqual(unknown.body.error);
     }
-    expect(await service.get(id, owner)).toMatchObject({
+    expect(await service.get(id, guest)).toMatchObject({
       status: 'pending',
       code: null,
       bookingCode: null,
@@ -235,7 +261,7 @@ describe('Core payment coordination with production SQL', () => {
 
     state = { ...state!, status: 'succeeded' };
     await coordinator.reconcile(id);
-    const paid = await service.get(id, owner);
+    const paid = await service.get(id, guest);
     expect(paid).toMatchObject({ status: 'paid', code, bookingCode: code });
     expect(paid.qrToken).toHaveLength(64);
     const lookup = await api.post('/bookings/lookup').send(proof).expect(200);

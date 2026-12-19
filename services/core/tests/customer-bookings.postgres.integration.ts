@@ -228,6 +228,7 @@ try {
   assert.equal(lookupData.id, undefined);
   assert.deepEqual(lookupData.seats, [{ rowNo: 1, colNo: 1 }]);
   await api.get(`${root}/bookings/${paid}`).set('Authorization', outsider).expect(404);
+  await api.get(`${root}/me/bookings`).expect(401);
   const history = await api
     .get(`${root}/me/bookings?limit=1`)
     .set('Authorization', auth)
@@ -339,6 +340,13 @@ try {
   assert.equal(
     independent.seats.find(({ seatId }) => seatId === contestedSeat).status,
     'available',
+  );
+  await api.delete(holdPath(sale)).expect(400);
+  assert.equal(
+    (await readSeats(sale, winner).expect(200)).body.data.seats.find(
+      ({ seatId }) => seatId === contestedSeat,
+    ).status,
+    'held',
   );
   await api.delete(holdPath(sale)).set('X-Booking-Session', winner).expect(204);
   await holdSeats(loser, [contestedSeat]).expect(200);
