@@ -1,4 +1,5 @@
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { useLayoutEffect, useRef, type MouseEvent } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { CatalogStatus } from './CatalogStatus';
 import { MovieCard } from './MovieCard';
@@ -12,6 +13,8 @@ const PAGE_SIZE = 12;
 
 export function MovieCatalog() {
   const [params, setParams] = useSearchParams();
+  const paginationRef = useRef<HTMLElement>(null);
+  const paginationPosition = useRef<{ page: number; top: number; scrollY: number } | null>(null);
   const rawPage = Number(params.get('page'));
   const page = Number.isSafeInteger(rawPage) && rawPage > 0 ? rawPage : 1;
   const search = params.get('search')?.trim() || undefined;
@@ -22,8 +25,8 @@ export function MovieCatalog() {
     (sort) => sort === params.get('sortBy'),
   );
   const showtimeFilters = readShowtimeFilters(params);
-  const movies = useQuery(
-    movieList({
+  const movies = useQuery({
+    ...movieList({
       page,
       limit: PAGE_SIZE,
       search,
@@ -32,7 +35,8 @@ export function MovieCatalog() {
       sortBy,
       ...showtimeFilterQuery(showtimeFilters),
     }),
-  );
+    placeholderData: keepPreviousData,
+  });
   const genres = useQuery(movieGenres);
   const genreNames = new Map(genres.data?.map(({ id, name }) => [id, name]));
   const scheduleSearch = new URLSearchParams(
@@ -41,7 +45,20 @@ export function MovieCatalog() {
   const filterSchedule = scheduleSearch.size > 0;
   const visibleMovies = movies.data?.data ?? [];
   const pagination = movies.data?.meta.pagination;
+  const previousPage = Math.max(1, Math.min(page - 1, pagination?.totalPages ?? 1));
   const title = search ? `Kết quả tìm kiếm cho “${search}”` : 'Danh mục phim';
+
+  useLayoutEffect(() => {
+    const position = paginationPosition.current;
+    const controls = paginationRef.current;
+    if (!position || movies.isPlaceholderData || movies.isPending) return;
+    paginationPosition.current = null;
+    if (position.page !== page || !controls || Math.abs(window.scrollY - position.scrollY) > 1)
+      return;
+
+    // Keep the pagination in the same part of the viewport if the new page has a different height.
+    window.scrollBy(0, controls.getBoundingClientRect().top - position.top);
+  }, [page, movies.isPlaceholderData, movies.isPending]);
 
   function applyFilters(filters: MovieFilterValues) {
     const next = new URLSearchParams(params);
@@ -57,7 +74,25 @@ export function MovieCatalog() {
     const next = new URLSearchParams(params);
     if (number === 1) next.delete('page');
     else next.set('page', String(number));
-    return { search: next.toString(), hash: '#movie-catalog' };
+    return { search: next.toString() };
+  }
+
+  function rememberPaginationPosition(event: MouseEvent<HTMLAnchorElement>, nextPage: number) {
+    const controls = paginationRef.current;
+    if (
+      !controls ||
+      event.button !== 0 ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.altKey ||
+      event.shiftKey
+    )
+      return;
+    paginationPosition.current = {
+      page: nextPage,
+      top: controls.getBoundingClientRect().top,
+      scrollY: window.scrollY,
+    };
   }
 
   return (
@@ -94,7 +129,7 @@ export function MovieCatalog() {
         />
       )}
       {visibleMovies.length > 0 && (
-        <div className="catalog-grid">
+        <div className="catalog-grid" aria-busy={movies.isPlaceholderData}>
           {visibleMovies.map((movie) => (
             <MovieCard
               key={movie.id}
@@ -108,22 +143,33 @@ export function MovieCatalog() {
         </div>
       )}
       {pagination && (pagination.totalPages > 1 || pagination.page > 1) && (
-        <nav className="catalog-pagination" aria-label="Phân trang danh mục phim">
-          {pagination.page > 1 && (
+        <nav
+          ref={paginationRef}
+          className="catalog-pagination"
+          aria-label="Phân trang danh mục phim"
+        >
+          {page > 1 && (
             <Link
               className="cinema-control"
-              to={pageHref(Math.max(1, Math.min(page - 1, pagination.totalPages)))}
+              to={pageHref(previousPage)}
+              preventScrollReset
+              onClick={(event) => rememberPaginationPosition(event, previousPage)}
             >
               Trang trước
             </Link>
           )}
           {page <= pagination.totalPages && (
             <span>
-              Trang {pagination.page} / {pagination.totalPages}
+              Trang {page} / {pagination.totalPages}
             </span>
           )}
-          {pagination.page < pagination.totalPages && (
-            <Link className="cinema-control" to={pageHref(page + 1)}>
+          {page < pagination.totalPages && (
+            <Link
+              className="cinema-control"
+              to={pageHref(page + 1)}
+              preventScrollReset
+              onClick={(event) => rememberPaginationPosition(event, page + 1)}
+            >
               Trang sau
             </Link>
           )}

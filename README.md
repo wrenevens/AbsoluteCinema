@@ -198,7 +198,7 @@ assignments for booking history and prevents duplicate active assignments.
 ### Demo data
 
 `npm run db:seed` loads 2 cinemas, 3 auditoriums, 213 seats (including one couple
-seat per room), 19 genres, 10 movies, 3 formats of seat prices, 2 combos, 3 upcoming
+seat per room), 19 genres, 40 movies, 3 formats of seat prices, 2 combos, 3 upcoming
 showtimes and one verified account per role. Use `db:seed:local` for the
 non-destructive first-time setup.
 

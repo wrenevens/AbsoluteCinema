@@ -144,6 +144,41 @@ describe('POST /api/v1/auth/register', () => {
     expect(res.body.error.code).toBe('VALIDATION_ERROR');
   });
 
+  it.each(['012345678', '0901234567', '012345678901234'])(
+    'accepts a phone number containing 9 to 15 digits (%s)',
+    async (phoneNumber) => {
+      const repo = makeRepo();
+      const res = await request(makeApp(repo))
+        .post('/api/v1/auth/register')
+        .send({ email: 'a@example.com', password: PASSWORD, phoneNumber: ` ${phoneNumber} ` });
+
+      expect(res.status).toBe(201);
+      expect(repo.createCustomer).toHaveBeenCalledWith(expect.objectContaining({ phoneNumber }));
+    },
+  );
+
+  it.each([
+    '12345678',
+    '1234567890123456',
+    '090123abc7',
+    '+84901234567',
+    '090 123 4567',
+    '',
+    901234567,
+  ])('rejects an invalid phone number (%s) before creating a customer', async (phoneNumber) => {
+    const repo = makeRepo();
+    const res = await request(makeApp(repo))
+      .post('/api/v1/auth/register')
+      .send({ email: 'a@example.com', password: PASSWORD, phoneNumber });
+
+    expect(res.status).toBe(422);
+    expect(res.body.error).toMatchObject({
+      code: 'VALIDATION_ERROR',
+      details: expect.arrayContaining([expect.objectContaining({ field: 'phoneNumber' })]),
+    });
+    expect(repo.createCustomer).not.toHaveBeenCalled();
+  });
+
   it('rejects passwords longer than 72 bytes', async () => {
     const res = await request(makeApp())
       .post('/api/v1/auth/register')
