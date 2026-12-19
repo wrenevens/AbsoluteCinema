@@ -68,20 +68,6 @@ const details = {
       </Card>
     ),
   },
-  rooms: {
-    backTo: '/admin/rooms',
-    edit: PERMISSIONS.ROOM_UPDATE,
-    title: (row) => row.name,
-    profile: (row) => [
-      ['Cụm rạp', row.branch],
-      ['Kích thước (hàng × cột)', row.seatMap],
-    ],
-    children: (row) => (
-      <Button asChild>
-        <Link to={`/admin/seat-map?room=${row.id}`}>Xem sơ đồ ghế</Link>
-      </Button>
-    ),
-  },
 };
 
 export function CatalogDetail({ domain }) {
@@ -99,13 +85,7 @@ export function CatalogDetail({ domain }) {
       profile={config.profile(row).map(([label, value]) => ({ label, value: value || '—' }))}
       actions={
         <PermissionGate permission={config.edit}>
-          {domain === 'rooms' ? (
-            <Button asChild>
-              <Link to={`${config.backTo}/${id}/edit`}>Chỉnh sửa</Link>
-            </Button>
-          ) : (
-            <CatalogFormDialog domain={domain} record={row} trigger={<Button>Chỉnh sửa</Button>} />
-          )}
+          <CatalogFormDialog domain={domain} record={row} trigger={<Button>Chỉnh sửa</Button>} />
         </PermissionGate>
       }
     >

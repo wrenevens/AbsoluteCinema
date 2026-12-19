@@ -75,15 +75,26 @@ export function createAuditoriumRepository(db: Knex) {
     },
 
     async create(cinemaId: string, input: CreateAuditoriumBody): Promise<AuditoriumDto> {
-      const [row] = await table()
-        .insert({
-          cinema_id: cinemaId,
-          name: input.name,
-          width: input.width,
-          height: input.height,
-        })
-        .returning(['id', 'cinema_id', 'name', 'width', 'height', 'created_at']);
-      return toDto(row);
+      return db.transaction(async (trx) => {
+        const [row] = await trx<AuditoriumRow>('core.auditoriums')
+          .insert({
+            cinema_id: cinemaId,
+            name: input.name,
+            width: input.width,
+            height: input.height,
+          })
+          .returning(['id', 'cinema_id', 'name', 'width', 'height', 'created_at']);
+        if (input.seats) {
+          const seats = input.seats.map((seat) => ({
+            auditorium_id: row.id,
+            row_no: seat.rowNo,
+            col_no: seat.colNo,
+            type: seat.type,
+          }));
+          await db.batchInsert('core.seats', seats).transacting(trx);
+        }
+        return toDto(row);
+      });
     },
 
     async update(id: string, input: UpdateAuditoriumBody): Promise<AuditoriumDto | null> {

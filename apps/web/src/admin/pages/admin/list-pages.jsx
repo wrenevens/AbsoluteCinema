@@ -187,7 +187,6 @@ function createListPage(config) {
         }))}
         actions={
           <>
-            {config.headerActions}
             <CreateButton
               to={config.createTo}
               dialogDomain={config.dialogDomain}
@@ -216,8 +215,7 @@ function createListPage(config) {
 
 const movieDetailPath = (row) => `/admin/movies/${row.id}`;
 const branchDetailPath = (row) => `/admin/branches/${row.id}`;
-const roomDetailPath = (row) => `/admin/rooms/${row.id}`;
-const roomEditPath = (row) => `/admin/rooms/${row.id}/edit`;
+const roomPath = (row) => `/admin/rooms/${row.id}`;
 
 export const MoviesPage = createListPage({
   title: 'Phim',
@@ -323,17 +321,6 @@ export const RoomsPage = createListPage({
   createTo: '/admin/rooms/create',
   createLabel: 'Thêm phòng',
   createPermission: PERMISSIONS.ROOM_CREATE,
-  detailPath: roomDetailPath,
-  editPath: roomEditPath,
-  editPermission: PERMISSIONS.ROOM_UPDATE,
-  headerActions: (
-    <Link
-      to="/admin/seat-map"
-      className="inline-flex h-10 items-center gap-2 rounded-lg border border-neutral-200 bg-white px-4 text-sm font-medium text-neutral-800 shadow-sm transition-colors duration-150 hover:bg-neutral-50"
-    >
-      Sơ đồ ghế
-    </Link>
-  ),
   filters: [
     {
       name: 'branch',
@@ -349,7 +336,11 @@ export const RoomsPage = createListPage({
     {
       key: 'name',
       header: 'Phòng',
-      cell: (row) => <span className="font-medium text-neutral-900">{label(row)}</span>,
+      cell: (row) => (
+        <Link to={roomPath(row)} className="font-medium text-neutral-900 hover:underline">
+          {label(row)}
+        </Link>
+      ),
     },
     {
       key: 'branch',
@@ -364,8 +355,7 @@ export const RoomsPage = createListPage({
       cell: (row) => (
         <RowActions
           row={row}
-          detailPath={roomDetailPath}
-          editPath={roomEditPath}
+          editPath={roomPath}
           editPermission={PERMISSIONS.ROOM_UPDATE}
           domain="rooms"
           deletePermission={PERMISSIONS.ROOM_DELETE}

@@ -375,38 +375,6 @@ export function CalendarTemplate({
 }
 
 /* -------------------------------------------------------------------------- */
-/* Visual editor                                                                */
-/* -------------------------------------------------------------------------- */
-
-export function VisualEditorTemplate({ title, description, actions, toolbar, legend, children }) {
-  return (
-    <PageShell>
-      <PageHeader title={title} description={description} actions={actions} />
-      <Card className="mb-6 p-4">{toolbar}</Card>
-      <Card className="p-4 md:p-6">
-        <div className="mb-6 flex justify-center">{children}</div>
-        {legend ? (
-          <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 border-t border-neutral-200 pt-4">
-            {legend.map((item) => (
-              <span
-                key={item.label}
-                className="inline-flex items-center gap-2 text-xs text-neutral-500"
-              >
-                <span
-                  className={cn('size-4 rounded-md border', item.className)}
-                  aria-hidden="true"
-                />
-                {item.label}
-              </span>
-            ))}
-          </div>
-        ) : null}
-      </Card>
-    </PageShell>
-  );
-}
-
-/* -------------------------------------------------------------------------- */
 /* Scanner                                                                      */
 /* -------------------------------------------------------------------------- */
 

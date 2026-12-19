@@ -107,24 +107,23 @@ test('admin configures a cinema, auditorium layout, catalog, price, combo and sc
   await roomForm.getByLabel('Tên phòng').fill(room);
   await roomForm.getByLabel('Số hàng').fill('3');
   await roomForm.getByLabel('Số cột').fill('4');
-  await roomForm.getByRole('button', { name: 'Lưu thay đổi', exact: true }).click();
+  await roomForm.getByRole('button', { name: 'Tạo sơ đồ ghế', exact: true }).click();
+  const editor = page.getByTestId('seat-layout-editor');
+  const seatMap = editor.getByRole('application', { name: /Sơ đồ ghế/ });
+  await expect(editor).toHaveAttribute('data-layout-rows', '3');
+  await expect(editor).toHaveAttribute('data-layout-columns', '4');
+  await seatMap.press('Enter');
+  await editor.getByRole('menuitem', { name: 'Ghế VIP', exact: true }).click();
+  await roomForm.getByRole('button', { name: 'Lưu phòng và sơ đồ', exact: true }).click();
   await expect(page).toHaveURL(/\/admin\/rooms$/);
 
-  await adminNav(page, 'Sơ đồ ghế').click();
-  await expect(page.getByRole('heading', { name: 'Sơ đồ ghế', exact: true })).toBeVisible();
-  await page
-    .getByRole('combobox', { name: 'Cụm rạp', exact: true })
-    .selectOption({ label: cinema });
-  await page
-    .getByRole('combobox', { name: 'Phòng chiếu', exact: true })
-    .selectOption({ label: room });
-  const editor = page.getByTestId('seat-layout-editor');
-  await expect(editor).toBeVisible();
-  const scale = Number(await editor.getAttribute('data-scale'));
-  // Konva uses a canvas. A1 is centered at (67, 96) in the unscaled editor.
-  await editor.locator('canvas').click({ position: { x: 67 * scale, y: 96 * scale } });
-  await page.getByRole('menuitem', { name: 'Ghế thường' }).click();
-  await page.getByRole('button', { name: 'Lưu sơ đồ' }).click();
+  await page.getByRole('searchbox', { name: 'Tìm kiếm phòng chiếu' }).fill(room);
+  await page.getByRole('link', { name: `Chỉnh sửa ${room}`, exact: true }).click();
+  await expect(page).toHaveURL(/\/admin\/rooms\/[\da-f-]+$/);
+  await expect(editor).toHaveAttribute('data-layout', /"cells":\[\["vip","standard"/);
+  await seatMap.press('Enter');
+  await editor.getByRole('menuitem', { name: 'Ghế thường', exact: true }).click();
+  await page.getByRole('button', { name: 'Lưu sơ đồ', exact: true }).click();
   await expect(page.getByText('Đã lưu sơ đồ ghế.', { exact: true })).toBeVisible();
 
   await adminNav(page, 'Thể loại phim').click();

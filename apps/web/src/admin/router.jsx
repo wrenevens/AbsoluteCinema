@@ -112,28 +112,19 @@ export const adminRoutes = [
         scope: 'branch',
       }),
       lazyPage('rooms', P.ROOM_READ, loadCatalogList, 'RoomsPage', { resources: venues }),
-      lazyPage('rooms/create', P.ROOM_CREATE, loadCatalogForm, 'CatalogForm', {
-        props: { domain: 'rooms' },
-        resources: ['branches'],
-      }),
-      lazyPage('rooms/:id/edit', P.ROOM_UPDATE, loadCatalogForm, 'CatalogForm', {
-        props: { domain: 'rooms' },
-        resources: venues,
-        scope: 'room',
-      }),
-      lazyPage('rooms/:id', P.ROOM_READ, loadCatalogDetail, 'CatalogDetail', {
-        props: { domain: 'rooms' },
-        resources: venues,
-        scope: 'room',
-      }),
       lazyPage(
-        'seat-map',
-        P.SEAT_MAP_READ,
-        () => import('@/admin/pages/admin/seat-map-page'),
-        'SeatMapPage',
-        {
-          resources: venues,
-        },
+        'rooms/create',
+        P.ROOM_CREATE,
+        () => import('@/admin/pages/admin/room-create-page'),
+        'RoomCreatePage',
+        { resources: ['branches'] },
+      ),
+      lazyPage(
+        'rooms/:id',
+        P.ROOM_READ,
+        () => import('@/admin/pages/admin/room-edit-page'),
+        'RoomEditPage',
+        { resources: venues, scope: 'room' },
       ),
       lazyPage('showtimes', P.SHOWTIME_READ, loadShowtimes, 'ShowtimesPage', {
         resources: screenings,

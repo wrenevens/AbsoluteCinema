@@ -38,18 +38,7 @@ export const updateSeatBodySchema = z
 
 export const replaceSeatLayoutBodySchema = z
   .object({
-    seats: z
-      .array(
-        z
-          .object({
-            rowNo: z.number().int().min(1).max(100),
-            colNo: z.number().int().min(1).max(100),
-            type: seatTypeSchema,
-          })
-          .strict(),
-      )
-      .min(1)
-      .max(10000),
+    seats: z.array(createSeatBodySchema).min(1).max(10000),
   })
   .strict();
 
