@@ -87,10 +87,101 @@ test('the year calendar has one tab stop for dates and moves focus across years'
   await expect(calendar.locator('button[data-calendar-date]:focus')).toHaveCount(0);
 });
 
+test('creates a centered seat layout and saves bulk edits from both room pages', async ({
+  page,
+  request,
+}) => {
+  const token = await login(page, '/admin/rooms/create', adminEmail, adminPassword);
+  const headers = { Authorization: `Bearer ${token}` };
+  const cinema = await apiData<{ id: string }>(
+    await request.post(`${coreURL}/cinemas`, {
+      headers,
+      data: {
+        name: `Rạp bố trí ghế ${randomUUID().slice(0, 8)}`,
+        address: '1 Đường Kiểm Thử',
+        city: 'Hà Nội',
+      },
+    }),
+    201,
+  );
+  await page.reload();
+  const roomName = `Phòng bố trí ghế ${randomUUID().slice(0, 8)}`;
+  await page.getByRole('combobox', { name: 'Cụm rạp' }).selectOption(cinema.id);
+  await page.getByLabel('Tên phòng').fill(roomName);
+  await page.getByLabel('Số hàng').fill('2');
+  await page.getByLabel('Số cột').fill('4');
+  await page.getByRole('button', { name: 'Tạo sơ đồ ghế' }).click();
+
+  const map = page.getByRole('application', { name: /Sơ đồ ghế Phòng bố trí ghế/ });
+  const canvas = map.locator('.konvajs-content');
+  await expect(canvas).toBeVisible();
+  await expect
+    .poll(async () => {
+      const [viewport, stage] = await Promise.all([map.boundingBox(), canvas.boundingBox()]);
+      return viewport && stage
+        ? Math.abs(viewport.x + viewport.width / 2 - stage.x - stage.width / 2)
+        : Infinity;
+    })
+    .toBeLessThan(2);
+
+  await canvas.click({ position: { x: 64, y: 100 } });
+  await page.getByRole('menuitem', { name: 'Ghế VIP' }).click();
+  async function dragSeats(from: [number, number], to: [number, number]) {
+    await canvas.scrollIntoViewIfNeeded();
+    const bounds = await canvas.boundingBox();
+    if (!bounds) throw new Error('Seat canvas is not visible');
+    await page.mouse.move(bounds.x + from[0], bounds.y + from[1]);
+    await page.mouse.down();
+    await page.mouse.move(bounds.x + to[0], bounds.y + to[1], { steps: 5 });
+    await expect(page.getByTestId('seat-selection-marquee')).toBeVisible();
+    await expect(page.getByRole('menu', { name: /Tuỳ chọn cho/ })).toHaveCount(0);
+    await page.mouse.up();
+    await expect(page.getByTestId('seat-selection-marquee')).toHaveCount(0);
+  }
+
+  // Drag backwards over A3 and A4.
+  await dragSeats([228, 115], [158, 85]);
+  const bulkMenu = page.getByRole('menu', { name: 'Tuỳ chọn cho 2 ô' });
+  await expect(bulkMenu).toBeInViewport();
+  await bulkMenu.getByRole('menuitem', { name: 'Ghế VIP' }).click();
+  await page.getByRole('button', { name: 'Lưu phòng và sơ đồ' }).click();
+  await expect(page).toHaveURL(/\/admin\/rooms$/);
+  await page.getByRole('searchbox').fill(roomName);
+  await page.getByRole('link', { name: `Chỉnh sửa ${roomName}` }).click();
+
+  const editor = page.getByTestId('seat-layout-editor');
+  await expect(editor).toHaveAttribute('data-layout', /"cells":\[\["vip","standard","vip","vip"/);
+  // The keyboard path opens the same menu and disallows pairs across rows.
+  await map.press('Space');
+  await map.press('ArrowDown');
+  await map.press('Space');
+  await map.press('Enter');
+  await expect(bulkMenu.getByRole('menuitem', { name: 'Ghế đôi' })).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(bulkMenu).toHaveCount(0);
+
+  await dragSeats([50, 85], [125, 115]);
+  await bulkMenu.getByRole('menuitem', { name: 'Ghế đôi' }).click();
+
+  const viewportBounds = await map.boundingBox();
+  const stageBounds = await canvas.boundingBox();
+  if (!viewportBounds || !stageBounds) throw new Error('Seat map is not visible');
+  const outsideRight = viewportBounds.x + viewportBounds.width - stageBounds.x + 4;
+  await dragSeats([158, 85], [outsideRight, 115]);
+  await bulkMenu.getByRole('menuitem', { name: 'Xoá ghế đã chọn' }).click();
+  await page.getByRole('button', { name: 'Lưu sơ đồ' }).click();
+  await expect(page.getByText('Đã lưu sơ đồ ghế.', { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(editor).toHaveAttribute(
+    'data-layout',
+    /"cells":\[\["couple-start","couple-end","empty","empty"/,
+  );
+});
+
 test('keyboard editing scrolls a 100-column seat map on tablet', async ({ page, request }) => {
   test.setTimeout(60_000);
   await page.setViewportSize({ width: 768, height: 900 });
-  const token = await login(page, '/admin/seat-map', adminEmail, adminPassword);
+  const token = await login(page, '/admin/rooms', adminEmail, adminPassword);
   const headers = { Authorization: `Bearer ${token}` };
   const cinema = await apiData<{ id: string; name: string }>(
     await request.post(`${coreURL}/cinemas`, {
@@ -111,13 +202,7 @@ test('keyboard editing scrolls a 100-column seat map on tablet', async ({ page, 
     }),
     201,
   );
-  await page.goto(`/admin/seat-map?room=${room.id}`);
-  await page
-    .getByRole('combobox', { name: 'Cụm rạp', exact: true })
-    .selectOption({ label: cinema.name });
-  await page
-    .getByRole('combobox', { name: 'Phòng chiếu', exact: true })
-    .selectOption({ label: name });
+  await page.goto(`/admin/rooms/${room.id}`);
   const map = page.getByRole('application', { name: /100 cột/ });
   await expect(map).toHaveCSS('overflow-x', 'auto');
   await map.focus();

@@ -1,5 +1,4 @@
 import {
-  Armchair,
   BarChart3,
   Building2,
   CalendarDays,
@@ -66,12 +65,6 @@ export const navigationGroups = [
         to: '/admin/rooms',
         icon: DoorOpen,
         permission: PERMISSIONS.ROOM_READ,
-      },
-      {
-        label: 'Sơ đồ ghế',
-        to: '/admin/seat-map',
-        icon: Armchair,
-        permission: PERMISSIONS.SEAT_MAP_READ,
       },
     ],
   },
@@ -202,13 +195,7 @@ const routeMeta = [
   { pattern: /^\/admin\/branches\/[^/]+\/?$/, title: 'Chi tiết cụm rạp', group: 'Quản lý rạp' },
   { pattern: /^\/admin\/rooms\/?$/, title: 'Phòng chiếu', group: 'Quản lý rạp' },
   { pattern: /^\/admin\/rooms\/create\/?$/, title: 'Thêm phòng chiếu', group: 'Quản lý rạp' },
-  {
-    pattern: /^\/admin\/rooms\/[^/]+\/edit\/?$/,
-    title: 'Chỉnh sửa phòng chiếu',
-    group: 'Quản lý rạp',
-  },
-  { pattern: /^\/admin\/rooms\/[^/]+\/?$/, title: 'Chi tiết phòng chiếu', group: 'Quản lý rạp' },
-  { pattern: /^\/admin\/seat-map\/?$/, title: 'Sơ đồ ghế', group: 'Quản lý rạp' },
+  { pattern: /^\/admin\/rooms\/[^/]+\/?$/, title: 'Phòng chiếu', group: 'Quản lý rạp' },
   { pattern: /^\/admin\/showtimes\/?$/, title: 'Suất chiếu', group: 'Vận hành' },
   { pattern: /^\/admin\/showtimes\/calendar\/?$/, title: 'Lịch chiếu', group: 'Vận hành' },
   {

@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router';
 import { adminApi } from '@/admin/api';
 import { useAdminCatalog } from '@/admin/api/catalog-context';
+import { refreshRoomLayout } from '@/admin/api/room-layout';
 import { refreshCatalog } from '@/admin/api/catalog-queries';
 import { FormField } from '@/admin/components/forms/form-field';
 import { FormDialog } from '@/admin/components/forms/form-dialog';
@@ -11,6 +12,35 @@ import { Input, Select } from '@/admin/components/ui/input';
 import { Textarea } from '@/admin/components/ui/textarea';
 import { useToast } from '@/admin/components/feedback/toast';
 import { DetailTemplate, FormTemplate } from '@/admin/templates';
+
+export const roomFields = (record, { branches }) => [
+  {
+    name: 'branchId',
+    label: 'Cụm rạp',
+    required: true,
+    options: branches.map(({ id, name }) => [id, name]),
+    disabled: Boolean(record),
+  },
+  { name: 'name', label: 'Tên phòng', required: true, maxLength: 50 },
+  {
+    name: 'height',
+    label: 'Số hàng',
+    type: 'number',
+    required: true,
+    min: 1,
+    max: 100,
+    initial: 8,
+  },
+  {
+    name: 'width',
+    label: 'Số cột',
+    type: 'number',
+    required: true,
+    min: 1,
+    max: 100,
+    initial: 12,
+  },
+];
 
 const configs = {
   movies: {
@@ -61,34 +91,7 @@ const configs = {
   rooms: {
     path: '/admin/rooms',
     label: 'phòng chiếu',
-    fields: (record, { branches }) => [
-      {
-        name: 'branchId',
-        label: 'Cụm rạp',
-        required: true,
-        options: branches.map(({ id, name }) => [id, name]),
-        disabled: Boolean(record),
-      },
-      { name: 'name', label: 'Tên phòng', required: true, maxLength: 50 },
-      {
-        name: 'height',
-        label: 'Số hàng',
-        type: 'number',
-        required: true,
-        min: 1,
-        max: 100,
-        initial: 8,
-      },
-      {
-        name: 'width',
-        label: 'Số cột',
-        type: 'number',
-        required: true,
-        min: 1,
-        max: 100,
-        initial: 12,
-      },
-    ],
+    fields: roomFields,
   },
   genres: {
     path: '/admin/genres',
@@ -194,6 +197,13 @@ function useCatalogForm(domain, record) {
     }
     if (record) await adminApi[domain].update(record.id, input);
     else await adminApi[domain].create(input);
+    if (
+      domain === 'rooms' &&
+      record &&
+      (record.width !== input.width || record.height !== input.height)
+    ) {
+      await refreshRoomLayout(client, record.id);
+    }
     push(`Đã lưu ${config.label}.`);
     await refreshCatalog(client, domain, record?.branchId ?? input.branchId).catch(() =>
       push('Đã lưu. Tải lại trang để xem dữ liệu mới nhất.', 'warning'),
@@ -247,9 +257,6 @@ export function CatalogForm({ domain }) {
       backTo={config.path}
       isSubmitting={saving}
       onSubmit={submit}
-      description={
-        domain === 'rooms' ? 'Sau khi lưu phòng, mở trang Sơ đồ ghế để bố trí ghế.' : undefined
-      }
       sections={[
         {
           title: 'Thông tin chung',

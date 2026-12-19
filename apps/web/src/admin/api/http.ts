@@ -266,7 +266,7 @@ export function createHttpAdminApi(): AdminApi {
     },
   };
 
-  const rooms: CrudResource<Room> = {
+  const rooms: AdminApi['rooms'] = {
     async list(query = {}, signal) {
       const items = query.branchId
         ? (
@@ -290,7 +290,12 @@ export function createHttpAdminApi(): AdminApi {
     async create(input) {
       const dto = await request<AuditoriumDto>(`/cinemas/${input.branchId}/auditoriums`, {
         method: 'POST',
-        body: JSON.stringify({ name: input.name, width: input.width, height: input.height }),
+        body: JSON.stringify({
+          name: input.name,
+          width: input.width,
+          height: input.height,
+          seats: input.seats,
+        }),
       });
       return mapAuditorium(dto);
     },

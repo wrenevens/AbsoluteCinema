@@ -3966,6 +3966,32 @@ paths:
                   type: integer
                   minimum: 1
                   maximum: 100
+                seats:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      rowNo:
+                        type: integer
+                        minimum: 1
+                        maximum: 100
+                      colNo:
+                        type: integer
+                        minimum: 1
+                        maximum: 100
+                      type:
+                        type: string
+                        enum:
+                          - regular
+                          - vip
+                          - couple
+                    required:
+                      - rowNo
+                      - colNo
+                      - type
+                    additionalProperties: false
+                  minItems: 1
+                  maxItems: 10000
               required:
                 - name
                 - width

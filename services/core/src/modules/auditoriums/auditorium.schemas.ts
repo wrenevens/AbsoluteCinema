@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { replaceSeatLayoutBodySchema } from '../seats/seat.schemas.js';
 
 export const cinemaIdParamSchema = z.object({
   cinemaId: z.uuid(),
@@ -20,8 +21,35 @@ export const createAuditoriumBodySchema = z
     name: z.string().trim().min(1).max(50),
     width: z.number().int().min(1).max(100),
     height: z.number().int().min(1).max(100),
+    seats: replaceSeatLayoutBodySchema.shape.seats.optional(),
   })
-  .strict();
+  .strict()
+  .superRefine(({ width, height, seats }, ctx) => {
+    if (!seats) return;
+    const occupied = new Set<number>();
+    for (const [index, seat] of seats.entries()) {
+      const lastCol = seat.colNo + (seat.type === 'couple' ? 1 : 0);
+      if (seat.rowNo > height || lastCol > width) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['seats', index],
+          message: 'Seat exceeds auditorium boundaries.',
+        });
+        continue;
+      }
+      const firstCell = (seat.rowNo - 1) * width + seat.colNo;
+      const lastCell = (seat.rowNo - 1) * width + lastCol;
+      if (occupied.has(firstCell) || occupied.has(lastCell)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['seats', index],
+          message: 'Seat overlaps an existing seat.',
+        });
+      }
+      occupied.add(firstCell);
+      occupied.add(lastCell);
+    }
+  });
 
 export const updateAuditoriumBodySchema = z
   .object({
