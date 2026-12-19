@@ -21,6 +21,7 @@ const details = {
       ['Diễn viên', movie.cast],
       ['Thể loại', movie.genres.join(', ')],
       ['Khởi chiếu', formatDate(movie.releaseDate)],
+      ['Điểm đánh giá', movie.score != null ? `${movie.score.toFixed(1)}/10` : 'Chưa có điểm'],
       ['Ngôn ngữ', movie.language],
       ['Phân loại', movie.rating],
     ],

@@ -3,6 +3,12 @@ const API_BASE_URL = (import.meta.env.VITE_CORE_API_URL || 'http://localhost:300
   '',
 );
 
+export function coreWebSocketUrl(path: string) {
+  const url = new URL(API_BASE_URL + path, window.location.href);
+  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+  return url.toString();
+}
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,

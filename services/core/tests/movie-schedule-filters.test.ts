@@ -85,3 +85,41 @@ it('applies all schedule filters to the same public showtime before counting and
     totalItems: 1,
   });
 });
+
+it('recommends recent high-scoring releases before older movies and upcoming releases', async () => {
+  const { db } = fixture;
+  const movies = createMovieRepository(db);
+  const genreId = randomUUID();
+  await db('core.genres').insert({ id: genreId, name: 'Recommendation fixture' });
+  const { rows } = await db.raw(`select
+    to_char((now() at time zone 'Asia/Ho_Chi_Minh')::date - 10, 'YYYY-MM-DD') as recent,
+    to_char((now() at time zone 'Asia/Ho_Chi_Minh')::date - 181, 'YYYY-MM-DD') as older,
+    to_char((now() at time zone 'Asia/Ho_Chi_Minh')::date + 1, 'YYYY-MM-DD') as upcoming`);
+  const { recent, older, upcoming } = rows[0];
+  const entries = [
+    { title: 'Recent favorite', releaseDate: recent, score: 8.2 },
+    { title: 'Recent good', releaseDate: recent, score: 7.5 },
+    { title: 'Old favorite', releaseDate: older, score: 9.9 },
+    { title: 'Recent low score', releaseDate: recent, score: 6.4 },
+    { title: 'Unrated', releaseDate: recent, score: null },
+    { title: 'Future movie', releaseDate: upcoming, score: 10 },
+  ];
+  for (const entry of entries) {
+    await movies.create({ ...entry, durationMinutes: 90, genreIds: [genreId] });
+  }
+  const recommended = await movies.list(
+    listMoviesQuerySchema.parse({ genreId, sortBy: 'recommended' }),
+  );
+  expect(recommended.items.map(({ title, score }) => ({ title, score }))).toEqual(
+    entries.map(({ title, score }) => ({ title, score })),
+  );
+  const page = await movies.list(
+    listMoviesQuerySchema.parse({ genreId, sortBy: 'recommended', page: 2, limit: 2 }),
+  );
+  expect(page.totalItems).toBe(6);
+  expect(page.items.map(({ title }) => title)).toEqual(['Old favorite', 'Recent low score']);
+  const sorted = await movies.list(listMoviesQuerySchema.parse({ genreId, sortBy: 'score' }));
+  expect(sorted.items.map(({ score }) => score)).toEqual([10, 9.9, 8.2, 7.5, 6.4, null]);
+  const cleared = await movies.update(recommended.items[0].id, { score: null });
+  expect(cleared?.score).toBeNull();
+});

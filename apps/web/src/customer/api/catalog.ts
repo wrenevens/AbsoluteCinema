@@ -8,6 +8,8 @@ export interface MovieFilters {
   search?: string;
   genreId?: string;
   ageRating?: AgeRating;
+  sortBy?: 'title' | 'releaseDate' | 'createdAt' | 'score' | 'recommended';
+  sortOrder?: 'asc' | 'desc';
   cinemaId?: string;
   city?: string;
   format?: string;

@@ -113,7 +113,7 @@ export function FeaturedMovies({
       }}
     >
       <FeaturedMoviesBackdrop movies={movies} centerId={centerMovie.id} />
-      <h1 id="featured-title">Phim nổi bật</h1>
+      <h1 id="featured-title">Phim gợi ý</h1>
       <div
         className="featured-movies__viewport"
         ref={viewport}

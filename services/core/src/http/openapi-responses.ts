@@ -138,6 +138,9 @@ export const publicShowtime = managedShowtime.extend({
 });
 export const showtimeSeats = publicShowtime.extend({
   serverTime: timestamp,
+  nextChangeAt: timestamp.describe(
+    'Next known time-based change in seat availability or showtime sales.',
+  ),
   seats: z.array(
     position.extend({
       seatId: uuid,

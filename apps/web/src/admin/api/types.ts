@@ -22,6 +22,7 @@ export interface Movie {
   cast: string;
   genreIds: string[];
   releaseDate: string;
+  score: number | null;
   language: string;
   rating: string;
   image: string;

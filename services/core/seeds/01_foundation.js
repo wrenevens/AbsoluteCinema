@@ -175,6 +175,7 @@ export async function seed(knex) {
         description: 'A team of explorers travels beyond this galaxy.',
         duration_minutes: 169,
         release_date: '2014-11-07',
+        score: 8.7, // Demo catalog evaluation.
         age_rating: 'T13',
         director: 'Christopher Nolan',
         actors: 'Matthew McConaughey, Anne Hathaway',
@@ -186,6 +187,7 @@ export async function seed(knex) {
         description: 'A thief who steals corporate secrets through dream-sharing.',
         duration_minutes: 148,
         release_date: '2010-07-16',
+        score: 8.8,
         age_rating: 'T13',
         director: 'Christopher Nolan',
         actors: 'Leonardo DiCaprio, Joseph Gordon-Levitt',
@@ -197,6 +199,7 @@ export async function seed(knex) {
         description: 'Miles Morales catapults across the Multiverse.',
         duration_minutes: 140,
         release_date: '2023-06-02',
+        score: 8.6,
         age_rating: 'P',
         director: 'Joaquim Dos Santos',
         actors: 'Shameik Moore, Hailee Steinfeld',

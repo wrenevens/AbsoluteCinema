@@ -1,10 +1,16 @@
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
+import { once } from 'node:events';
+import type { AddressInfo } from 'node:net';
+import { setTimeout as delay } from 'node:timers/promises';
 import request from 'supertest';
+import { WebSocket } from 'ws';
 import { createApp } from '../src/app.js';
 import { config } from '../src/config.js';
 import { db } from '../src/db.js';
 import { createTokenService } from '../src/modules/auth/token.service.js';
+import { startSeatUpdates } from '../src/modules/showtimes/seat-updates.js';
+import { createShowtimeRepository } from '../src/modules/showtimes/showtime.repository.js';
 
 assert(config.env === 'development' && ['127.0.0.1', 'localhost', '::1'].includes(config.db.host));
 assert.equal(config.db.database, 'cinema_core_db');
@@ -322,6 +328,61 @@ try {
     .send({ seatIds: [contestedSeat] })
     .expect(400);
   await holdSeats(sessionA, [roomBSeat]).expect(409);
+
+  const liveServer = app.listen(0, '127.0.0.1');
+  await once(liveServer, 'listening');
+  const port = (liveServer.address() as AddressInfo).port;
+  const showtimes = createShowtimeRepository(db);
+  const stopSeatUpdates = startSeatUpdates(liveServer, config.db, config.corsOrigins, async (id) =>
+    Boolean(await showtimes.findById(id)),
+  );
+  async function connectSocket(id: string) {
+    // The listener establishes its dedicated PostgreSQL connection asynchronously.
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      const socket = new WebSocket(`ws://127.0.0.1:${port}${layoutPath(id)}/live`, {
+        origin: config.corsOrigins[0],
+        handshakeTimeout: 1000,
+      });
+      try {
+        await once(socket, 'open');
+        return socket;
+      } catch (error) {
+        if (!String(error).includes('503')) throw error;
+        await delay(100);
+      }
+    }
+    throw new Error('Seat WebSocket listener did not become ready.');
+  }
+  const nextUpdate = async (socket: WebSocket) => {
+    const [frame] = await once(socket, 'message', { signal: AbortSignal.timeout(3000) });
+    assert.deepEqual(JSON.parse(frame.toString()), { type: 'seats.changed' });
+  };
+  try {
+    const [first, second, unrelated] = await Promise.all([
+      connectSocket(sale),
+      connectSocket(sale),
+      connectSocket(otherSale),
+    ]);
+    let unrelatedUpdates = 0;
+    unrelated.on('message', () => unrelatedUpdates++);
+    const holdUpdates = Promise.all([nextUpdate(first), nextUpdate(second)]);
+    const held = await holdSeats(sessionA, [contestedSeat]).expect(200);
+    await holdUpdates;
+    const ownerLayout = (await readSeats(sale, sessionA).expect(200)).body.data;
+    const otherLayout = (await readSeats(sale, sessionB).expect(200)).body.data;
+    assert.equal(ownerLayout.nextChangeAt, held.body.data.expiresAt);
+    assert.equal(otherLayout.nextChangeAt, held.body.data.expiresAt);
+    assert.equal(otherLayout.seats.find(({ seatId }) => seatId === contestedSeat).heldUntil, null);
+    const releaseUpdates = Promise.all([nextUpdate(first), nextUpdate(second)]);
+    await api.delete(holdPath(sale)).set('X-Booking-Session', sessionA).expect(204);
+    await releaseUpdates;
+    await delay(100);
+    assert.equal(unrelatedUpdates, 0);
+    console.log('PASS WebSocket hold and release events, scoped showtimes and expiry deadline');
+  } finally {
+    await stopSeatUpdates();
+    await new Promise<void>((resolve) => liveServer.close(() => resolve()));
+  }
 
   const holds = await Promise.all(
     [sessionA, sessionB].map((session) => holdSeats(session, [contestedSeat])),

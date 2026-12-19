@@ -7,6 +7,7 @@ export interface Movie {
   description: string | null;
   durationMinutes: number;
   releaseDate: string | null;
+  score: number | null;
   ageRating: AgeRating | null;
   director: string | null;
   actors: string | null;

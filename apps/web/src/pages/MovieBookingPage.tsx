@@ -16,7 +16,8 @@ import {
   sampleMovie,
 } from '../features/booking/preview';
 import { auditoriumDetail, bookingVenues, cinemaDetail } from '../features/booking/venues';
-import { liveCalendar, showtimesList, showtimeSeats } from '../features/booking/showtimes';
+import { liveCalendar, showtimesList } from '../features/booking/showtimes';
+import { useLiveShowtimeSeats } from '../features/booking/seatUpdates';
 import { movieDetail, uuidPattern } from '../features/movies/queries';
 import { isResourceNotFound } from '../services/apiClient';
 import { ErrorPage } from './ErrorPage';
@@ -78,7 +79,7 @@ function LiveShowtimeList({ movieId }: { movieId?: string }) {
 
 function LiveShowtimeSeats({ showtimeId }: { showtimeId: string | null }) {
   const valid = Boolean(showtimeId && uuidPattern.test(showtimeId));
-  const layout = useQuery(showtimeSeats(valid ? showtimeId! : undefined));
+  const layout = useLiveShowtimeSeats(valid ? showtimeId! : undefined);
   const notFound = !valid || isResourceNotFound(layout.error);
   if (notFound) {
     return (

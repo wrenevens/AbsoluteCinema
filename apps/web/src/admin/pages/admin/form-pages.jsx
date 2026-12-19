@@ -66,6 +66,7 @@ const configs = {
         options: genres.map(({ id, name }) => [id, name]),
       },
       { name: 'releaseDate', label: 'Ngày khởi chiếu', type: 'date' },
+      { name: 'score', label: 'Điểm đánh giá (0–10)', type: 'number', min: 0, max: 10, step: 0.1 },
       {
         name: 'rating',
         label: 'Phân loại độ tuổi',
@@ -171,10 +172,13 @@ export function readFormFields(fields, form) {
   return Object.fromEntries(
     fields
       .filter((field) => !field.disabled)
-      .map(({ name, type, multiple }) => {
+      .map(({ name, type, multiple, required }) => {
         if (multiple) return [name, data.getAll(name)];
         const value = String(data.get(name) ?? '').trim();
-        return [name, type === 'number' ? Number(value) : value];
+        return [
+          name,
+          type === 'number' ? (value === '' && !required ? null : Number(value)) : value,
+        ];
       }),
   );
 }

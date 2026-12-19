@@ -28,6 +28,7 @@ test('featured posters slide on desktop and mobile and respect reduced motion', 
       description: null,
       durationMinutes: 100,
       releaseDate: null,
+      score: 8.5,
       ageRating: null,
       director: null,
       actors: null,
@@ -38,7 +39,10 @@ test('featured posters slide on desktop and mobile and respect reduced motion', 
     }),
   );
   await page.route(
-    (url) => url.pathname.endsWith('/movies') && url.searchParams.get('limit') === '5',
+    (url) =>
+      url.pathname.endsWith('/movies') &&
+      url.searchParams.get('limit') === '5' &&
+      url.searchParams.get('sortBy') === 'recommended',
     (route) =>
       route.fulfill({
         headers: { 'Access-Control-Allow-Origin': '*' },
@@ -51,7 +55,7 @@ test('featured posters slide on desktop and mobile and respect reduced motion', 
   );
 
   await page.emulateMedia({ reducedMotion: 'no-preference' });
-  const featured = page.getByRole('region', { name: 'Phim nổi bật' });
+  const featured = page.getByRole('region', { name: 'Phim gợi ý' });
   const next = featured.getByRole('button', { name: 'Phim tiếp theo' });
   const detail = featured.getByRole('link', { name: 'Xem chi tiết' });
   const backdrops = featured.locator('.featured-movies__backdrop-image');
@@ -75,6 +79,9 @@ test('featured posters slide on desktop and mobile and respect reduced motion', 
     await page.setViewportSize({ width, height: 900 });
     await page.goto('/');
     await expect(detail).toHaveAttribute('href', `/movies/${movies[0].id}`);
+    await expect(featured.locator('.featured-movies__card--3 .catalog-card__score')).toHaveText(
+      '8.5/10',
+    );
     await expect(backdrops.nth(0)).toHaveCSS('opacity', '1');
     await expect(backdrops.nth(1)).toHaveCSS('opacity', '0');
     const animations = await clickAndReadAnimations();
@@ -192,9 +199,13 @@ test('two tabs in the same browser share seat selections', async ({ page, contex
   const second = await context.newPage();
   const seatRequest = (tab: typeof page) =>
     tab.waitForRequest((request) => request.method() === 'GET' && /\/seats$/.test(request.url()));
-  const [firstRequest, secondRequest] = await Promise.all([
+  const seatSocket = (tab: typeof page) =>
+    tab.waitForEvent('websocket', (socket) => socket.url().endsWith('/seats/live'));
+  const [firstRequest, secondRequest, , secondSocket] = await Promise.all([
     seatRequest(page),
     seatRequest(second),
+    seatSocket(page),
+    seatSocket(second),
     chooseShowtime(page, movieId),
     chooseShowtime(second, movieId),
   ]);
@@ -215,7 +226,13 @@ test('two tabs in the same browser share seat selections', async ({ page, contex
   const selectSeat = (tab: typeof page) =>
     seats(tab).locator('button[data-seat-status="available"]').first().click();
   const selected = (tab: typeof page) => seats(tab).getByRole('button', { pressed: true });
-  await selectSeat(page);
+  await Promise.all([
+    secondSocket.waitForEvent(
+      'framereceived',
+      (frame) => frame.payload === '{"type":"seats.changed"}',
+    ),
+    selectSeat(page),
+  ]);
   await expect(selected(page)).toHaveCount(1);
   const timer = page.getByRole('timer').locator('time');
   await expect(timer).toHaveText(/^(05:00|04:[0-5][0-9])$/);
