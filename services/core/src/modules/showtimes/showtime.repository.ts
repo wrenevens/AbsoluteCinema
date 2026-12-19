@@ -73,13 +73,22 @@ export function createShowtimeRepository(db: Knex) {
   ];
 
   return {
-    async list(query: ShowtimeQuery) {
+    async list(query: ShowtimeQuery, search?: string) {
       const history = query.historyDate;
       const base = history
         ? publicShowtimes()
             .whereIn('st.status', ['on_sale', 'started', 'completed'])
             .where('st.start_time', '<=', db.fn.now())
         : onSale();
+      if (search) {
+        const pattern = '%' + search.replace(/[\\%_]/g, '\\$&') + '%';
+        base.where((builder) => {
+          builder
+            .whereILike('m.title', pattern)
+            .orWhereILike('c.name', pattern)
+            .orWhereILike('cd.city', pattern);
+        });
+      }
       if (query.cinemaId) base.where('st.cinema_id', query.cinemaId);
       if (query.movieId) base.where('st.movie_id', query.movieId);
       if (query.format) base.where('st.format', query.format);

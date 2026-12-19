@@ -8,5 +8,6 @@ export const CINEMA_SCOPED_ROLES: readonly Role[] = ['staff', 'manager'];
 export type AuthUser = {
   id: string;
   role: Role;
+  sessionId?: string;
   cinemaId: string | null;
 };

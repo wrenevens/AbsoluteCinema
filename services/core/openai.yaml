@@ -21,6 +21,8 @@ servers:
   - url: /api/v1
     description: Core API on the current host
 tags:
+  - name: Chat
+    description: Customer cinema assistant and browser-held chat history
   - name: Auth
     description: Registration, login, token refresh and password management
   - name: Users
@@ -42,6 +44,249 @@ tags:
   - name: Reports
   - name: Movies
 paths:
+  /chat/history:
+    post:
+      tags:
+        - Chat
+      summary: Decode the browser's encrypted chat history
+      description: Requires an active login. Returns null for a blob that cannot be opened for the current login.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Decoded messages or null. The response is not cacheable.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    enum:
+                      - true
+                  data:
+                    type: object
+                    properties:
+                      messages:
+                        type:
+                          - array
+                          - 'null'
+                        items:
+                          type: object
+                          properties:
+                            role:
+                              type: string
+                              enum:
+                                - user
+                                - assistant
+                            content:
+                              type: string
+                              minLength: 1
+                              maxLength: 6000
+                          required:
+                            - role
+                            - content
+                          additionalProperties: false
+                        maxItems: 100
+                    required:
+                      - messages
+                    additionalProperties: false
+                  meta:
+                    type: 'null'
+                required:
+                  - success
+                  - data
+                  - meta
+                additionalProperties: false
+        '400':
+          description: Invalid history payload.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Authentication or active login required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Chat permission required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Rate limit exceeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: History encryption key is unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                history:
+                  type: string
+                  minLength: 1
+                  maxLength: 215000
+                  pattern: ^[A-Za-z0-9_-]+$
+              required:
+                - history
+              additionalProperties: false
+  /chat/messages:
+    post:
+      tags:
+        - Chat
+      summary: Ask the cinema assistant a question
+      description: Accepts a question and optional encrypted history. Core sends bounded context to the provider and returns messages and replacement ciphertext without persisting the chat. AI and provider failures return HTTP 200 with data.status error and a machine-readable data.error.code.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Answer with history, or a chatbot business error. The response is not cacheable.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    enum:
+                      - true
+                  data:
+                    oneOf:
+                      - type: object
+                        properties:
+                          status:
+                            type: string
+                            enum:
+                              - answered
+                          history:
+                            type: string
+                            minLength: 1
+                            maxLength: 215000
+                            pattern: ^[A-Za-z0-9_-]+$
+                          messages:
+                            type: array
+                            items:
+                              type: object
+                              properties:
+                                role:
+                                  type: string
+                                  enum:
+                                    - user
+                                    - assistant
+                                content:
+                                  type: string
+                                  minLength: 1
+                                  maxLength: 6000
+                              required:
+                                - role
+                                - content
+                              additionalProperties: false
+                            maxItems: 100
+                          omittedWords:
+                            type: integer
+                            minimum: 0
+                        required:
+                          - status
+                          - history
+                          - messages
+                          - omittedWords
+                        additionalProperties: false
+                      - type: object
+                        properties:
+                          status:
+                            type: string
+                            enum:
+                              - error
+                          error:
+                            type: object
+                            properties:
+                              code:
+                                type: string
+                                enum:
+                                  - CHAT_UNAVAILABLE
+                                  - CHAT_BUSY
+                                  - LLM_TIMEOUT
+                                  - LLM_RATE_LIMITED
+                                  - LLM_UNAVAILABLE
+                                  - LLM_INVALID_RESPONSE
+                                  - LLM_TOOL_LIMIT
+                                  - LLM_CONTEXT_LIMIT
+                            required:
+                              - code
+                            additionalProperties: false
+                        required:
+                          - status
+                          - error
+                        additionalProperties: false
+                  meta:
+                    type: 'null'
+                required:
+                  - success
+                  - data
+                  - meta
+                additionalProperties: false
+        '400':
+          description: Invalid chat request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Authentication or active login required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Chat permission required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: CHAT_HISTORY_INVALID. The submitted history could not be opened for the current login.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Chat message rate limit exceeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                message:
+                  type: string
+                  minLength: 1
+                  maxLength: 2000
+                history:
+                  type: string
+                  minLength: 1
+                  maxLength: 215000
+                  pattern: ^[A-Za-z0-9_-]+$
+              required:
+                - message
+              additionalProperties: false
   /health:
     get:
       tags:
@@ -5017,6 +5262,9 @@ paths:
                     properties:
                       accessToken:
                         type: string
+                      sessionId:
+                        type: string
+                        format: uuid
                       tokenType:
                         type: string
                         enum:
@@ -5027,6 +5275,7 @@ paths:
                         description: Access token lifetime in seconds.
                     required:
                       - accessToken
+                      - sessionId
                       - tokenType
                       - expiresIn
                     additionalProperties: false
@@ -5087,6 +5336,9 @@ paths:
                     properties:
                       accessToken:
                         type: string
+                      sessionId:
+                        type: string
+                        format: uuid
                       tokenType:
                         type: string
                         enum:
@@ -5097,6 +5349,7 @@ paths:
                         description: Access token lifetime in seconds.
                     required:
                       - accessToken
+                      - sessionId
                       - tokenType
                       - expiresIn
                     additionalProperties: false

@@ -23,7 +23,7 @@ export function LoginPage() {
   const initialEmail = typeof state?.email === 'string' ? state.email : '';
   const returnTo =
     typeof state?.returnTo === 'string' &&
-    /^\/(?:lookup|account\/bookings|booking\/result\?bookingId=[a-f0-9-]{36})$/i.test(
+    /^\/(?:chat|lookup|account\/bookings|booking\/result\?bookingId=[a-f0-9-]{36})$/i.test(
       state.returnTo,
     )
       ? state.returnTo

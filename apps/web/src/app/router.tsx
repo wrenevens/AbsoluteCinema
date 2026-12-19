@@ -51,6 +51,10 @@ const customerRoutes: RouteObject[] = [
       { path: 'lookup', element: <BookingPage title="Tra cứu vé" /> },
       { path: 'login', element: <LoginPage /> },
       {
+        path: 'chat',
+        lazy: async () => ({ Component: (await import('../pages/ChatPage')).ChatPage }),
+      },
+      {
         path: 'forgot-password',
         hydrateFallbackElement: authLoading,
         lazy: async () => ({

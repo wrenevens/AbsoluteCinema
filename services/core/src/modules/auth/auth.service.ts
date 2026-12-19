@@ -25,6 +25,7 @@ export type AuthServiceDeps = {
 
 export type Session = {
   accessToken: string;
+  sessionId: string;
   tokenType: 'Bearer';
   expiresIn: number;
   refreshToken: string;
@@ -84,10 +85,17 @@ export function createAuthService(deps: AuthServiceDeps) {
     account: Pick<AccountRecord, 'userId' | 'role' | 'cinemaId'>,
     refreshToken: string,
     refreshExpiresAt: Date,
+    sessionId: string,
   ): Promise<Session> {
-    const user: AuthUser = { id: account.userId, role: account.role, cinemaId: account.cinemaId };
+    const user: AuthUser = {
+      id: account.userId,
+      role: account.role,
+      cinemaId: account.cinemaId,
+      sessionId,
+    };
     return {
       accessToken: await deps.tokens.signAccessToken(user),
+      sessionId,
       tokenType: 'Bearer',
       expiresIn: deps.tokens.accessTtlSeconds,
       refreshToken,
@@ -163,13 +171,14 @@ export function createAuthService(deps: AuthServiceDeps) {
 
       const refreshToken = generateOpaqueToken();
       const refreshExpiresAt = newRefreshExpiry();
+      const familyId = randomUUID();
       await deps.repo.insertRefreshToken({
         userId: account.userId,
-        familyId: randomUUID(),
+        familyId,
         tokenHash: hashToken(refreshToken),
         expiresAt: refreshExpiresAt,
       });
-      return createSession(account, refreshToken, refreshExpiresAt);
+      return createSession(account, refreshToken, refreshExpiresAt, familyId);
     },
 
     async refresh(presented: string | undefined): Promise<Session> {
@@ -186,7 +195,7 @@ export function createAuthService(deps: AuthServiceDeps) {
       switch (result.status) {
         case 'rotated':
           // Role and cinema scope are re-read on every refresh.
-          return createSession(result.account, refreshToken, refreshExpiresAt);
+          return createSession(result.account, refreshToken, refreshExpiresAt, result.familyId);
         case 'reused':
           throw new ApiError(
             401,

@@ -108,6 +108,7 @@ export function createAuthRouter(service: AuthService, options: AuthRouterOption
     // The refresh token is never exposed to JavaScript.
     ok(res, {
       accessToken: session.accessToken,
+      sessionId: session.sessionId,
       tokenType: session.tokenType,
       expiresIn: session.expiresIn,
     });

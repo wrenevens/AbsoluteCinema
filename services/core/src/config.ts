@@ -49,6 +49,11 @@ const schema = z.object({
   CORE_DB_PASSWORD: z.string().min(1),
   CORE_DB_NAME: z.string().min(1),
 
+  OPENAI_BASE_URL: z.string().trim().optional(),
+  OPENAI_API_KEY: z.string().trim().optional(),
+  OPENAI_MODEL: z.string().trim().max(150).optional(),
+  CHAT_HISTORY_KEY: z.string().optional(),
+
   // Authentication (docs/api/conventions.md section 7).
   JWT_ACCESS_SECRET: z
     .string()
@@ -109,6 +114,36 @@ function bankConfig() {
   return { apiUrl, privateJwk: parsedKey.data, webhookSecret };
 }
 
+function chatConfig() {
+  const historyKey = env.CHAT_HISTORY_KEY ? Buffer.from(env.CHAT_HISTORY_KEY, 'base64url') : null;
+  if (
+    historyKey &&
+    (historyKey.length !== 32 || historyKey.toString('base64url') !== env.CHAT_HISTORY_KEY)
+  ) {
+    throw new Error('CHAT_HISTORY_KEY must be a 32-byte unpadded base64url key.');
+  }
+  if (!env.OPENAI_API_KEY) return { provider: null, historyKey };
+  if (!historyKey) throw new Error('OPENAI_API_KEY requires CHAT_HISTORY_KEY.');
+  const url = new URL(env.OPENAI_BASE_URL || 'https://api.groq.com/openai/v1');
+  if (
+    url.username ||
+    url.password ||
+    url.search ||
+    url.hash ||
+    (url.protocol !== 'https:' && !(env.NODE_ENV !== 'production' && url.protocol === 'http:'))
+  ) {
+    throw new Error('OPENAI_BASE_URL must be a trusted API base URL.');
+  }
+  return {
+    historyKey,
+    provider: {
+      baseUrl: url.href.replace(/\/+$/, ''),
+      apiKey: env.OPENAI_API_KEY,
+      model: env.OPENAI_MODEL || 'openai/gpt-oss-20b',
+    },
+  };
+}
+
 const corsOrigins = env.CORS_ORIGIN.split(',')
   .map((origin) => origin.trim())
   .filter(Boolean);
@@ -129,6 +164,7 @@ export const config = {
     url: env.NOTIFICATION_INTERNAL_URL ?? 'http://localhost:' + env.NOTIFICATION_PORT,
   },
   trustProxy: env.TRUST_PROXY,
+  chat: chatConfig(),
   auth: {
     accessSecret: env.JWT_ACCESS_SECRET,
     issuer: env.JWT_ISSUER,
