@@ -273,7 +273,12 @@ describe('Core payment coordination with production SQL', () => {
     const list = await api.get('/admin/bookings').expect(200);
     expect(list.body.data).toMatchObject([{ bookingId: id, bookingCode: null }]);
     const detail = await api.get(`/admin/bookings/${id}`).expect(200);
-    expect(detail.body.data).toMatchObject({ bookingId: id, bookingCode: null });
+    expect(detail.body.data).toMatchObject({
+      bookingId: id,
+      bookingCode: null,
+      cancelUntil: expect.any(String),
+      cancellationPending: false,
+    });
     const filtered = await api.get('/admin/bookings').query({ code }).expect(200);
     expect(filtered.body.data).toEqual([]);
   });
@@ -338,7 +343,42 @@ describe('Core payment coordination with production SQL', () => {
   it('cancels an approved pending checkout only after provider confirmation', async () => {
     const id = await booking();
     await service.pay(id, owner);
-    await service.cancel(id, { adminUserId: user });
+    const api = request(
+      express()
+        .use(
+          createBookingOperationsRouter(
+            db,
+            (req, _res, next) => {
+              req.user = { id: user, role: 'admin', cinemaId: null };
+              next();
+            },
+            service,
+          ),
+        )
+        .use(errorHandler),
+    );
+    const detailPath = `/admin/bookings/${id}`;
+    const binding = db('core.booking_payments').where({ booking_id: id });
+    await binding.clone().update({
+      lease_id: randomUUID(),
+      lease_until: new Date(Date.now() + 60_000),
+    });
+    const cancel = await api.post(detailPath + '/cancel').expect(200);
+    expect(cancel.body.data.status).toBe('pending');
+    const pending = await api.get(detailPath).expect(200);
+    expect(pending.body.data).toMatchObject({
+      status: 'pending',
+      cancelUntil: null,
+      cancellationPending: true,
+    });
+    await binding.clone().update({ lease_id: null, lease_until: null });
+    await coordinator.reconcile(id);
+    const cancelled = await api.get(detailPath).expect(200);
+    expect(cancelled.body.data).toMatchObject({
+      status: 'cancelled',
+      cancelUntil: null,
+      cancellationPending: false,
+    });
     expect(await service.get(id, owner)).toMatchObject({ status: 'cancelled', bookingCode: null });
     expect(await db('core.bookings').where({ id }).first()).toMatchObject({
       cancelled_by: user,

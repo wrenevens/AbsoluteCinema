@@ -5,7 +5,9 @@ import { ApiError } from '../../http/errors.js';
 import { ok } from '../../http/responses.js';
 import { parseOrThrow } from '../../http/validation.js';
 import { authorize, scopeToCinema } from '../../middleware/auth.js';
+import { unsettledPaymentStatuses } from './bank-payment.schemas.js';
 import type { BookingService } from './booking.service.js';
+import { cancellationDeadline, readBookingPolicy } from './policy.js';
 
 export const operationsPagination = z.strictObject({
   page: z.coerce.number().int().min(1).max(1_000_000).default(1),
@@ -135,6 +137,18 @@ export function createBookingOperationsRouter(
       }
       const booking = await operationalRows(db, role === 'admin' ? undefined : cinemaId!)
         .where('b.id', bookingId)
+        .select({
+          holdExpiresAt: 'b.hold_expires_at',
+          showtimeStatus: 'st.status',
+          now: db.raw('statement_timestamp()'),
+          cancellationPending: db.raw('EXISTS (?)', [
+            db('core.booking_payments as payment')
+              .select(db.raw('1'))
+              .where('payment.booking_id', db.ref('b.id'))
+              .where('payment.cancel_requested', true)
+              .whereIn('payment.status', unsettledPaymentStatuses),
+          ]),
+        })
         .select(
           db.raw(`(
           SELECT coalesce(json_agg(json_build_object('name', c.name, 'quantity', bc.quantity,
@@ -145,8 +159,18 @@ export function createBookingOperationsRouter(
         )
         .first();
       if (!booking) throw new ApiError(404, 'RESOURCE_NOT_FOUND', 'Booking not found.');
+      const { holdExpiresAt, showtimeStatus, now, ...detail } = booking;
+      let cancelUntil: Date | null = null;
+      if (!detail.cancellationPending && ['pending', 'paid'].includes(detail.status)) {
+        const deadline = cancellationDeadline(
+          { status: detail.status, hold_expires_at: holdExpiresAt },
+          { status: showtimeStatus, start_time: detail.startsAt },
+          await readBookingPolicy(db),
+        );
+        if (deadline && deadline > now) cancelUntil = deadline;
+      }
       res.set('Cache-Control', 'no-store');
-      ok(res, booking);
+      ok(res, { ...detail, cancelUntil });
     },
   );
 

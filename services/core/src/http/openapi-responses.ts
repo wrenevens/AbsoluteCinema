@@ -239,6 +239,8 @@ export const operationalBooking = bookingContact
   .meta({ id: 'OperationalBooking' });
 export const operationalBookingDetail = operationalBooking.extend({
   combos: z.array(comboLine.extend({ unitPrice: int })),
+  cancelUntil: timestamp.nullable().describe('Exclusive cancellation deadline when eligible.'),
+  cancellationPending: z.boolean().describe('Cancellation is awaiting payment reconciliation.'),
 });
 
 const analyticsSummary = z.strictObject({

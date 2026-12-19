@@ -889,6 +889,15 @@ paths:
                             - quantity
                             - unitPrice
                           additionalProperties: false
+                      cancelUntil:
+                        type:
+                          - string
+                          - 'null'
+                        format: date-time
+                        description: Exclusive cancellation deadline when eligible.
+                      cancellationPending:
+                        type: boolean
+                        description: Cancellation is awaiting payment reconciliation.
                     required:
                       - bookingId
                       - bookingCode
@@ -906,6 +915,8 @@ paths:
                       - refundAmount
                       - refundedAt
                       - combos
+                      - cancelUntil
+                      - cancellationPending
                     additionalProperties: false
                   meta:
                     type: 'null'
@@ -954,7 +965,7 @@ paths:
         - bearerAuth: []
       responses:
         '200':
-          description: Booking cancelled or already cancelled
+          description: Booking cancelled, already cancelled, or awaiting payment reconciliation
           content:
             application/json:
               schema:
@@ -999,6 +1010,12 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '409':
           description: Current booking or showtime state disallows cancellation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Payment reconciliation is unavailable
           content:
             application/json:
               schema:
