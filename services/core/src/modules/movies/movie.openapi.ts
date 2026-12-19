@@ -40,10 +40,11 @@ export function generateMovieOpenApi() {
   registry.registerPath({
     method: 'get',
     path: '/movies',
+    operationId: 'get_movies',
     tags: ['Movies'],
     summary: 'List movies',
     description:
-      'Returns a paginated list of movies. Defaults to newest first, with ties ordered by id. Unknown query parameters are rejected.',
+      'Returns a paginated list of movies. Schedule filters match the same future on-sale showtime, with date and time bounds in Asia/Ho_Chi_Minh. Defaults to newest first, with ties ordered by id. Unknown query parameters are rejected.',
     security: [],
     request: { query: listMoviesQuerySchema },
     responses: {
@@ -67,6 +68,7 @@ export function generateMovieOpenApi() {
   registry.registerPath({
     method: 'get',
     path: '/movies/suggest',
+    operationId: 'get_movies_suggest',
     tags: ['Movies'],
     summary: 'Suggest movies by title or similar spelling',
     description:
@@ -100,6 +102,7 @@ export function generateMovieOpenApi() {
   registry.registerPath({
     method: 'get',
     path: '/movies/{movieId}',
+    operationId: 'get_movies_by_movieId',
     tags: ['Movies'],
     summary: 'Get a movie by ID',
     security: [],
@@ -117,6 +120,7 @@ export function generateMovieOpenApi() {
   registry.registerPath({
     method: 'post',
     path: '/movies',
+    operationId: 'post_movies',
     tags: ['Movies'],
     summary: 'Create a movie',
     description: 'Requires Admin access. Saves the movie, details and genre links atomically.',
@@ -138,6 +142,7 @@ export function generateMovieOpenApi() {
   registry.registerPath({
     method: 'patch',
     path: '/movies/{movieId}',
+    operationId: 'patch_movies_by_movieId',
     tags: ['Movies'],
     summary: 'Update a movie',
     description:
@@ -161,6 +166,7 @@ export function generateMovieOpenApi() {
   registry.registerPath({
     method: 'delete',
     path: '/movies/{movieId}',
+    operationId: 'delete_movies_by_movieId',
     tags: ['Movies'],
     summary: 'Delete a movie',
     description: 'Requires Admin access. Deletion conflicts with existing showtime references.',

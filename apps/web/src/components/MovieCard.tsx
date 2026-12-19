@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import { moviePath } from '../features/movies/queries';
 import type { Movie } from '../types';
 import { MoviePoster } from './MoviePoster';
@@ -21,7 +21,7 @@ export function MovieCard({
   const genres = movie.genreIds.flatMap((id) => genreNames.get(id) ?? []).join(', ');
   return (
     <article className={`catalog-card ${className}`} data-movie-id={movie.id} inert={inactive}>
-      <Link to={moviePath(movie.id)} aria-label={movie.title}>
+      <Link to={moviePath(movie.id)}>
         <span className="catalog-card__poster">
           <MoviePoster url={movie.posterUrl} alt="" lazy={lazy} />
           {movie.ageRating && <span className="catalog-card__badge">{movie.ageRating}</span>}

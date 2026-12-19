@@ -8,6 +8,13 @@ export interface MovieFilters {
   search?: string;
   genreId?: string;
   ageRating?: AgeRating;
+  cinemaId?: string;
+  city?: string;
+  format?: string;
+  from?: string;
+  to?: string;
+  timeFrom?: string;
+  timeTo?: string;
 }
 
 interface Genre {

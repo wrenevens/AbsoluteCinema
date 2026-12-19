@@ -1,5 +1,6 @@
 import type { Knex } from 'knex';
 import { ApiError } from '../../http/errors.js';
+import { expireShowtimeBookings } from '../bookings/booking.repository.js';
 import { showtimeDto, type ShowtimeRow } from './showtime.repository.js';
 import type { ShowtimeSchedule, ShowtimeTransition } from './showtime.schemas.js';
 
@@ -9,6 +10,7 @@ const previousStatuses = {
   started: 'on_sale',
   completed: 'started',
 } as const;
+const cancellableStatuses = ['draft', 'scheduled', 'on_sale'];
 
 function schedule(input: ShowtimeSchedule) {
   return {
@@ -103,15 +105,39 @@ export function createShowtimeOperations(db: Knex) {
         const current = await showtimes(trx, cinemaId).where({ id }).forUpdate().first();
         if (!current) throw notFound();
         if (current.status === status) return showtimeDto(current);
-        if (current.status !== previousStatuses[status] || !current.auditorium_id) {
+        const cancelling = status === 'cancelled';
+        const allowed = cancelling
+          ? cancellableStatuses.includes(current.status)
+          : current.status === previousStatuses[status] && Boolean(current.auditorium_id);
+        if (!allowed) {
           throw new ApiError(
             409,
             'INVALID_STATUS_TRANSITION',
             'Showtime cannot move to this status.',
           );
         }
+        if (cancelling) {
+          // Hold, checkout and payment take the same showtime lock before changing bookings.
+          const [{ now }] = await trx.select<{ now: Date }[]>(trx.raw('clock_timestamp() as now'));
+          await expireShowtimeBookings(trx, id, now);
+          const activeBooking = await trx('core.bookings')
+            .where({ showtime_id: id })
+            .whereIn('status', ['pending', 'paid', 'checked_in'])
+            .first('id');
+          if (activeBooking) {
+            throw new ApiError(
+              409,
+              'SHOWTIME_HAS_ACTIVE_BOOKINGS',
+              'Resolve all active bookings before cancelling the showtime.',
+            );
+          }
+          if (current.auditorium_id && current.status !== 'draft') {
+            await lockAuditoriumSchedules(trx, cinemaId, [current.auditorium_id]);
+          }
+          await trx('core.seat_holds').where({ showtime_id: id }).del();
+        }
         let salesCapacity = current.sales_capacity;
-        if (status === 'scheduled') {
+        if (status === 'scheduled' && current.auditorium_id) {
           await lockAuditoriumSchedules(trx, cinemaId, [current.auditorium_id]);
         }
         if (status === 'on_sale') {

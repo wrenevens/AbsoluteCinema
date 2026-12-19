@@ -1,6 +1,6 @@
 import { Check } from 'lucide-react';
 import { useId, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import { formatReceiptShowtime, type PaymentReceipt } from '../features/booking/paymentResult';
 import { formatBookingPrice } from '../features/booking/preview';
 import { MoviePoster } from './MoviePoster';

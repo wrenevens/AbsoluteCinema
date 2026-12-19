@@ -55,7 +55,7 @@ dùng `coverage/lcov.info` khi tổng hợp báo cáo. Mở báo cáo trình duy
 | Component | Form chính sách hủy vé, DataTable và SeatGrid. Kiểm tra giới hạn đầu vào, lỗi từ API, trạng thái ghế và thao tác bằng bàn phím. |
 | Tích hợp API | Supertest và PostgreSQL. Bật `RUN_POSTGRES_TESTS=1` để chạy tám kịch bản, gồm cả seed doanh số và đối soát báo cáo. |
 | E2E | Thiết lập rạp/phòng/sơ đồ ghế, danh mục, giá, combo và lịch chiếu. Đăng ký và xác thực qua Mailpit. Đặt vé có tài khoản và xem lịch sử. Đặt vé khách vãng lai và tra cứu. Vận hành suất chiếu với manager và staff, gồm kiểm tra phân quyền, soát vé lặp, chi tiết đơn và báo cáo. |
-| Coverage | HTML và LCOV cho Core. Lần chạy với PostgreSQL đạt 78,93% dòng, 76,43% câu lệnh, 64,18% nhánh và 73,84% hàm. |
+| Coverage | HTML và LCOV cho Core. Lần chạy Goal 5 với PostgreSQL đạt 81,64% dòng, 79,21% câu lệnh, 67,07% nhánh và 78,47% hàm. |
 
 Các kịch bản trình duyệt dùng dịch vụ thanh toán giả lập của Compose. Các bộ test
 Payment và AP Bank kiểm tra luồng tích hợp riêng. Test SQL dành cho môi trường
@@ -85,6 +85,31 @@ từ chối quyền. Các ảnh dùng dữ liệu kiểm thử.
 | Playwright, khách hàng | Đăng xuất rồi dùng lịch sử trình duyệt. Đăng nhập bằng tài khoản khác trong cùng trình duyệt và mở lại URL vé của tài khoản trước. |
 | Playwright, quản trị | Hai phiên soát cùng mã vé, admin và manager xếp lịch trùng phòng cùng lúc, và manager lưu form sau khi bị chuyển sang rạp khác. |
 
+## Responsive và khả năng tiếp cận
+
+Goal 6 dùng Chromium và axe-core với các quy tắc WCAG mức A/AA. Lượt quét gồm
+22 trạng thái khách hàng ở 360, 768 và 1280 px, cùng 27 trạng thái Admin ở 768
+và 1280 px. Dữ liệu kiểm thử có suất mở bán và đơn đã thanh toán có combo. Trang
+chủ, lịch chiếu, chọn ghế, checkout, vé, tra cứu và tài khoản nằm trong phạm vi
+khách hàng. Phạm vi Admin gồm dashboard, danh mục, sơ đồ ghế, lịch, chi tiết đơn,
+soát vé, báo cáo và cài đặt. 120 lượt quét không phát hiện lỗi tự động hoặc tràn
+ngang ở cấp tài liệu.
+
+Ở các form đã sửa, tỉ lệ tương phản của viền ô nhập `#64748b` là 4,76:1
+trên nền trắng và 4,55:1 trên nền `#f8fafc`. Ngưỡng đối với tín hiệu thị giác
+cần thiết để nhận biết trường nhập là 3:1.
+[WCAG 2.2, tiêu chí 1.4.11](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html).
+
+`e2e/customer.spec.ts` kiểm tra gợi ý tìm phim bằng phím mũi tên, Escape, Enter và
+focus cùng mô tả lỗi ở form tra cứu vé. `e2e/admin-acceptance.spec.ts` kiểm tra
+Tab vào đúng một ngày trong lịch, phím mũi tên qua giao năm, Enter chọn ngày,
+cuộn bảng và chỉnh ô cuối của sơ đồ 100 cột trên tablet.
+
+Ảnh nền, nội dung bị cắt trong vùng cuộn và focus guard của Radix có trường hợp
+axe để lại ở trạng thái cần kiểm tra thủ công. Phạm vi xác minh lần này dùng
+Chromium và thao tác bàn phím. Kiểm thử bằng trình đọc màn hình và trên các
+trình duyệt khác chưa được thực hiện.
+
 ## Kiểm thử bảo mật theo mục 3.1
 
 | Hạng mục | Bằng chứng và giới hạn |
@@ -97,8 +122,54 @@ từ chối quyền. Các ảnh dùng dữ liệu kiểm thử.
 | Giới hạn tải | Test đăng nhập vượt giới hạn trả 429, body quá lớn trả 413, và giữ ghế vượt giới hạn bị từ chối. |
 | Server-to-server | Test Core kiểm tra webhook sai chữ ký, quá hạn và xử lý idempotent. Test Payment kiểm tra token dịch vụ sai audience, phạm vi hoặc TTL. |
 | DTO và phản hồi lỗi | Test đặt vé admin/roster và tra cứu khách kiểm tra các trường riêng tư bị lược bỏ. Suite kiểm tra header `nosniff`. HTTPS và header của bản cloud cần xác minh trên bản triển khai. |
-| Dependency và cấu hình | CI chạy `npm audit` với ngưỡng lỗi moderate trở lên. Kiểm tra lịch sử Git, log và bundle production là phần rà soát riêng của báo cáo nộp. |
+| Dependency và cấu hình | `npm audit --audit-level=moderate` trả 0 cảnh báo. Git chỉ theo dõi các file `.env.example` trong nhóm tên cấu hình đã kiểm tra, và lịch sử các nhánh local không có commit cho `.env` hoặc `.env.local`. Bản build production có biến Vite công khai dùng để đối chứng và không chứa tám giá trị giả cho cấu hình riêng tư trong 59 chunk JS. Bốn request thử ở Core, Payment và Notification có log theo request ID và không ghi lại các giá trị giả dùng cho mật khẩu, header, cookie hoặc body. |
 
-Tài liệu yêu cầu tối thiểu tám trường hợp cho mỗi module và success/error cho
-mỗi endpoint chính. Coverage toàn Core và các kịch bản trên không chứng nhận
-toàn bộ module hoặc endpoint đạt hai ngưỡng đó.
+Các kết quả trên dùng cấu hình cục bộ và dữ liệu giả. HTTPS, cookie và
+header bảo mật trên bản triển khai công khai cần được kiểm tra tại môi trường đó.
+
+## Bằng chứng Goal 5
+
+Chạy `RUN_POSTGRES_TESTS=1 PAYMENT_MODE=simulated LOG_LEVEL=silent npm run test:coverage`
+trên một container PostgreSQL 17 tạm, qua cổng loopback riêng. Hai database Core và
+Payment được migrate, Core được seed, và cả tám nhóm tích hợp PostgreSQL đều đạt.
+Vitest đạt **570/570 ca trong 50 file**. Ngưỡng CI cho Core là **60% coverage dòng**.
+Kết quả chi tiết nằm trong `coverage/index.html` và `coverage/lcov.info`.
+
+Playwright Chromium đạt 12/12 ca Admin và 7/7 ca khách hàng trong hai lượt chạy
+cục bộ, mỗi lượt dùng database riêng trên PostgreSQL của Compose.
+`npm run test:bank` đạt 2/2 file và `npm run test:payments` đạt 1/1 file.
+
+### Số ca theo module Core
+
+Bảng đếm các ca đặt tên trong Vitest theo module chính, gồm unit, router,
+hợp đồng và tích hợp PGlite. Tám nhóm PostgreSQL chạy riêng và nằm ngoài bảng.
+
+| Module | Ca đạt | Bộ kiểm thử trong `services/core/tests` |
+| --- | ---: | --- |
+| Auditoriums | 25 | `auditoriums.test.ts` |
+| Auth | 54 | `auth.test.ts`, `auth.tokens.test.ts` |
+| Bookings | 25 | `booking-schemas.test.ts`, `payment-coordination.test.ts` |
+| Chat | 8 | `chat.test.ts` |
+| Cinemas | 21 | `cinemas.test.ts` |
+| Combos | 8 | `combos.test.ts` |
+| Genres | 17 | `genres.test.ts` |
+| Movies | 85 | `movies.test.ts`, `movies.write.test.ts`, `movies.openapi.test.ts`, `movie-schedule-filters.test.ts` |
+| Notifications | 10 | `notification-outbox.test.mjs` |
+| Reports | 11 | Nhóm analytics trong `operations.test.ts` |
+| Seat prices | 14 | `seat-prices.test.ts` |
+| Seats | 29 | `seats.test.ts` |
+| Showtimes | 8 | `showtimes.test.ts` |
+| Tickets | 8 | Nhóm check-in và roster trong `operations.test.ts` |
+| Users | 16 | `users.test.ts` |
+
+### Thành công và lỗi ở các API nghiệp vụ chính
+
+| Luồng | Kết quả thành công và phản hồi lỗi đại diện | Bộ kiểm thử |
+| --- | --- | --- |
+| Đăng ký và phiên đăng nhập | Đăng ký, đăng nhập, làm mới, đăng xuất, xác thực email và đổi hoặc khôi phục mật khẩu. Sai dữ liệu, thiếu xác thực hoặc sai origin trả 401, 403 hoặc 422. | `auth.test.ts`, `auth.tokens.test.ts` |
+| Thiết lập rạp, phim và giá | Danh sách, chi tiết và thao tác ghi cho rạp, phòng, sơ đồ ghế, thể loại, phim, combo và bảng giá. ID hoặc lựa chọn sai, thiếu quyền và xung đột dữ liệu có ca lỗi riêng. Giá ghế công khai không yêu cầu đầu vào, nên ca lỗi mô phỏng lỗi kho dữ liệu và xác minh phản hồi 500 đã được chuẩn hóa. | Các bộ catalog trong bảng trên |
+| Vận hành suất chiếu | Xem danh sách, chi tiết và ghế, tạo nháp, sửa lịch, đổi trạng thái. Có ca từ chối lịch trùng, thao tác ngoài rạp được phân công, tham số sai và hủy suất còn giao dịch hoạt động. | `showtimes.test.ts`, `payment-coordination.test.ts` |
+| Đặt và thanh toán vé | Giữ, nhả ghế, tạo đơn, khởi tạo thanh toán, tra cứu, đọc lịch sử và hủy. Có ca thiếu phiên đặt hoặc khóa tạo đơn, xung đột ghế, tài khoản ngoài đơn và trạng thái không cho phép hủy. | `customer-bookings.postgres.integration.ts`, `payment-coordination.test.ts` |
+| Quản lý đặt vé, người dùng và chính sách | Xem danh sách, chi tiết, hủy đơn, lưu chính sách, đổi vai trò, khóa và mở khóa. Có ca manager ngoài phạm vi, thiếu quyền, không tìm thấy hồ sơ hoặc chính sách không hợp lệ. | `local-operations.postgres.integration.ts`, `booking-policy.postgres.integration.ts`, `users.test.ts` |
+| Check-in, danh sách khán giả và báo cáo | Quét vé đã thanh toán, đọc lại kết quả soát, xem roster và đối soát báo cáo. Có ca thiếu quyền, khác rạp, vé chưa thanh toán, khoảng ngày và phân trang sai. | `operations.test.ts`, `analytics.postgres.integration.ts` |
+| Dịch vụ phụ trợ | Chat khôi phục hội thoại và trả lời với dữ liệu công khai, từ chối phiên hoặc dữ liệu sai. Payment và Notification kiểm tra phản hồi thành công và từ chối yêu cầu thiếu quyền hoặc dữ liệu không hợp lệ bằng dịch vụ thử. | `chat.test.ts`, `services/payment/tests`, `services/notification/tests` |

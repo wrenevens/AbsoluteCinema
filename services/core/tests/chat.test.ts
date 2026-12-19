@@ -94,6 +94,31 @@ describe('customer chat', () => {
     expect(result).toEqual({ messages: turns, omittedWords: 1601 });
   });
 
+  it('keeps all turns in the history budget for a short conversation', () => {
+    expect(historyContext(turns)).toEqual({ messages: turns, omittedWords: 0 });
+  });
+
+  it('requires authentication before loading history', async () => {
+    const { app, active } = fixture();
+    await request(app)
+      .post('/api/v1/chat/history')
+      .send({ history: sealHistory(key, user, turns).history })
+      .expect(401);
+    expect(active).not.toHaveBeenCalled();
+  });
+
+  it('rejects a blank message before contacting the chat provider', async () => {
+    const { app } = fixture();
+    const fetch = vi.fn();
+    vi.stubGlobal('fetch', fetch);
+    await request(app)
+      .post('/api/v1/chat/messages')
+      .set('Authorization', 'Bearer customer')
+      .send({ message: ' ' })
+      .expect(400);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it('checks auth before upstream calls and returns null for a different active login', async () => {
     const { app, active, db } = fixture();
     const fetch = vi.fn();

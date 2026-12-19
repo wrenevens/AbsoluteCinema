@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router';
 import { adminApi } from '@/admin/api';
 import { useAdminCatalog } from '@/admin/api/catalog-context';
 import { refreshCatalog } from '@/admin/api/catalog-queries';

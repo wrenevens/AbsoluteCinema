@@ -1,6 +1,6 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import { moviePath } from '../features/movies/queries';
 import type { Movie } from '../types';
 import { FeaturedMoviesBackdrop } from './FeaturedMoviesBackdrop';

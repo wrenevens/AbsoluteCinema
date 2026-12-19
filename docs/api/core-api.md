@@ -1,17 +1,15 @@
-# Core Service API — Basic CRUD Contracts
+# Core Service API
 
 | Property | Value |
 |---|---|
 | Service | Core (`@cinema/core`) |
 | Base URL | `http://localhost:3000/api/v1` |
 | Specification | [OpenAPI 3.1 for all Core endpoints](../../services/core/openai.yaml), generated from Zod |
-| Status | **Frozen baseline; showtime/booking/payment deferred** |
 | Prerequisite | [conventions.md](./conventions.md) — all shared rules apply |
 | Schema reference | [core.dbml](../database/core.dbml), [core_layout_constraints.sql](../database/core_layout_constraints.sql) |
 
-This document records the original CRUD baseline. The generated OpenAPI contract
-and `/api-docs` cover the current Core routes, including showtimes, bookings,
-check-in and reports.
+This guide describes Core workflows and endpoint behavior. The generated OpenAPI
+contract and `/api-docs` define the current request and response schemas.
 
 ---
 
@@ -27,10 +25,10 @@ check-in and reports.
 | Seat pricing | READY | Yes |
 | Combo | READY | Yes |
 | Authentication / authorization | READY | Yes (§9) |
-| Showtime | Reads and scheduling implemented (draft) | See section 6.8 |
-| Booking | Hold, checkout, lookup, history and cancellation implemented (draft) | See section 6.10 |
-| Payment | ON WORKING | [payment-api.md](./payment-api.md) |
-| Notification | Not started | [notification-api.md](./notification-api.md) |
+| Showtime | Public schedule, scheduling, status changes and cancellation with no active bookings | See section 6.8 |
+| Booking | Seat holds, checkout, lookup, history and cancellation | See section 6.10 |
+| Payment | Local simulator and AP Bank integration with reconciliation | [payment-api.md](./payment-api.md) |
+| Notification | Transactional email via the Core outbox and Notification service | [notification-api.md](./notification-api.md) |
 
 Authority rule: **DBML is the design reference; Knex migrations are the executable
 source of truth.** If an endpoint here disagrees with a migration, stop and fix the
@@ -409,8 +407,12 @@ to advance `draft -> scheduled -> on_sale -> started -> completed`. Managers
 are scoped to their assigned cinema. Create and edit accept `auditoriumId`,
 `movieId`, `startsAt`, `endsAt` and `format`. The status request accepts
 `{ "status": "..." }`. Room overlap returns `409 SHOWTIME_OVERLAP`; opening
-sales requires a future start and an active seat priced for the showtime format. Repeating the current status
-is idempotent. Cancellation with booking/refund effects is deferred.
+sales requires a future start and an active seat priced for the showtime format.
+Repeating the current status is idempotent. A draft, scheduled, or on-sale
+showtime can move to `cancelled` while its lifecycle has yet to reach `started`.
+Cancellation releases seat holds. Core returns `409 SHOWTIME_HAS_ACTIVE_BOOKINGS`
+while any order is pending, paid, or checked in, including a pending payment
+awaiting reconciliation. Bulk booking cancellation and refunds are deferred.
 
 ### 6.9 Ticket check-in (implemented draft)
 
@@ -582,13 +584,8 @@ responses are sent with `Cache-Control: no-store`.
 
 ## 10. Deferred contracts
 
-These endpoints are **not** part of the frozen contract and are not implemented in this merge:
-
-| Area | Marker | Reason |
-|---|---|---|
-| Showtime cancellation and refund effects | `[ONWORKING WITH THE .dbml, NEED UPDATE SOON]` | Cancellation and refund rules unsettled. |
-| HMAC payment webhooks and service JWT | Draft | The simulator uses synchronous confirmation. See [payment-api.md](./payment-api.md). |
-| Notification delivery | Draft | See [notification-api.md](./notification-api.md). |
+Showtime cancellation with active bookings needs bulk cancellation and refund
+rules. The current API returns `409 SHOWTIME_HAS_ACTIVE_BOOKINGS` in that case.
 
 ---
 

@@ -243,28 +243,11 @@ const routeMeta = [
     title: 'Chỉnh sửa combo',
     group: 'Vận hành',
   },
-  {
-    pattern: /^\/admin\/concessions\/create\/?$/,
-    title: 'Thêm sản phẩm',
-    group: 'Vận hành',
-  },
-  {
-    pattern: /^\/admin\/concessions\/[^/]+\/edit\/?$/,
-    title: 'Chỉnh sửa sản phẩm',
-    group: 'Vận hành',
-  },
   { pattern: /^\/admin\/pricing\/?$/, title: 'Bảng giá vé', group: 'Kinh doanh' },
   { pattern: /^\/admin\/pricing\/create\/?$/, title: 'Thêm bảng giá', group: 'Kinh doanh' },
   {
     pattern: /^\/admin\/pricing\/[^/]+\/edit\/?$/,
     title: 'Chỉnh sửa bảng giá',
-    group: 'Kinh doanh',
-  },
-  { pattern: /^\/admin\/surcharges\/?$/, title: 'Phụ thu', group: 'Kinh doanh' },
-  { pattern: /^\/admin\/surcharges\/create\/?$/, title: 'Thêm phụ thu', group: 'Kinh doanh' },
-  {
-    pattern: /^\/admin\/surcharges\/[^/]+\/edit\/?$/,
-    title: 'Chỉnh sửa phụ thu',
     group: 'Kinh doanh',
   },
   {
@@ -292,7 +275,6 @@ const routeMeta = [
     group: 'Người dùng',
   },
   { pattern: /^\/admin\/permissions\/?$/, title: 'Phân quyền', group: 'Người dùng' },
-  { pattern: /^\/admin\/audit-logs\/?$/, title: 'Nhật ký hoạt động', group: 'Hệ thống' },
   { pattern: /^\/admin\/settings\/?$/, title: 'Chính sách hủy vé', group: 'Hệ thống' },
 ];
 

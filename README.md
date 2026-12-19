@@ -11,7 +11,7 @@ and SMTP delivery of QR tickets via Notification.
 
 ## 1. Quick start
 
-Requirements: Node.js **≥22**, npm, Docker with Compose.
+Requirements: Node.js **≥22.22.0**, npm, Docker with Compose.
 
 ```bash
 cp -n .env.example .env      # use Copy-Item on PowerShell if .env does not already exist
@@ -103,9 +103,9 @@ docs/
     core_layout_constraints.sql  Seat layout SQL (ported into a Knex migration)
   api/
     conventions.md             Shared REST standard (auth, errors, pagination, ...)
-    core-api.md                Frozen Core CRUD contracts  <-- implement against this
-    payment-api.md             Draft, not frozen
-    notification-api.md        Draft, not frozen
+    core-api.md                Core workflows and API reference
+    payment-api.md             Payment integration and callbacks
+    notification-api.md        Transactional email integration
 services/
   core/    knexfile.js, migrations/, seeds/, src/*.ts, tests/, openai.yaml
   payment/ knexfile.js, migrations/, seeds/, src/*.ts, tests/, openai.yaml
@@ -122,6 +122,10 @@ eslint.config.js               ESLint 10 flat config (JS + TypeScript)
 Service `src/` is **TypeScript** and runs through `tsx`. `knexfile.js`, migrations
 and seeds stay JavaScript on purpose: the Knex CLI runs them directly with no
 loader, and there is little to gain from typing SQL migration files.
+
+See the service guides for API endpoints, database ownership, and tests.
+[Core](services/core/README.md) · [Payment](services/payment/README.md) ·
+[Notification](services/notification/README.md)
 
 ---
 

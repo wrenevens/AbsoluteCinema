@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useLocation, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router';
 import { AuthPage } from '../components/AuthPage';
 import { ResendVerificationForm } from '../components/ResendVerificationForm';
 import {

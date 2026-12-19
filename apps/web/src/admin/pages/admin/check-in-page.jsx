@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import { request } from '@/admin/api/http-client';
 import { cinemaShowtimes } from '@/admin/api/showtime-queries';
 import { useAdminCatalog } from '@/admin/api/catalog-context';

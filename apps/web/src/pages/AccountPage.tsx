@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { Link, Navigate } from 'react-router-dom';
+import { Link, Navigate } from 'react-router';
 import { AccountDetails } from '../components/AccountDetails';
 import { AccountActions } from '../components/AccountActions';
 import { CatalogStatus } from '../components/CatalogStatus';

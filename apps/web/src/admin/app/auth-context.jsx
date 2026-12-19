@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react';
-import { useParams } from 'react-router-dom';
+import { useParams } from 'react-router';
 import { ROLE_DESCRIPTIONS, ROLE_LABELS, ROLE_PERMISSIONS } from '@/admin/app/permissions';
 import { ErrorPage } from '@/pages/ErrorPage';
 

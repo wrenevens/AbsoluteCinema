@@ -38,11 +38,19 @@ tags:
   - name: Genres
     description: Genre catalog CRUD operations
   - name: Combos
+    description: Concession combo catalog
   - name: Showtimes
+    description: Screening schedules, status changes and seat availability
   - name: Service
+    description: Liveness and database readiness
   - name: Bookings
+    description: Seat holds, checkout, ticket lookup and operational booking management
+  - name: Booking Policy
+    description: System cancellation and refund policy
   - name: Reports
+    description: Cinema revenue, ticket and occupancy analytics
   - name: Movies
+    description: Movie catalog, title suggestions and scheduled movie filters
 paths:
   /chat/history:
     post:
@@ -143,6 +151,7 @@ paths:
               required:
                 - history
               additionalProperties: false
+      operationId: post_chat_history
   /chat/messages:
     post:
       tags:
@@ -287,6 +296,7 @@ paths:
               required:
                 - message
               additionalProperties: false
+      operationId: post_chat_messages
   /health:
     get:
       tags:
@@ -329,6 +339,7 @@ paths:
                   - data
                   - meta
                 additionalProperties: false
+      operationId: get_health
   /ready:
     get:
       tags:
@@ -377,6 +388,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+      operationId: get_ready
   /reports/analytics:
     get:
       tags:
@@ -683,6 +695,7 @@ paths:
           required: false
           name: limit
           in: query
+      operationId: get_reports_analytics
   /admin/bookings:
     get:
       tags:
@@ -783,6 +796,7 @@ paths:
           required: false
           name: code
           in: query
+      operationId: get_admin_bookings
   /admin/bookings/{bookingId}:
     get:
       tags:
@@ -889,6 +903,15 @@ paths:
                             - quantity
                             - unitPrice
                           additionalProperties: false
+                      cancelUntil:
+                        type:
+                          - string
+                          - 'null'
+                        format: date-time
+                        description: Exclusive cancellation deadline when eligible.
+                      cancellationPending:
+                        type: boolean
+                        description: Cancellation is awaiting payment reconciliation.
                     required:
                       - bookingId
                       - bookingCode
@@ -906,6 +929,8 @@ paths:
                       - refundAmount
                       - refundedAt
                       - combos
+                      - cancelUntil
+                      - cancellationPending
                     additionalProperties: false
                   meta:
                     type: 'null'
@@ -945,6 +970,7 @@ paths:
           required: true
           name: bookingId
           in: path
+      operationId: get_admin_bookings_by_bookingId
   /admin/bookings/{bookingId}/cancel:
     post:
       tags:
@@ -954,7 +980,7 @@ paths:
         - bearerAuth: []
       responses:
         '200':
-          description: Booking cancelled or already cancelled
+          description: Booking cancelled, already cancelled, or awaiting payment reconciliation
           content:
             application/json:
               schema:
@@ -1003,6 +1029,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Payment reconciliation is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
       parameters:
         - schema:
             type: string
@@ -1010,6 +1042,7 @@ paths:
           required: true
           name: bookingId
           in: path
+      operationId: post_admin_bookings_by_bookingId_cancel
   /cinemas/{cinemaId}/showtimes/{showtimeId}/attendees:
     get:
       tags:
@@ -1134,6 +1167,7 @@ paths:
           required: false
           name: limit
           in: query
+      operationId: get_cinemas_by_cinemaId_showtimes_by_showtimeId_attendees
   /admin/booking-policy:
     get:
       tags:
@@ -1182,6 +1216,7 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+      operationId: get_admin_booking_policy
     put:
       tags:
         - Booking Policy
@@ -1253,6 +1288,7 @@ paths:
                 - cancellationCutoffMinutes
                 - refundPercent
               additionalProperties: false
+      operationId: put_admin_booking_policy
   /showtimes/{showtimeId}/hold:
     put:
       tags:
@@ -1340,6 +1376,7 @@ paths:
               required:
                 - seatIds
               additionalProperties: false
+      operationId: put_showtimes_by_showtimeId_hold
     delete:
       tags:
         - Bookings
@@ -1371,6 +1408,7 @@ paths:
           $ref: '#/components/responses/NotFound'
         '429':
           $ref: '#/components/responses/TooManyRequests'
+      operationId: delete_showtimes_by_showtimeId_hold
   /bookings:
     post:
       tags:
@@ -1500,6 +1538,7 @@ paths:
                 - contactName
                 - contactEmail
               additionalProperties: false
+      operationId: post_bookings
   /bookings/lookup:
     post:
       tags:
@@ -1556,6 +1595,7 @@ paths:
                 - contactEmail
                 - contactPhone
               additionalProperties: false
+      operationId: post_bookings_lookup
   /bookings/lookup/cancel:
     post:
       tags:
@@ -1614,6 +1654,7 @@ paths:
                 - contactEmail
                 - contactPhone
               additionalProperties: false
+      operationId: post_bookings_lookup_cancel
   /bookings/{bookingId}:
     get:
       tags:
@@ -1662,6 +1703,7 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+      operationId: get_bookings_by_bookingId
   /bookings/{bookingId}/cancel:
     post:
       tags:
@@ -1716,6 +1758,7 @@ paths:
           $ref: '#/components/responses/UnprocessableContent'
         '429':
           $ref: '#/components/responses/TooManyRequests'
+      operationId: post_bookings_by_bookingId_cancel
   /bookings/{bookingId}/payment:
     post:
       tags:
@@ -1851,6 +1894,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+      operationId: post_bookings_by_bookingId_payment
   /me/bookings:
     get:
       tags:
@@ -2036,6 +2080,7 @@ paths:
           required: false
           name: limit
           in: query
+      operationId: get_me_bookings
   /webhooks/payment-provider:
     post:
       tags:
@@ -2417,6 +2462,7 @@ paths:
                     - version
                     - eventType
                     - data
+      operationId: post_webhooks_payment_provider
   /cinemas/{cinemaId}/showtimes/{showtimeId}/check-in:
     post:
       tags:
@@ -2505,6 +2551,7 @@ paths:
               required:
                 - qrToken
               additionalProperties: false
+      operationId: post_cinemas_by_cinemaId_showtimes_by_showtimeId_check_in
   /cinemas/{cinemaId}/showtimes:
     get:
       tags:
@@ -2566,6 +2613,7 @@ paths:
           required: false
           name: limit
           in: query
+      operationId: get_cinemas_by_cinemaId_showtimes
     post:
       tags:
         - Showtimes
@@ -2645,6 +2693,7 @@ paths:
                 - endsAt
                 - format
               additionalProperties: false
+      operationId: post_cinemas_by_cinemaId_showtimes
   /cinemas/{cinemaId}/showtimes/{showtimeId}:
     put:
       tags:
@@ -2731,12 +2780,13 @@ paths:
                 - endsAt
                 - format
               additionalProperties: false
+      operationId: put_cinemas_by_cinemaId_showtimes_by_showtimeId
   /cinemas/{cinemaId}/showtimes/{showtimeId}/status:
     patch:
       tags:
         - Showtimes
-      summary: Advance a showtime status
-      description: Requires an admin or a manager assigned to this cinema.
+      summary: Advance or cancel a showtime
+      description: Requires an admin or a manager assigned to this cinema. Cancellation is available before the screening starts for draft, scheduled, and on-sale showtimes with no active bookings. Existing seat holds are released.
       security:
         - bearerAuth: []
       responses:
@@ -2799,11 +2849,14 @@ paths:
                     - on_sale
                     - started
                     - completed
+                    - cancelled
               required:
                 - status
               additionalProperties: false
+      operationId: patch_cinemas_by_cinemaId_showtimes_by_showtimeId_status
   /combos:
     get:
+      security: []
       tags:
         - Combos
       summary: List active combos
@@ -2873,6 +2926,7 @@ paths:
           required: false
           name: sortOrder
           in: query
+      operationId: get_combos
     post:
       tags:
         - Combos
@@ -2934,6 +2988,7 @@ paths:
                 - name
                 - price
               additionalProperties: false
+      operationId: post_combos
   /combos/{comboId}:
     patch:
       tags:
@@ -3004,6 +3059,7 @@ paths:
                     - 'null'
                   maxLength: 2048
               additionalProperties: false
+      operationId: patch_combos_by_comboId
     delete:
       tags:
         - Combos
@@ -3028,8 +3084,10 @@ paths:
           required: true
           name: comboId
           in: path
+      operationId: delete_combos_by_comboId
   /showtimes:
     get:
+      security: []
       tags:
         - Showtimes
       summary: List future showtimes on sale or read a single date's history
@@ -3132,21 +3190,6 @@ paths:
           $ref: '#/components/responses/BadRequest'
       parameters:
         - schema:
-            type: integer
-            minimum: 1
-            default: 1
-          required: false
-          name: page
-          in: query
-        - schema:
-            type: integer
-            minimum: 1
-            maximum: 100
-            default: 20
-          required: false
-          name: limit
-          in: query
-        - schema:
             type: string
             format: uuid
           required: false
@@ -3154,9 +3197,10 @@ paths:
           in: query
         - schema:
             type: string
-            format: uuid
+            minLength: 1
+            maxLength: 100
           required: false
-          name: movieId
+          name: city
           in: query
         - schema:
             type: string
@@ -3181,12 +3225,6 @@ paths:
           in: query
         - schema:
             type: string
-            format: date
-          required: false
-          name: historyDate
-          in: query
-        - schema:
-            type: string
             pattern: ^([01]\d|2[0-3]):[0-5]\d$
           required: false
           name: timeFrom
@@ -3197,8 +3235,37 @@ paths:
           required: false
           name: timeTo
           in: query
+        - schema:
+            type: integer
+            minimum: 1
+            default: 1
+          required: false
+          name: page
+          in: query
+        - schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+          required: false
+          name: limit
+          in: query
+        - schema:
+            type: string
+            format: uuid
+          required: false
+          name: movieId
+          in: query
+        - schema:
+            type: string
+            format: date
+          required: false
+          name: historyDate
+          in: query
+      operationId: get_showtimes
   /showtimes/{showtimeId}:
     get:
+      security: []
       tags:
         - Showtimes
       summary: Read a future showtime on sale
@@ -3305,8 +3372,12 @@ paths:
           required: true
           name: showtimeId
           in: path
+      operationId: get_showtimes_by_showtimeId
   /showtimes/{showtimeId}/seats:
     get:
+      security:
+        - {}
+        - bearerAuth: []
       tags:
         - Showtimes
       summary: Read seat availability for a future showtime on sale
@@ -3468,8 +3539,10 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '404':
           $ref: '#/components/responses/NotFound'
+      operationId: get_showtimes_by_showtimeId_seats
   /cinemas:
     get:
+      security: []
       tags:
         - Cinemas
       summary: List cinemas
@@ -3565,6 +3638,7 @@ paths:
                 additionalProperties: false
         '400':
           $ref: '#/components/responses/BadRequest'
+      operationId: get_cinemas
     post:
       tags:
         - Cinemas
@@ -3639,8 +3713,10 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '422':
           $ref: '#/components/responses/UnprocessableContent'
+      operationId: post_cinemas
   /cinemas/{cinemaId}:
     get:
+      security: []
       tags:
         - Cinemas
       summary: Get a cinema by ID
@@ -3676,6 +3752,7 @@ paths:
           required: true
           name: cinemaId
           in: path
+      operationId: get_cinemas_by_cinemaId
     patch:
       tags:
         - Cinemas
@@ -3749,6 +3826,7 @@ paths:
           required: true
           name: cinemaId
           in: path
+      operationId: patch_cinemas_by_cinemaId
     delete:
       tags:
         - Cinemas
@@ -3787,8 +3865,10 @@ paths:
           required: true
           name: cinemaId
           in: path
+      operationId: delete_cinemas_by_cinemaId
   /cinemas/{cinemaId}/auditoriums:
     get:
+      security: []
       tags:
         - Auditoriums
       summary: List auditoriums in a cinema
@@ -3859,6 +3939,7 @@ paths:
           required: false
           name: sortOrder
           in: query
+      operationId: get_cinemas_by_cinemaId_auditoriums
     post:
       tags:
         - Auditoriums
@@ -3950,8 +4031,10 @@ paths:
           required: true
           name: cinemaId
           in: path
+      operationId: post_cinemas_by_cinemaId_auditoriums
   /auditoriums/{auditoriumId}:
     get:
+      security: []
       tags:
         - Auditoriums
       summary: Get an auditorium by ID
@@ -3987,6 +4070,7 @@ paths:
           required: true
           name: auditoriumId
           in: path
+      operationId: get_auditoriums_by_auditoriumId
     patch:
       tags:
         - Auditoriums
@@ -4081,6 +4165,7 @@ paths:
           required: true
           name: auditoriumId
           in: path
+      operationId: patch_auditoriums_by_auditoriumId
     delete:
       tags:
         - Auditoriums
@@ -4119,8 +4204,10 @@ paths:
           required: true
           name: auditoriumId
           in: path
+      operationId: delete_auditoriums_by_auditoriumId
   /auditoriums/{auditoriumId}/seats:
     get:
+      security: []
       tags:
         - Seats
       summary: List seats in an auditorium
@@ -4213,6 +4300,7 @@ paths:
           required: false
           name: sortOrder
           in: query
+      operationId: get_auditoriums_by_auditoriumId_seats
     post:
       tags:
         - Seats
@@ -4318,8 +4406,10 @@ paths:
           required: true
           name: auditoriumId
           in: path
+      operationId: post_auditoriums_by_auditoriumId_seats
   /auditoriums/{auditoriumId}/seats/layout:
     get:
+      security: []
       tags:
         - Seats
       summary: Get the complete seat layout
@@ -4378,6 +4468,7 @@ paths:
           required: true
           name: auditoriumId
           in: path
+      operationId: get_auditoriums_by_auditoriumId_seats_layout
     put:
       tags:
         - Seats
@@ -4530,6 +4621,7 @@ paths:
           required: true
           name: auditoriumId
           in: path
+      operationId: put_auditoriums_by_auditoriumId_seats_layout
   /seats/{seatId}:
     patch:
       tags:
@@ -4625,6 +4717,7 @@ paths:
           required: true
           name: seatId
           in: path
+      operationId: patch_seats_by_seatId
     delete:
       tags:
         - Seats
@@ -4663,8 +4756,10 @@ paths:
           required: true
           name: seatId
           in: path
+      operationId: delete_seats_by_seatId
   /seat-prices:
     get:
+      security: []
       tags:
         - Seat Prices
       summary: List seat prices
@@ -4705,8 +4800,10 @@ paths:
                   - data
                   - meta
                 additionalProperties: false
+      operationId: get_seat_prices
   /seat-prices/{format}/{seatType}:
     get:
+      security: []
       tags:
         - Seat Prices
       summary: Get the price for a format and seat type
@@ -4754,6 +4851,7 @@ paths:
           required: true
           name: seatType
           in: path
+      operationId: get_seat_prices_by_format_by_seatType
     put:
       tags:
         - Seat Prices
@@ -4823,8 +4921,10 @@ paths:
           required: true
           name: seatType
           in: path
+      operationId: put_seat_prices_by_format_by_seatType
   /genres:
     get:
+      security: []
       tags:
         - Genres
       summary: List genres
@@ -4908,6 +5008,7 @@ paths:
                 additionalProperties: false
         '400':
           $ref: '#/components/responses/BadRequest'
+      operationId: get_genres
     post:
       tags:
         - Genres
@@ -4972,8 +5073,10 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/UnprocessableContent'
+      operationId: post_genres
   /genres/{genreId}:
     get:
+      security: []
       tags:
         - Genres
       summary: Get a genre by ID
@@ -5009,6 +5112,7 @@ paths:
           required: true
           name: genreId
           in: path
+      operationId: get_genres_by_genreId
     patch:
       tags:
         - Genres
@@ -5071,6 +5175,7 @@ paths:
           required: true
           name: genreId
           in: path
+      operationId: patch_genres_by_genreId
     delete:
       tags:
         - Genres
@@ -5109,8 +5214,10 @@ paths:
           required: true
           name: genreId
           in: path
+      operationId: delete_genres_by_genreId
   /auth/register:
     post:
+      security: []
       tags:
         - Auth
       summary: Register a customer account
@@ -5203,8 +5310,10 @@ paths:
           $ref: '#/components/responses/UnprocessableContent'
         '429':
           $ref: '#/components/responses/TooManyRequests'
+      operationId: post_auth_register
   /auth/login:
     post:
+      security: []
       tags:
         - Auth
       summary: Log in with email and password
@@ -5247,6 +5356,7 @@ paths:
                 success: true
                 data:
                   accessToken: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
+                  sessionId: 00000000-0000-4000-8000-000000000001
                   tokenType: Bearer
                   expiresIn: 900
                 meta: null
@@ -5302,6 +5412,7 @@ paths:
           $ref: '#/components/responses/UnprocessableContent'
         '429':
           $ref: '#/components/responses/TooManyRequests'
+      operationId: post_auth_login
   /auth/refresh:
     post:
       tags:
@@ -5374,6 +5485,7 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '429':
           $ref: '#/components/responses/TooManyRequests'
+      operationId: post_auth_refresh
   /auth/logout:
     post:
       tags:
@@ -5397,8 +5509,10 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+      operationId: post_auth_logout
   /auth/verify-email:
     post:
+      security: []
       tags:
         - Auth
       summary: Verify an email address
@@ -5452,8 +5566,10 @@ paths:
               required:
                 - token
               additionalProperties: false
+      operationId: post_auth_verify_email
   /auth/resend-verification:
     post:
+      security: []
       tags:
         - Auth
       summary: Resend the verification email
@@ -5496,8 +5612,10 @@ paths:
               required:
                 - email
               additionalProperties: false
+      operationId: post_auth_resend_verification
   /auth/forgot-password:
     post:
+      security: []
       tags:
         - Auth
       summary: Request a password reset email
@@ -5540,8 +5658,10 @@ paths:
               required:
                 - email
               additionalProperties: false
+      operationId: post_auth_forgot_password
   /auth/reset-password:
     post:
+      security: []
       tags:
         - Auth
       summary: Reset the password with an emailed token
@@ -5574,6 +5694,7 @@ paths:
                 - token
                 - newPassword
               additionalProperties: false
+      operationId: post_auth_reset_password
   /auth/change-password:
     post:
       tags:
@@ -5613,6 +5734,7 @@ paths:
                 - currentPassword
                 - newPassword
               additionalProperties: false
+      operationId: post_auth_change_password
   /auth/me:
     get:
       tags:
@@ -5691,6 +5813,7 @@ paths:
                 additionalProperties: false
         '401':
           $ref: '#/components/responses/Unauthorized'
+      operationId: get_auth_me
   /users:
     get:
       tags:
@@ -5785,6 +5908,7 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+      operationId: get_users
   /users/{userId}:
     get:
       tags:
@@ -5828,6 +5952,7 @@ paths:
           required: true
           name: userId
           in: path
+      operationId: get_users_by_userId
   /users/{userId}/role:
     put:
       tags:
@@ -5902,6 +6027,7 @@ paths:
           required: true
           name: userId
           in: path
+      operationId: put_users_by_userId_role
   /users/{userId}/lock:
     post:
       tags:
@@ -5946,6 +6072,7 @@ paths:
           required: true
           name: userId
           in: path
+      operationId: post_users_by_userId_lock
   /users/{userId}/unlock:
     post:
       tags:
@@ -5989,14 +6116,62 @@ paths:
           required: true
           name: userId
           in: path
+      operationId: post_users_by_userId_unlock
   /movies:
     get:
+      operationId: get_movies
       tags:
         - Movies
       summary: List movies
-      description: Returns a paginated list of movies. Defaults to newest first, with ties ordered by id. Unknown query parameters are rejected.
+      description: Returns a paginated list of movies. Schedule filters match the same future on-sale showtime, with date and time bounds in Asia/Ho_Chi_Minh. Defaults to newest first, with ties ordered by id. Unknown query parameters are rejected.
       security: []
       parameters:
+        - schema:
+            type: string
+            format: uuid
+          required: false
+          name: cinemaId
+          in: query
+        - schema:
+            type: string
+            minLength: 1
+            maxLength: 100
+          required: false
+          name: city
+          in: query
+        - schema:
+            type: string
+            enum:
+              - 2D
+              - 3D
+              - IMAX
+          required: false
+          name: format
+          in: query
+        - schema:
+            type: string
+            format: date
+          required: false
+          name: from
+          in: query
+        - schema:
+            type: string
+            format: date
+          required: false
+          name: to
+          in: query
+        - schema:
+            type: string
+            pattern: ^([01]\d|2[0-3]):[0-5]\d$
+          required: false
+          name: timeFrom
+          in: query
+        - schema:
+            type: string
+            pattern: ^([01]\d|2[0-3]):[0-5]\d$
+          required: false
+          name: timeTo
+          in: query
         - schema:
             type: integer
             minimum: 1
@@ -6076,6 +6251,7 @@ paths:
         '400':
           $ref: '#/components/responses/BadRequest'
     post:
+      operationId: post_movies
       tags:
         - Movies
       summary: Create a movie
@@ -6186,6 +6362,7 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
   /movies/suggest:
     get:
+      operationId: get_movies_suggest
       tags:
         - Movies
       summary: Suggest movies by title or similar spelling
@@ -6220,6 +6397,7 @@ paths:
           $ref: '#/components/responses/BadRequest'
   /movies/{movieId}:
     get:
+      operationId: get_movies_by_movieId
       tags:
         - Movies
       summary: Get a movie by ID
@@ -6243,6 +6421,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
     patch:
+      operationId: patch_movies_by_movieId
       tags:
         - Movies
       summary: Update a movie
@@ -6352,6 +6531,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
     delete:
+      operationId: delete_movies_by_movieId
       tags:
         - Movies
       summary: Delete a movie

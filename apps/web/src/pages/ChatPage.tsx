@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import { ChatMarkdown } from '../components/ChatMarkdown';
 import { customerChatApi, type ChatTurn } from '../customer/api/chat';
 import {

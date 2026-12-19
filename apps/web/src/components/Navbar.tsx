@@ -1,6 +1,6 @@
 import { Menu } from 'lucide-react';
 import { useRef } from 'react';
-import { Link, NavLink, useLocation } from 'react-router-dom';
+import { Link, NavLink, useLocation } from 'react-router';
 import { AvatarMenu } from './AvatarMenu';
 import { MovieSearch } from './MovieSearch';
 

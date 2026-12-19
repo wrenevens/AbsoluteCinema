@@ -34,7 +34,7 @@ function DialogOverlay({ className, ...props }) {
   );
 }
 
-function DialogContent({ className, children, showCloseButton = true, ...props }) {
+function DialogContent({ className = '', children, showCloseButton = true, ...props }) {
   return (
     <DialogPortal data-slot="dialog-portal">
       <DialogOverlay />
@@ -61,7 +61,7 @@ function DialogContent({ className, children, showCloseButton = true, ...props }
   );
 }
 
-function DialogHeader({ className, ...props }) {
+function DialogHeader({ className = '', ...props }) {
   return (
     <div
       data-slot="dialog-header"
@@ -71,7 +71,7 @@ function DialogHeader({ className, ...props }) {
   );
 }
 
-function DialogFooter({ className, showCloseButton = false, children, ...props }) {
+function DialogFooter({ className = '', showCloseButton = false, children, ...props }) {
   return (
     <div
       data-slot="dialog-footer"
@@ -88,7 +88,7 @@ function DialogFooter({ className, showCloseButton = false, children, ...props }
   );
 }
 
-function DialogTitle({ className, ...props }) {
+function DialogTitle({ className = '', ...props }) {
   return (
     <DialogPrimitive.Title
       data-slot="dialog-title"
@@ -98,7 +98,7 @@ function DialogTitle({ className, ...props }) {
   );
 }
 
-function DialogDescription({ className, ...props }) {
+function DialogDescription({ className = '', ...props }) {
   return (
     <DialogPrimitive.Description
       data-slot="dialog-description"

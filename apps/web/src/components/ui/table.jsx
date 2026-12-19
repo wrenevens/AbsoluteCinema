@@ -2,9 +2,33 @@ import * as React from 'react';
 import { cn } from 'cn';
 
 function Table({ className, ...props }) {
+  const container = React.useRef(null);
+  const table = React.useRef(null);
+  const [canScroll, setCanScroll] = React.useState(false);
+
+  React.useLayoutEffect(() => {
+    const viewport = container.current;
+    const content = table.current;
+    const update = () => setCanScroll(viewport.scrollWidth > viewport.clientWidth);
+    update();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(update);
+    observer.observe(viewport);
+    observer.observe(content);
+    return () => observer.disconnect();
+  }, []);
+
   return (
-    <div data-slot="table-container" className="relative w-full overflow-x-auto">
+    <div
+      ref={container}
+      data-slot="table-container"
+      role={canScroll ? 'region' : undefined}
+      aria-label={canScroll ? 'Cuộn ngang bảng dữ liệu' : undefined}
+      tabIndex={canScroll ? 0 : undefined}
+      className="relative w-full overflow-x-auto focus-visible:outline-offset-[-2px]"
+    >
       <table
+        ref={table}
         data-slot="table"
         className={cn('w-full caption-bottom text-sm', className)}
         {...props}

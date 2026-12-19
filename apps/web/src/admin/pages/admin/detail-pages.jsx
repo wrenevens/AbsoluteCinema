@@ -1,4 +1,4 @@
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router';
 import { useAdminCatalog } from '@/admin/api/catalog-context';
 import { PermissionGate } from '@/admin/app/auth-context';
 import { PERMISSIONS } from '@/admin/app/permissions';

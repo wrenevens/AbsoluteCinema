@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import {
   formatBookingDate,
   movieSeatsPath,
@@ -37,29 +37,28 @@ function ShowtimeOption({
   showMovies: boolean;
   onSelect: () => void;
 }) {
-  const { id, time, endTime, endsNextDay, cinema, format, movieTitle } = slot;
-  const countId = `showtime-seats-${id}`;
+  const { time, endTime, endsNextDay, cinema, format, movieTitle } = slot;
 
   return (
     <button
       className="showtime-option showtime-option--slot"
       type="button"
       aria-pressed={selected}
-      aria-label={`${showMovies && movieTitle ? `${movieTitle}, ` : ''}${time} đến ${endTime}${endsNextDay ? ' ngày hôm sau' : ''}, ${cinema.name}, ${format}`}
-      aria-describedby={countId}
       onClick={onSelect}
     >
       <span>
         {time}–{endTime}
       </span>
       {slot.canSelect === false ? (
-        <span className="showtime-option__seats" id={countId}>
-          Đã qua giờ chiếu
-        </span>
+        <span className="showtime-option__seats">Đã qua giờ chiếu</span>
       ) : (
-        <ShowtimeSeatCount id={countId} slot={slot} preview={preview} />
+        <ShowtimeSeatCount slot={slot} preview={preview} />
       )}
       {showMovies && movieTitle && <span>{movieTitle}</span>}
+      <span className="cinema-sr-only">
+        {endsNextDay ? ' Kết thúc ngày hôm sau' : ''}
+        {`, ${cinema.name}, ${format}`}
+      </span>
     </button>
   );
 }
@@ -76,6 +75,18 @@ export function ShowtimeSelection({
   const { params, dispatch } = useShowtimeSelection();
   const filters = readShowtimeFilters(params);
   const today = todayInCinema();
+  const venues = [
+    ...new Map(
+      calendar.flatMap(({ cinemas }) => cinemas.map(({ cinema }) => [cinema.id, cinema])),
+    ).values(),
+  ];
+  const cities = cinemaCities(venues);
+  const city = cities.includes(filters.city) ? filters.city : '';
+  const cinemasInCity = venues.filter((cinema) => !city || cinema.city.trim() === city);
+  const selectedCinema = cinemasInCity.find(({ id }) => id === filters.cinema);
+  const { format } = filters;
+  const includesCinema = (cinema: BookingShowtime['cinema']) =>
+    (!city || cinema.city.trim() === city) && (!selectedCinema || cinema.id === selectedCinema.id);
   const days = limitShowtimeCalendar(calendar, filters)
     .filter(
       ({ date, cinemas }) => date >= today && cinemas.some(({ showtimes }) => showtimes.length > 0),
@@ -101,7 +112,14 @@ export function ShowtimeSelection({
     day.cinemas.some(({ showtimes }) => showtimes.some(({ id }) => id === requestedId)),
   );
   const requestedDate = params.get('date');
-  const day = days.find(({ date }) => date === requestedDate) ?? restoredDay ?? days[0];
+  const matchingDay = days.find(({ cinemas }) =>
+    cinemas.some(
+      ({ cinema, showtimes }) =>
+        includesCinema(cinema) && showtimes.some((slot) => !format || slot.format === format),
+    ),
+  );
+  const day =
+    days.find(({ date }) => date === requestedDate) ?? restoredDay ?? matchingDay ?? days[0];
   if (!day) {
     return (
       <div className="showtime-selection__filters">
@@ -111,13 +129,8 @@ export function ShowtimeSelection({
     );
   }
   const { date: selectedDate } = day;
-  const cities = cinemaCities(day.cinemas.map(({ cinema }) => cinema));
-  const city = cities.includes(filters.city) ? filters.city : '';
-  const venuesInCity = day.cinemas.filter(({ cinema }) => !city || cinema.city.trim() === city);
-  const selectedCinema = venuesInCity.find(({ cinema }) => cinema.id === filters.cinema)?.cinema;
-  const { format } = filters;
-  const cinemas = venuesInCity
-    .filter(({ cinema }) => !selectedCinema || cinema.id === selectedCinema.id)
+  const cinemas = day.cinemas
+    .filter(({ cinema }) => includesCinema(cinema))
     .map((venue) => ({
       ...venue,
       showtimes: venue.showtimes.filter((slot) => !format || slot.format === format),
@@ -158,13 +171,12 @@ export function ShowtimeSelection({
               key={date}
               className="showtime-date"
               type="button"
-              aria-label={formatBookingDate(date, true)}
               aria-pressed={date === selectedDate}
               onClick={() => {
                 if (date !== selectedDate) choose(date);
               }}
             >
-              <span aria-hidden="true">{weekdays[new Date(date).getUTCDay()]}</span>
+              <span>{weekdays[new Date(date).getUTCDay()]}</span>
               <time dateTime={date}>{formatBookingDate(date, true)}</time>
             </button>
           ))}
@@ -172,7 +184,7 @@ export function ShowtimeSelection({
         <ShowtimeVenueFilters
           cities={cities}
           city={city}
-          cinemas={venuesInCity.map(({ cinema }) => cinema)}
+          cinemas={cinemasInCity}
           cinema={selectedCinema?.id ?? ''}
           format={format}
           onFilter={filterVenues}

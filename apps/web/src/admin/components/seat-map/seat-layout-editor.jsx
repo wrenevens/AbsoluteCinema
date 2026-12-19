@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Group, Layer, Rect, Stage, Text } from 'react-konva';
 import { Check, Trash2 } from 'lucide-react';
 import {
@@ -163,6 +163,7 @@ export function SeatLayoutEditor({
   const canvasRef = useRef(null);
   const menuRef = useRef(null);
   const [availableWidth, setAvailableWidth] = useState(640);
+  const [scrollLeft, setScrollLeft] = useState(0);
   const [hovered, setHovered] = useState(null);
   const [selected, setSelected] = useState(null);
   const [keyboardCell, setKeyboardCell] = useState({ row: 0, column: 0 });
@@ -229,12 +230,19 @@ export function SeatLayoutEditor({
   const handleClick = (rowIndex, columnIndex) => {
     if (!canEdit) return;
     setKeyboardCell({ row: rowIndex, column: columnIndex });
-    setSelected({
-      row: rowIndex,
-      column: columnIndex,
-      x: seatX(columnIndex) * scale,
-      y: seatY(rowIndex) * scale,
-    });
+    setSelected({ row: rowIndex, column: columnIndex });
+  };
+
+  const revealColumn = (row, column) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const left = seatX(column) * scale;
+    const width = isCoupleStart(layout.cells[row]?.[column]) ? CELL_SIZE * 2 + CELL_GAP : CELL_SIZE;
+    const right = left + width * scale;
+    if (left < canvas.scrollLeft) canvas.scrollLeft = left;
+    else if (right > canvas.scrollLeft + canvas.clientWidth) {
+      canvas.scrollLeft = Math.ceil(right - canvas.clientWidth);
+    }
   };
 
   function handleCanvasKey(event) {
@@ -256,8 +264,10 @@ export function SeatLayoutEditor({
         nextColumn += skipRight ? 1 : -1;
       }
       setKeyboardCell({ row: nextRow, column: nextColumn });
+      revealColumn(nextRow, nextColumn);
     } else if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
+      revealColumn(row, column);
       handleClick(row, column);
     }
   }
@@ -287,17 +297,19 @@ export function SeatLayoutEditor({
     canvasRef.current?.focus();
   };
 
-  const menuLayout = useMemo(() => {
+  const menuLayout = (() => {
     if (!selected) return null;
     const menuWidth = 208;
     const menuHeight = 268;
     const stageHeight = naturalHeight * scale;
-    const rawLeft = selected.x + CELL_SIZE * scale + 8;
+    const x = seatX(selected.column) * scale - scrollLeft;
+    const y = seatY(selected.row) * scale;
+    const rawLeft = x + CELL_SIZE * scale + 8;
     const left = Math.max(8, Math.min(rawLeft, Math.max(8, availableWidth - menuWidth - 8)));
-    const below = selected.y + CELL_SIZE * scale + 8;
-    const top = below + menuHeight > stageHeight ? Math.max(8, selected.y - menuHeight - 8) : below;
+    const below = y + CELL_SIZE * scale + 8;
+    const top = below + menuHeight > stageHeight ? Math.max(8, y - menuHeight - 8) : below;
     return { left, top };
-  }, [selected, availableWidth, naturalHeight, scale]);
+  })();
 
   const selectedToken = selected ? layout.cells[selected.row]?.[selected.column] : undefined;
   const selectedIsEmpty = selectedToken ? isEmptyCell(selectedToken) : false;
@@ -324,10 +336,16 @@ export function SeatLayoutEditor({
         role={canEdit ? 'application' : 'img'}
         aria-label={`Sơ đồ ghế ${roomName}, ${layout.rows} hàng, ${layout.columns} cột.${canEdit ? ' Dùng phím mũi tên để di chuyển, nhấn Enter để sửa ghế.' : ''}`}
         tabIndex={canEdit ? 0 : undefined}
-        onFocus={() => setCanvasFocused(true)}
+        onFocus={(event) => {
+          setCanvasFocused(true);
+          if (event.currentTarget.matches(':focus-visible')) {
+            revealColumn(keyboardCell.row, keyboardCell.column);
+          }
+        }}
         onBlur={() => setCanvasFocused(false)}
+        onScroll={(event) => setScrollLeft(event.currentTarget.scrollLeft)}
         onKeyDown={canEdit ? handleCanvasKey : undefined}
-        className="w-full overflow-hidden rounded-xl border border-neutral-200 bg-white"
+        className="w-full overflow-x-auto rounded-xl border border-neutral-200 bg-white"
       >
         <Stage
           width={naturalWidth * scale}

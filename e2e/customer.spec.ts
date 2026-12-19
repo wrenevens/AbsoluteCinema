@@ -99,6 +99,31 @@ test('registration, email verification, login and booking history', async ({ pag
   await expect(page.getByText('Chưa có đơn đặt vé.')).toBeVisible();
 });
 
+test('movie search exposes options only when available and supports keyboard selection', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto('/');
+  const search = page.getByRole('combobox', { name: 'Tìm phim' });
+  const suggestions = page.getByRole('listbox', { name: 'Phim gợi ý' });
+  await search.fill('zzzz-no-movie');
+  await expect(page.getByText(/Không có gợi ý/)).toBeVisible();
+  await expect(search).toHaveAttribute('aria-expanded', 'false');
+  await expect(suggestions).toHaveCount(0);
+  await search.fill('Phim đặt vé E2E');
+  await expect(suggestions.getByRole('option').first()).toBeVisible();
+  await expect(search).toHaveAttribute('aria-expanded', 'true');
+  await search.press('ArrowDown');
+  await expect(suggestions.getByRole('option', { selected: true })).toBeVisible();
+  await search.press('Escape');
+  await expect(search).toBeFocused();
+  await expect(search).toHaveAttribute('aria-expanded', 'false');
+  await expect(search).toHaveValue('Phim đặt vé E2E');
+  await search.press('ArrowDown');
+  await search.press('Enter');
+  await expect(page).toHaveURL(new RegExp(`/movies/${movieId}$`));
+});
+
 test('switching accounts in one browser conceals the previous account’s ticket', async ({
   page,
   request,
@@ -150,7 +175,12 @@ test('ticket code is displayed and can be looked up after payment', async ({ pag
   await expect(page.getByRole('button', { name: 'Sao chép mã vé' })).toBeVisible();
 
   await page.goto('/lookup');
-  await page.getByLabel('Mã đặt vé').fill(booking.code);
+  const lookupCode = page.getByLabel('Mã đặt vé');
+  await page.getByRole('button', { name: 'Tra cứu vé', exact: true }).press('Enter');
+  await expect(lookupCode).toBeFocused();
+  await expect(lookupCode).toHaveAttribute('aria-invalid', 'true');
+  await expect(lookupCode).toHaveAccessibleDescription(/mã đặt vé/i);
+  await lookupCode.fill(booking.code);
   await page.getByLabel('Email', { exact: true }).fill(email);
   await page.getByLabel('Số điện thoại').fill(contactPhone);
   await page.getByRole('button', { name: 'Tra cứu vé', exact: true }).click();
@@ -220,4 +250,14 @@ test('guest buys a ticket, receives it by email and looks it up', async ({ page,
   await expect(
     page.locator('article code').filter({ hasText: booking.code }).first(),
   ).toBeVisible();
+  const cancel = page.getByRole('button', { name: 'Hủy vé', exact: true });
+  await cancel.click();
+  const dialog = page.getByRole('dialog', { name: 'Hủy đặt vé?' });
+  await expect(dialog.getByRole('button', { name: 'Quay lại' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(cancel).toBeFocused();
+  await cancel.click();
+  await dialog.getByRole('button', { name: 'Xác nhận hủy' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Đã hủy vé' })).toBeVisible();
 });

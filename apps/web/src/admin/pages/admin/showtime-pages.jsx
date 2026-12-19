@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Controller, useForm } from 'react-hook-form';
-import { Link, useLoaderData, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useLoaderData, useNavigate, useParams, useSearchParams } from 'react-router';
 import { z } from 'zod';
 import { request, requestPage } from '@/admin/api/http-client';
 import { cinemaShowtimePage, cinemaShowtimes, showtimeKey } from '@/admin/api/showtime-queries';
@@ -14,6 +14,7 @@ import { Pagination } from '@/admin/components/list/pagination';
 import { useToast } from '@/admin/components/feedback/toast';
 import { ShowtimeDateTimeField } from '@/admin/components/forms/showtime-date-time-field';
 import { Button } from '@/admin/components/ui/button';
+import { ConfirmationDialog } from '@/components/ui/confirmation-dialog';
 import { YearCalendar, todayInCinema } from '@/components/YearCalendar';
 import { formatDate, formatTime } from '@/admin/lib/format';
 import { applyFormErrors } from '@/admin/lib/form-errors';
@@ -199,14 +200,19 @@ function ShowtimeDetail({ row }) {
   const client = useQueryClient();
   const { push } = useToast();
   const next = nextShowtimeStatus[row.status];
+  const canCancel = ['draft', 'scheduled', 'on_sale'].includes(row.status);
   const transition = useMutation({
-    mutationFn: () =>
+    mutationFn: (status) =>
       request(`${showtimeCollection(row.cinemaId)}/${row.id}/status`, {
         method: 'PATCH',
-        body: JSON.stringify({ status: next }),
+        body: JSON.stringify({ status }),
       }),
-    onSuccess: () => {
-      push('Đã cập nhật trạng thái suất chiếu.');
+    onSuccess: (updated) => {
+      push(
+        updated.status === 'cancelled'
+          ? 'Đã hủy suất chiếu.'
+          : 'Đã cập nhật trạng thái suất chiếu.',
+      );
       return client.invalidateQueries({ queryKey: showtimeKey });
     },
   });
@@ -231,19 +237,30 @@ function ShowtimeDetail({ row }) {
             </Button>
           )}
           {next && (
-            <Button
-              onClick={() => {
-                if (
-                  window.confirm(
-                    `Chuyển suất chiếu sang trạng thái ${showtimeStatuses[next].toLowerCase()}?`,
-                  )
-                )
-                  transition.mutate();
-              }}
-              disabled={transition.isPending}
-            >
-              {showtimeStatuses[next]}
-            </Button>
+            <ConfirmationDialog
+              trigger={
+                <Button type="button" disabled={transition.isPending}>
+                  {showtimeStatuses[next]}
+                </Button>
+              }
+              title="Đổi trạng thái suất chiếu?"
+              description={`Trạng thái mới là ${showtimeStatuses[next].toLowerCase()}.`}
+              onConfirm={() => transition.mutate(next)}
+            />
+          )}
+          {canCancel && (
+            <ConfirmationDialog
+              trigger={
+                <Button type="button" variant="destructive" disabled={transition.isPending}>
+                  Hủy suất chiếu
+                </Button>
+              }
+              title="Hủy suất chiếu?"
+              description="Khách sẽ không thể chọn suất chiếu này sau khi hủy."
+              confirmLabel="Xác nhận hủy"
+              destructive
+              onConfirm={() => transition.mutate('cancelled')}
+            />
           )}
         </PermissionGate>
       }

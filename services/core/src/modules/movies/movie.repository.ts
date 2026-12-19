@@ -1,5 +1,6 @@
 import type { Knex } from 'knex';
 import { ApiError } from '../../http/errors.js';
+import { filterShowtimeSchedule } from '../showtimes/showtime.repository.js';
 import {
   movieSuggestionLimit,
   type CreateMovieBody,
@@ -80,6 +81,25 @@ export function buildMovieListQueries(db: Knex, query: ListMoviesQuery) {
   }
   if (query.ageRating) {
     filtered.where('details.age_rating', query.ageRating);
+  }
+  if (
+    query.cinemaId ||
+    query.city ||
+    query.format ||
+    query.from ||
+    query.to ||
+    query.timeFrom ||
+    query.timeTo
+  ) {
+    const showtimes = db('core.showtimes as st')
+      .select(db.raw('1'))
+      .join('core.auditoriums as a', 'a.id', 'st.auditorium_id')
+      .where('st.movie_id', db.ref('movie.id'))
+      .where('st.status', 'on_sale')
+      .where('st.start_time', '>', db.fn.now());
+    if (query.city) showtimes.join('core.cinema_details as cd', 'cd.cinema_id', 'st.cinema_id');
+    filterShowtimeSchedule(showtimes, query);
+    filtered.whereExists(showtimes);
   }
 
   const count = filtered.clone().count<{ count: string | number }[]>({ count: '*' }).first();

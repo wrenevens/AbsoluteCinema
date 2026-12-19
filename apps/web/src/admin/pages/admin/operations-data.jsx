@@ -1,4 +1,4 @@
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router';
 import { useAdminCatalog } from '@/admin/api/catalog-context';
 import { useAuth } from '@/admin/app/auth-context';
 import { DataTable } from '@/admin/components/data-table/data-table';

@@ -1,6 +1,32 @@
 import type { Knex } from 'knex';
+import { unsettledPaymentStatuses } from './bank-payment.schemas.js';
 import type { BookingContactProof } from './booking.schemas.js';
 import { cancellationDeadline, readBookingPolicy } from './policy.js';
+
+export async function expireShowtimeBookings(db: Knex, showtimeId: string, now: Date) {
+  await db('core.seat_holds')
+    .where({ showtime_id: showtimeId })
+    .where('expires_at', '<=', now)
+    .del();
+  const expired = await db('core.bookings')
+    .where({ showtime_id: showtimeId, status: 'pending' })
+    .where('hold_expires_at', '<=', now)
+    .whereNotExists(
+      db('core.booking_payments')
+        .select(db.raw('1'))
+        .where('booking_id', db.ref('core.bookings.id'))
+        .whereIn('status', unsettledPaymentStatuses),
+    )
+    .update({ status: 'expired' })
+    .returning('id');
+  if (expired.length)
+    await db('core.booking_seats')
+      .whereIn(
+        'booking_id',
+        expired.map(({ id }) => id),
+      )
+      .update({ active: false });
+}
 
 type ReceiptRow = {
   id: string;

@@ -4,17 +4,9 @@ import {
   Navigate,
   useLocation,
   type RouteObject,
-} from 'react-router-dom';
+} from 'react-router';
 import { CustomerLayout } from '../layouts/CustomerLayout';
-import { HomePage } from '../pages/HomePage';
 import { ErrorPage, RouteErrorPage } from '../pages/ErrorPage';
-import { BookingPage } from '../pages/BookingPage';
-import { MovieBookingPage } from '../pages/MovieBookingPage';
-import { MovieDetailPage } from '../pages/MovieDetailPage';
-import { AccountPage } from '../pages/AccountPage';
-import { BookingHistoryPage } from '../pages/BookingHistoryPage';
-import { LoginPage } from '../pages/LoginPage';
-import { PaymentResultPage } from '../pages/PaymentResultPage';
 import { AuthPage } from '../components/AuthPage';
 import { CatalogStatus } from '../components/CatalogStatus';
 import { paymentResultPath } from '../features/booking/paymentResult';
@@ -30,6 +22,21 @@ function CatalogRedirect() {
   return <Navigate replace to={{ pathname: '/', search, hash: '#movie-catalog' }} />;
 }
 
+const loadHomePage = () =>
+  import('../pages/HomePage').then(({ HomePage }) => ({ Component: HomePage }));
+const loadMovieDetail = () =>
+  import('../pages/MovieDetailPage').then(({ MovieDetailPage }) => ({
+    Component: MovieDetailPage,
+  }));
+const loadShowtimes = () =>
+  import('../pages/MovieBookingPage').then(({ MovieBookingPage }) => ({
+    Component: () => <MovieBookingPage step="showtimes" />,
+  }));
+const loadSeats = () =>
+  import('../pages/MovieBookingPage').then(({ MovieBookingPage }) => ({
+    Component: () => <MovieBookingPage step="seats" />,
+  }));
+
 const customerRoutes: RouteObject[] = [
   {
     path: '/',
@@ -37,19 +44,33 @@ const customerRoutes: RouteObject[] = [
     errorElement: <RouteErrorPage />,
     hydrateFallbackElement: <CatalogStatus message="Đang tải trang…" />,
     children: [
-      { index: true, element: <HomePage /> },
-      { path: 'demo', element: <HomePage /> },
+      { index: true, lazy: loadHomePage },
+      { path: 'demo', lazy: loadHomePage },
       { path: 'movies', element: <CatalogRedirect /> },
-      { path: 'movies/:movieId', element: <MovieDetailPage /> },
-      { path: 'movie/:movieId', element: <MovieDetailPage /> },
-      { path: 'showtimes', element: <MovieBookingPage step="showtimes" /> },
-      { path: 'movie/:movieId/showtimes', element: <MovieBookingPage step="showtimes" /> },
-      { path: 'movie/:movieId/seats', element: <MovieBookingPage step="seats" /> },
-      { path: 'booking/:showtimeId', element: <MovieBookingPage step="seats" /> },
-      { path: 'checkout/:showtimeId', element: <MovieBookingPage step="seats" /> },
-      { path: paymentResultPath, element: <PaymentResultPage /> },
-      { path: 'lookup', element: <BookingPage title="Tra cứu vé" /> },
-      { path: 'login', element: <LoginPage /> },
+      { path: 'movies/:movieId', lazy: loadMovieDetail },
+      { path: 'movie/:movieId', lazy: loadMovieDetail },
+      { path: 'showtimes', lazy: loadShowtimes },
+      { path: 'movie/:movieId/showtimes', lazy: loadShowtimes },
+      { path: 'movie/:movieId/seats', lazy: loadSeats },
+      { path: 'booking/:showtimeId', lazy: loadSeats },
+      { path: 'checkout/:showtimeId', lazy: loadSeats },
+      {
+        path: paymentResultPath,
+        lazy: async () => ({
+          Component: (await import('../pages/PaymentResultPage')).PaymentResultPage,
+        }),
+      },
+      {
+        path: 'lookup',
+        lazy: async () => {
+          const { BookingPage } = await import('../pages/BookingPage');
+          return { Component: () => <BookingPage title="Tra cứu vé" /> };
+        },
+      },
+      {
+        path: 'login',
+        lazy: async () => ({ Component: (await import('../pages/LoginPage')).LoginPage }),
+      },
       {
         path: 'chat',
         lazy: async () => ({ Component: (await import('../pages/ChatPage')).ChatPage }),
@@ -84,8 +105,16 @@ const customerRoutes: RouteObject[] = [
           return { Component: VerifyEmailPage };
         },
       },
-      { path: 'account', element: <AccountPage /> },
-      { path: 'account/bookings', element: <BookingHistoryPage /> },
+      {
+        path: 'account',
+        lazy: async () => ({ Component: (await import('../pages/AccountPage')).AccountPage }),
+      },
+      {
+        path: 'account/bookings',
+        lazy: async () => ({
+          Component: (await import('../pages/BookingHistoryPage')).BookingHistoryPage,
+        }),
+      },
       {
         path: 'account/edit',
         hydrateFallbackElement: authLoading,

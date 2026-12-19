@@ -1,6 +1,6 @@
 import { CircleAlert, KeyRound, ServerOff, ShieldX, TicketX } from 'lucide-react';
 import { useId, type ReactNode } from 'react';
-import { isRouteErrorResponse, Link, useRouteError } from 'react-router-dom';
+import { isRouteErrorResponse, Link, useRouteError } from 'react-router';
 import { ApiError } from '../services/apiClient';
 import '../styles/error-page.css';
 

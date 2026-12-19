@@ -16,6 +16,12 @@ The public DTO whitelists payment/refund fields and the Bank status summary;
 private payer attempts, worker leases and provider errors stay server-side.
 Zod schemas in `src/schemas.ts` are shared with the OpenAPI generator.
 
+Bank-backed endpoints are `POST /payments`, `GET /payments/:id`,
+`POST /payments/:id/sync`, `POST /payments/:id/cancel`,
+`POST /payments/:id/refunds` and `GET /refunds/:id` under `/api/v1`.
+The service also exposes `GET /health` and `GET /ready`. See the
+[Payment API guide](../../docs/api/payment-api.md) for request and callback flow.
+
 ## Quality gates and deployment
 
 From the repository root:
@@ -61,6 +67,9 @@ for compatibility. Never edit that applied bundle: add a new Knex migration.
 The legacy simulator `payment.*` schema is retained for local Core integration;
 the Bank adapter uses the modular `pay_*` schemas documented in
 `docs/database/payment.dbml`. There are no cross-service foreign keys.
+Key Bank-backed tables are `pay_checkout.payment`, `pay_provider.operation`,
+`pay_refunds.refund`, `pay_access.idempotency` and `pay_delivery.outbox`.
+The local simulator uses `payment.simulated_transactions`.
 
 ```sh
 npm run db:migrate -w services/payment

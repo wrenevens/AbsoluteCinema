@@ -2,20 +2,32 @@ import { useEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Controller, useForm } from 'react-hook-form';
-import { useFetcher } from 'react-router-dom';
+import { useFetcher } from 'react-router';
 import { z } from 'zod';
 import { request } from '@/admin/api/http-client';
 import { useToast } from '@/admin/components/feedback/toast';
 import { FormField } from '@/admin/components/forms/form-field';
 import { Button } from '@/admin/components/ui/button';
+import { Card } from '@/admin/components/ui/card';
 import { Input } from '@/admin/components/ui/input';
 import { Switch } from '@/admin/components/ui/switch';
 import { applyFormErrors } from '@/admin/lib/form-errors';
+import { DetailTemplate } from '@/admin/templates';
 import { CoreData } from './core-data';
 
 const endpoint = '/admin/booking-policy';
 const queryKey = ['admin', 'booking-policy'];
 const saveError = 'Không lưu được chính sách hủy vé.';
+
+export function BookingPolicyPage() {
+  return (
+    <DetailTemplate title="Chính sách hủy vé">
+      <Card className="max-w-2xl p-5">
+        <BookingPolicyForm />
+      </Card>
+    </DetailTemplate>
+  );
+}
 
 const wholeNumber = (max, message) =>
   z

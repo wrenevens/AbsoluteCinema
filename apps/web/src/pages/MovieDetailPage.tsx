@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router';
 import { CatalogStatus } from '../components/CatalogStatus';
 import { MoviePoster } from '../components/MoviePoster';
 import { movieShowtimesPath } from '../features/booking/preview';

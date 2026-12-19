@@ -16,6 +16,7 @@ Web gọi Core tại `VITE_CORE_API_URL`, mặc định là `http://localhost:30
 
 ## API lịch chiếu và ghế
 
+- `GET /movies` áp dụng bộ lọc rạp, tỉnh/thành, định dạng, khoảng ngày và khung giờ lên cùng một suất đang mở bán trong tương lai trước khi đếm và phân trang phim. Giao diện giữ bộ lọc khi mở lịch của một phim.
 - `GET /showtimes` trả các suất `on_sale` trong tương lai, theo giờ bắt đầu rồi theo ID. Bộ lọc và phân trang theo đặc tả Core.
 - `GET /showtimes/:showtimeId/seats` trả sơ đồ và giá ghế theo định dạng từ Core. Backend dùng `available`, `held` và `sold`. Với `X-Booking-Session` hợp lệ, `heldUntil` cho biết hạn giữ ghế của phiên đó. Giao diện dùng `serverTime` và `heldUntil` để đếm ngược và làm mới sơ đồ khi hết hạn. Trình duyệt cũng làm mới sơ đồ mỗi 5 giây.
 - `PUT /showtimes/:showtimeId/hold` nhận `{ "seatIds": [...] }` gồm tối đa 8 ghế và header `X-Booking-Session`. Phiên dùng một chuỗi base64url từ 32 byte ngẫu nhiên. Thời gian giữ tối đa 5 phút và kết thúc trước hoặc đúng giờ bắt đầu. Các lần chỉnh lựa chọn giữ nguyên hết hạn của lượt giữ đang có. Xung đột trả `409 SEATS_UNAVAILABLE`.
@@ -33,8 +34,10 @@ Web gọi Core tại `VITE_CORE_API_URL`, mặc định là `http://localhost:30
 - `POST /bookings/:bookingId/cancel` áp dụng chính sách hiện hành của Core, kể cả điều kiện hủy vé đã thanh toán và số tiền hoàn. Core đánh dấu ghế đã giải phóng nhưng giữ bản ghi cho lịch sử. Đơn không đủ điều kiện hủy trả `409 BOOKING_NOT_CANCELLABLE`. Gửi lại yêu cầu hủy trả trạng thái hiện tại.
 - Core trả `ticketStatus`, `paymentStatus`, `canCancel`, `cancelUntil`, `startsAt`, `endsAt`, `serverTime`, thông tin phim/rạp/phòng, ghế, combo, tiền và trạng thái hoàn tiền nếu đã có bản ghi. Đơn đã được Core xác nhận thanh toán có vé ở trạng thái `valid` đến sát `endsAt`, kể cả lúc phim đang chiếu. Đến `endsAt`, trạng thái vé chuyển sang `expired` và vẫn đọc được trong lịch sử. QR ghi các giá trị mã vé, giờ bắt đầu và kết thúc theo giờ Việt Nam, chỗ ngồi, rạp và phòng chiếu. QR của tài khoản sở hữu hoặc phiên đặt vé gốc còn chứa thông tin xác thực soát vé khi Core cung cấp. Nội dung ảnh QR đã lưu vẫn có thể đọc được sau khi vé hết hạn.
 
-## Tích hợp giao diện còn lại
+## Checkout và vé điện tử
 
-Core đã có `POST /bookings`, thanh toán giả lập qua `POST /bookings/:bookingId/payment` và danh mục combo thật. Giao diện đã nối tra cứu và hủy vé bằng thông tin liên hệ. Luồng chọn combo thật, tạo đơn và khởi tạo thanh toán còn cần nối vào giao diện chọn ghế. Email vé còn phụ thuộc Notification.
+Giao diện chọn ghế tải combo từ `GET /combos`, tạo đơn bằng `POST /bookings` và
+gọi `POST /bookings/:bookingId/payment` từ trang thanh toán. Khi Core xác nhận
+đã thanh toán, khách xem vé QR trên web và nhận email qua Notification.
 
 [Đặc tả Payment](./payment-api.md) · [Đặc tả Notification](./notification-api.md) · [Migration nghiệp vụ đặt vé](../../services/core/migrations/20261202120009_booking_foundation.js)

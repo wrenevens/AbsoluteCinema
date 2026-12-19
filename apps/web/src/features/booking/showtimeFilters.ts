@@ -1,5 +1,5 @@
 import { uuidPattern } from '../movies/queries';
-import type { BookingCalendar, BookingShowtime } from './preview';
+import type { BookingCalendar } from './preview';
 import type { Cinema } from './venues';
 
 export const showtimeFormats = ['2D', '3D', 'IMAX'] as const;
@@ -11,6 +11,7 @@ function parseDate(value: string) {
   const parts = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(value);
   if (!parts) return null;
   const [, day, month, year] = parts;
+  if (year === '0000') return null;
   const iso = `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`;
   const date = new Date(iso);
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === iso ? iso : null;
@@ -33,11 +34,12 @@ function inRange(value: string, range: ReturnType<typeof parseShowtimeRange>) {
 
 export function readShowtimeFilters(params: URLSearchParams): ShowtimeFilters {
   const cinema = params.get('cinema') ?? '';
+  const city = params.get('city')?.trim() ?? '';
   const format = params.get('format');
   const dates = params.get('dates')?.trim() ?? '';
   const times = params.get('times')?.trim() ?? '';
   return {
-    city: params.get('city')?.trim() ?? '',
+    city: city.length <= 100 && !city.includes('\0') ? city : '',
     cinema: uuidPattern.test(cinema) ? cinema : '',
     format: showtimeFormats.find((value) => value === format) ?? '',
     dates: parseShowtimeRange(dates, 'dates') ? dates : '',
@@ -51,16 +53,18 @@ export function cinemaCities(cinemas: readonly Cinema[]) {
   );
 }
 
-export function matchesShowtimeFilters(slot: BookingShowtime, filters: ShowtimeFilters) {
+export function showtimeFilterQuery(filters: ShowtimeFilters) {
   const dates = parseShowtimeRange(filters.dates, 'dates');
   const times = parseShowtimeRange(filters.times, 'times');
-  return (
-    (!filters.format || slot.format === filters.format) &&
-    (!filters.city || slot.cinema.city.trim() === filters.city) &&
-    (!filters.cinema || slot.cinema.id === filters.cinema) &&
-    inRange(slot.date, dates) &&
-    inRange(slot.time, times)
-  );
+  return {
+    cinemaId: filters.cinema || undefined,
+    city: filters.city || undefined,
+    format: filters.format || undefined,
+    from: dates?.start,
+    to: dates?.end,
+    timeFrom: times?.start,
+    timeTo: times?.end,
+  };
 }
 
 export function limitShowtimeCalendar(calendar: BookingCalendar, filters: ShowtimeFilters) {

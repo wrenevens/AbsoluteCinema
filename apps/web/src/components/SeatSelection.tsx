@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import { profileQuery } from '../features/auth/session';
 import { useBookingDraft } from '../features/booking/bookingDraftContext';
 import { comboSelection, previewCombos } from '../features/booking/combos';

@@ -70,10 +70,14 @@ No public resend endpoint or automatic replay of permanently failed emails is in
 
 ## Run and verify
 
+From the repository root:
+
+```sh
 npm run dev -w services/notification
 npm run openapi:generate -w services/notification
 npm run openapi:check -w services/notification
-npm run check
+npm run test:coverage -w services/notification
+```
 
 Use npm run dev:bank for local Core, Notification and SPA with hosted Payment.
 Run Core migrations before starting the new Core dispatcher. Do not run the legacy
