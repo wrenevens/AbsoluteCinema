@@ -45,7 +45,10 @@ describe('Movie Catalog OpenAPI', () => {
       search: { type: 'string', minLength: 1 },
       genreId: { type: 'string', format: 'uuid' },
       ageRating: { enum: ['P', 'K', 'T13', 'T16', 'T18'] },
-      sortBy: { enum: ['title', 'releaseDate', 'createdAt'], default: defaults.sortBy },
+      sortBy: {
+        enum: ['title', 'releaseDate', 'createdAt', 'score', 'recommended'],
+        default: defaults.sortBy,
+      },
       sortOrder: { enum: ['asc', 'desc'], default: defaults.sortOrder },
     });
     expect(operation?.security).toEqual([]);

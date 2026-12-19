@@ -3465,6 +3465,10 @@ paths:
                       serverTime:
                         type: string
                         format: date-time
+                      nextChangeAt:
+                        type: string
+                        format: date-time
+                        description: Next known time-based change in seat availability or showtime sales.
                       seats:
                         type: array
                         items:
@@ -3526,6 +3530,7 @@ paths:
                       - height
                       - canSelect
                       - serverTime
+                      - nextChangeAt
                       - seats
                     additionalProperties: false
                   meta:
@@ -6149,7 +6154,7 @@ paths:
       tags:
         - Movies
       summary: List movies
-      description: Returns a paginated list of movies. Schedule filters match the same future on-sale showtime, with date and time bounds in Asia/Ho_Chi_Minh. Defaults to newest first, with ties ordered by id. Unknown query parameters are rejected.
+      description: Returns a paginated list of movies. Schedule filters match the same future on-sale showtime, with date and time bounds in Asia/Ho_Chi_Minh. Defaults to newest catalog entries first. Recommended sorting prioritizes released movies scoring at least 7.5 within the last 180 days, then other movies, with upcoming releases last. Within each group, score and newest release date determine order. Ties are ordered by id. Unknown query parameters are rejected.
       security: []
       parameters:
         - schema:
@@ -6245,6 +6250,8 @@ paths:
               - title
               - releaseDate
               - createdAt
+              - score
+              - recommended
             default: createdAt
           required: false
           name: sortBy
@@ -6319,6 +6326,14 @@ paths:
                     - T16
                     - T18
                     - null
+                score:
+                  type:
+                    - number
+                    - 'null'
+                  minimum: 0
+                  maximum: 10
+                  description: Movie evaluation on a 0–10 scale, with one decimal place. Null means not yet rated.
+                  multipleOf: 0.1
                 director:
                   type:
                     - string
@@ -6496,6 +6511,14 @@ paths:
                     - T16
                     - T18
                     - null
+                score:
+                  type:
+                    - number
+                    - 'null'
+                  minimum: 0
+                  maximum: 10
+                  description: Movie evaluation on a 0–10 scale, with one decimal place. Null means not yet rated.
+                  multipleOf: 0.1
                 director:
                   type:
                     - string
@@ -7525,6 +7548,14 @@ components:
             - string
             - 'null'
           format: date
+        score:
+          type:
+            - number
+            - 'null'
+          minimum: 0
+          maximum: 10
+          description: Movie evaluation on a 0–10 scale, with one decimal place. Null means not yet rated.
+          multipleOf: 0.1
         ageRating:
           type:
             - string
@@ -7574,6 +7605,7 @@ components:
         - description
         - durationMinutes
         - releaseDate
+        - score
         - ageRating
         - director
         - actors

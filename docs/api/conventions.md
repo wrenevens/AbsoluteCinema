@@ -1723,7 +1723,6 @@ The following are not mandatory dependencies for the initial implementation:
 - Kafka or RabbitMQ.
 - Dedicated API Gateway.
 - Distributed tracing platform.
-- WebSocket-based seat updates.
 - Automated contract testing platform.
 - Real payment gateway integration.
 

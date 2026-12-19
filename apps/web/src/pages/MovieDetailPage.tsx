@@ -108,6 +108,10 @@ export function MovieDetailPage() {
                 <dt>Lứa tuổi</dt>
                 <dd>{data.ageRating ?? 'Chưa phân loại'}</dd>
               </div>
+              <div>
+                <dt>Điểm đánh giá</dt>
+                <dd>{data.score != null ? `${data.score.toFixed(1)}/10` : 'Chưa có điểm'}</dd>
+              </div>
             </dl>
             {genres.isError && (
               <CatalogStatus

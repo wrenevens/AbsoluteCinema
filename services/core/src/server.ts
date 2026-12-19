@@ -6,6 +6,8 @@ import { createBankPaymentClient } from './modules/bookings/bank-payment-client.
 import { createPaymentCoordinator } from './modules/bookings/payment-coordinator.js';
 import { createAuthRepository } from './modules/auth/auth.repository.js';
 import { processNotifications } from './modules/notifications/outbox.js';
+import { createShowtimeRepository } from './modules/showtimes/showtime.repository.js';
+import { startSeatUpdates } from './modules/showtimes/seat-updates.js';
 
 const bank = config.payment.bank;
 const bankPayments = bank
@@ -67,6 +69,10 @@ cleanup();
 const server = app.listen(config.port, () => {
   console.log(`core-service listening on http://localhost:${config.port}`);
 });
+const showtimes = createShowtimeRepository(db);
+const stopSeatUpdates = startSeatUpdates(server, config.db, config.corsOrigins, async (id) =>
+  Boolean(await showtimes.findById(id)),
+);
 
 async function shutdown(): Promise<void> {
   if (stopping) return;
@@ -74,6 +80,7 @@ async function shutdown(): Promise<void> {
   clearInterval(cleanupTimer);
   clearInterval(refundTimer);
   clearInterval(ticketTimer);
+  await stopSeatUpdates();
   server.close(async () => {
     await Promise.all([cleanupRunning, refundsRunning, ticketsRunning]);
     await db.destroy();

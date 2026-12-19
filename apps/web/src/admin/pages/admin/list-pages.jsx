@@ -259,6 +259,7 @@ export const MoviesPage = createListPage({
       cell: (row) => <span className="text-neutral-600">{row.genres.join(', ')}</span>,
     },
     { key: 'releaseDate', header: 'Khởi chiếu', cell: (row) => formatDate(row.releaseDate) },
+    { key: 'score', header: 'Điểm', cell: (row) => row.score?.toFixed(1) ?? '—' },
     {
       key: 'actions',
       header: 'Thao tác',

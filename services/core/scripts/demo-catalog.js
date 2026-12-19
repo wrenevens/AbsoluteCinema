@@ -21,10 +21,12 @@ const movieGenres = [
   'Western',
 ];
 
+// Scores are sample catalog evaluations for local demo data.
 const demoMovies = [
   {
     title: 'Avengers: Hồi kết – Avengers: Endgame',
     release: '2019-04-26',
+    score: 8.5,
     minutes: 181,
     rating: 'T13',
     director: 'Anthony Russo, Joe Russo',
@@ -38,6 +40,7 @@ const demoMovies = [
   {
     title: 'Avatar',
     release: '2009-12-18',
+    score: 7.9,
     minutes: 162,
     rating: 'T13',
     director: 'James Cameron',
@@ -50,6 +53,7 @@ const demoMovies = [
   {
     title: 'Titanic',
     release: '1997-12-19',
+    score: 8.3,
     minutes: 194,
     rating: 'T13',
     director: 'James Cameron',
@@ -63,6 +67,7 @@ const demoMovies = [
   {
     title: 'Zootopia 2',
     release: '2025-11-26',
+    score: 8.0,
     minutes: 108,
     rating: 'P',
     director: 'Jared Bush, Byron Howard',
@@ -76,6 +81,7 @@ const demoMovies = [
   {
     title: 'Jurassic World',
     release: '2015-06-12',
+    score: 7.1,
     minutes: 124,
     rating: 'T13',
     director: 'Colin Trevorrow',
@@ -89,6 +95,7 @@ const demoMovies = [
   {
     title: 'Fast & Furious 7',
     release: '2015-04-03',
+    score: 7.2,
     minutes: 137,
     rating: 'T13',
     director: 'James Wan',
@@ -102,6 +109,7 @@ const demoMovies = [
   {
     title: 'Moana 2',
     release: '2024-11-27',
+    score: 7.0,
     minutes: 100,
     rating: 'P',
     director: 'David Derrick Jr., Jason Hand, Dana Ledoux Miller',
@@ -134,16 +142,21 @@ export async function populateDemoCatalog(db) {
       if (genre) genresAdded += 1;
     }
 
-    // Fill only previously unset trailers for the three foundation entries.
-    for (const [suffix, video] of [
-      ['030', 'zSWdZVtXT7E'],
-      ['031', 'YoHD9XEInc0'],
-      ['032', 'cqGjhVJWtEg'],
+    // Fill only previously unset trailers and scores for the foundation entries.
+    for (const [suffix, video, score] of [
+      ['030', 'zSWdZVtXT7E', 8.7],
+      ['031', 'YoHD9XEInc0', 8.8],
+      ['032', 'cqGjhVJWtEg', 8.6],
     ]) {
-      await trx('core.movie_details')
-        .where('movie_id', '00000000-0000-4000-8000-000000000' + suffix)
+      const details = trx('core.movie_details').where(
+        'movie_id',
+        '00000000-0000-4000-8000-000000000' + suffix,
+      );
+      await details
+        .clone()
         .whereNull('trailer_url')
         .update({ trailer_url: trailerUrl(video) });
+      await details.clone().whereNull('score').update({ score });
     }
 
     let moviesAdded = 0;
@@ -158,7 +171,13 @@ export async function populateDemoCatalog(db) {
       const existing = await trx('core.movies')
         .whereIn(trx.raw('lower(title)'), titles)
         .first('id');
-      if (existing) continue;
+      if (existing) {
+        await trx('core.movie_details')
+          .where('movie_id', existing.id)
+          .whereNull('score')
+          .update({ score: movie.score });
+        continue;
+      }
       const id = '00000000-0000-4000-8000-000000000' + (100 + index);
       const [inserted] = await trx('core.movies')
         .insert({ id, title: movie.title })
@@ -171,6 +190,7 @@ export async function populateDemoCatalog(db) {
         description: movie.description,
         duration_minutes: movie.minutes,
         release_date: movie.release,
+        score: movie.score,
         age_rating: movie.rating,
         director: movie.director,
         actors: movie.cast,

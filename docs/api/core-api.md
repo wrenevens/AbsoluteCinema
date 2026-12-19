@@ -161,6 +161,7 @@ A `couple` seat occupies `[colNo, colNo + 2)` in the same row; `colNo + 1` must 
 | `description` | `core.movie_details.description` | string \| null | — |
 | `durationMinutes` | `duration_minutes` | integer | >0, required |
 | `releaseDate` | `release_date` | date \| null | `YYYY-MM-DD` |
+| `score` | `score` | number \| null | 0–10, one decimal place; null when unrated |
 | `ageRating` | `age_rating` | enum \| null | `P` \| `K` \| `T13` \| `T16` \| `T18` |
 | `director` | `director` | string \| null | ≤100 |
 | `actors` | `actors` | string \| null | — |
@@ -332,8 +333,13 @@ This is *availability* (holds/sales), not layout, and depends on the booking des
 ### 6.5 Movie
 
 **`GET /movies`** — public. Query: `page`, `limit`, `search`, `genreId`, `ageRating`,
-`sortBy=title|releaseDate|createdAt`, `sortOrder`. `search` uses the `pg_trgm`
+`sortBy=title|releaseDate|createdAt|score|recommended`, `sortOrder`. `search` uses the `pg_trgm`
 index on `lower(title)`.
+
+For movie recommendations, use `sortBy=recommended`. Released movies with a score
+of at least 7.5 from the past 180 days appear first, followed by other movies.
+Upcoming releases appear last. Each group is ordered by score (descending by
+default, unrated last), then by newest release date and movie ID.
 
 **`GET /movies/suggest?q=inste`** — public autocomplete; `q` length 1–100, returns
 at most 10 results with `id`, `title` and a nullable `posterUrl`. Route must be
@@ -347,6 +353,7 @@ declared before `GET /movies/:movieId`.
   "description": "A science fiction film.",
   "durationMinutes": 169,
   "releaseDate": "2014-11-07",
+  "score": 8.7,
   "ageRating": "T13",
   "director": "Christopher Nolan",
   "actors": "Matthew McConaughey, Anne Hathaway",
@@ -396,6 +403,7 @@ path parameter); negative price → `422 VALIDATION_ERROR` (DB check
 - `GET /showtimes?historyDate=YYYY-MM-DD` returns showtimes that started on that date in Asia/Ho_Chi_Minh, including completed showtimes. Drafts, unpublished schedules and cancellations are excluded. These records have `canSelect: false`. The date takes precedence over `from` and `to`.
 - `GET /showtimes/:showtimeId` returns `id`, `cinemaId`, `auditoriumId`, `movieId`, `startsAt`, `endsAt`, `format` and `status`.
 - `GET /showtimes/:showtimeId/seats` returns showtime and room details and `seats` with `seatId`, `rowNo`, `colNo`, `type`, `price` and `status`. Paid and checked-in bookings are `sold`. Unexpired holds and pending bookings are `held`. Other active seats are `available`. When `X-Booking-Session` identifies the viewer's hold, its `heldUntil` is returned. The response is a snapshot at read time.
+- The seat snapshot includes `serverTime` and `nextChangeAt` for time-based expiration. Subscribe to `/api/v1/showtimes/:showtimeId/seats/live` with WebSocket to receive `{"type":"seats.ready"}` once registered and `{"type":"seats.changed"}` after each committed seat update. Fetch a new snapshot using the existing session headers. The subscription accepts configured frontend origins and sends no booking or customer details.
 
 Detail and layout return 404 for showtimes outside the public list.
 

@@ -37,6 +37,7 @@ interface MovieDto {
   description: string | null;
   durationMinutes: number;
   releaseDate: string | null;
+  score: number | null;
   ageRating: string | null;
   director: string | null;
   actors: string | null;
@@ -99,6 +100,7 @@ function mapMovie(dto: MovieDto): Movie {
     cast: dto.actors ?? '',
     genreIds: dto.genreIds,
     releaseDate: dto.releaseDate ?? '',
+    score: dto.score ?? null,
     language: dto.language ?? '',
     rating: dto.ageRating ?? '',
     image: dto.posterUrl ?? '',
@@ -135,6 +137,7 @@ function movieBody(input: Partial<Movie>) {
     description: input.description === undefined ? undefined : input.description || null,
     durationMinutes: input.duration,
     releaseDate: input.releaseDate === undefined ? undefined : input.releaseDate || null,
+    score: input.score,
     ageRating: input.rating || undefined,
     director: input.director === undefined ? undefined : input.director || null,
     actors: input.cast === undefined ? undefined : input.cast || null,

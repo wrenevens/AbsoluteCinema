@@ -16,6 +16,7 @@ type MovieRow = {
   description: string | null;
   duration_minutes: number;
   release_date: string | null;
+  score: string | number | null;
   age_rating: MovieDto['ageRating'];
   director: string | null;
   actors: string | null;
@@ -26,10 +27,11 @@ type MovieRow = {
   created_at: Date | string;
 };
 
-const sortColumns: Record<ListMoviesQuery['sortBy'], string> = {
+const sortColumns: Record<Exclude<ListMoviesQuery['sortBy'], 'recommended'>, string> = {
   title: 'movie.title',
   releaseDate: 'details.release_date',
   createdAt: 'movie.created_at',
+  score: 'details.score',
 };
 const suggestionWordSimilarityThreshold = '0.30';
 
@@ -49,6 +51,7 @@ function toDto(row: MovieRow): MovieDto {
     description: row.description,
     durationMinutes: row.duration_minutes,
     releaseDate: row.release_date,
+    score: row.score === null ? null : Number(row.score),
     ageRating: row.age_rating,
     director: row.director,
     actors: row.actors,
@@ -104,9 +107,24 @@ export function buildMovieListQueries(db: Knex, query: ListMoviesQuery) {
 
   const count = filtered.clone().count<{ count: string | number }[]>({ count: '*' }).first();
 
-  const items = selectMovieColumns(db, filtered)
-    .orderBy(sortColumns[query.sortBy], query.sortOrder, 'last')
-    .orderBy('movie.id', 'asc');
+  const items = selectMovieColumns(db, filtered);
+  if (query.sortBy === 'recommended') {
+    // Compare release dates using the cinema's local calendar day.
+    items
+      .orderByRaw(
+        `case
+        when details.release_date > (now() at time zone 'Asia/Ho_Chi_Minh')::date then 2
+        when details.score >= 7.5
+          and details.release_date >= (now() at time zone 'Asia/Ho_Chi_Minh')::date - 180 then 0
+        else 1
+      end asc`,
+      )
+      .orderBy('details.score', query.sortOrder, 'last')
+      .orderBy('details.release_date', 'desc', 'last');
+  } else {
+    items.orderBy(sortColumns[query.sortBy], query.sortOrder, 'last');
+  }
+  items.orderBy('movie.id', 'asc');
 
   return { count, items };
 }
@@ -119,6 +137,7 @@ function selectMovieColumns(db: Knex, query: Knex.QueryBuilder) {
     'details.description',
     'details.duration_minutes',
     db.raw("to_char(details.release_date, 'YYYY-MM-DD') as release_date"),
+    'details.score',
     'details.age_rating',
     'details.director',
     'details.actors',
@@ -169,6 +188,7 @@ function movieDetailValues(body: UpdateMovieBody) {
     description: body.description,
     duration_minutes: body.durationMinutes,
     release_date: body.releaseDate,
+    score: body.score,
     age_rating: body.ageRating,
     director: body.director,
     actors: body.actors,

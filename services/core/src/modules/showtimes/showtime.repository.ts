@@ -173,14 +173,30 @@ export function createShowtimeRepository(db: Knex) {
                 OR pay.status IN ('requested', 'pending', 'reconciliation_pending'))) THEN 'held'
               ELSE 'available'
             END AS status`),
+              trx.raw(`CASE
+              WHEN b.status IN ('paid', 'checked_in') THEN NULL
+              WHEN h.expires_at > now() THEN h.expires_at
+              WHEN b.status = 'pending' AND b.hold_expires_at > now()
+                AND (pay.status IS NULL OR pay.status NOT IN ('requested', 'pending', 'reconciliation_pending'))
+                THEN b.hold_expires_at
+              ELSE NULL
+            END AS "stateChangesAt"`),
             )
             .orderBy('s.row_no')
             .orderBy('s.col_no');
+          const nextChangeAt = seats.reduce(
+            (earliest, seat) =>
+              seat.stateChangesAt
+                ? Math.min(earliest, new Date(seat.stateChangesAt).getTime())
+                : earliest,
+            room.start_time.getTime(),
+          );
           return {
             ...publicShowtimeDto(room),
             auditoriumId: room.auditorium_id,
             serverTime: room.server_time.toISOString(),
-            seats,
+            nextChangeAt: new Date(nextChangeAt).toISOString(),
+            seats: seats.map(({ stateChangesAt: _stateChangesAt, ...seat }) => seat),
           };
         },
         { isolationLevel: 'repeatable read', readOnly: true },

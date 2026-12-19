@@ -237,6 +237,7 @@ Table core.movie_details {
   description text
   duration_minutes int [not null]
   release_date date
+  score decimal(3,1) [note: 'Movie evaluation from 0 to 10; null when unrated']
   age_rating core.age_rating
   director varchar(100)
   actors text
@@ -246,6 +247,7 @@ Table core.movie_details {
 
   checks {
     `duration_minutes > 0` [name: 'ck_movie_details_duration_positive']
+    `score between 0 and 10` [name: 'ck_movie_details_score_range']
   }
   Note: 'Create movie and movie_details in one service transaction; duration is required.'
 }

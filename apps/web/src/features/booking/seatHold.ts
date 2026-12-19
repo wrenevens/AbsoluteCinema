@@ -26,6 +26,9 @@ export function seatHoldMutation(client: QueryClient, showtimeId: string) {
       if (!fresh) return;
       await client.cancelQueries({ queryKey, exact: true });
       client.setQueryData(queryKey, fresh);
+      // A concurrent WebSocket notification may have started a read during this write.
+      // Refetch after publishing the confirmed mutation response to catch later commits.
+      return client.invalidateQueries({ queryKey, exact: true });
     },
     onError() {
       return client.invalidateQueries({ queryKey, exact: true });

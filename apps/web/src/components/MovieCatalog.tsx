@@ -18,6 +18,9 @@ export function MovieCatalog() {
   const requestedGenre = params.get('genreId') ?? '';
   const genreId = uuidPattern.test(requestedGenre) ? requestedGenre : '';
   const ageRating = ageRatings.find((rating) => rating === params.get('ageRating'));
+  const sortBy = (['recommended', 'score', 'releaseDate'] as const).find(
+    (sort) => sort === params.get('sortBy'),
+  );
   const showtimeFilters = readShowtimeFilters(params);
   const movies = useQuery(
     movieList({
@@ -26,6 +29,7 @@ export function MovieCatalog() {
       search,
       genreId: genreId || undefined,
       ageRating,
+      sortBy,
       ...showtimeFilterQuery(showtimeFilters),
     }),
   );
@@ -64,7 +68,7 @@ export function MovieCatalog() {
         </h2>
         <MovieFilters
           genres={genreNames}
-          values={{ ...showtimeFilters, genreId, ageRating: ageRating ?? '' }}
+          values={{ ...showtimeFilters, genreId, ageRating: ageRating ?? '', sortBy: sortBy ?? '' }}
           onApply={applyFilters}
         />
       </div>

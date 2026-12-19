@@ -13,8 +13,17 @@ import { ageRatings } from '../types';
 import { CinemaSearch } from './CinemaSearch';
 import '../styles/movie-filters.css';
 
-export type MovieFilterValues = ShowtimeFilters & { genreId: string; ageRating: string };
-const emptyFilters: MovieFilterValues = { ...emptyShowtimeFilters, genreId: '', ageRating: '' };
+export type MovieFilterValues = ShowtimeFilters & {
+  genreId: string;
+  ageRating: string;
+  sortBy: string;
+};
+const emptyFilters: MovieFilterValues = {
+  ...emptyShowtimeFilters,
+  genreId: '',
+  ageRating: '',
+  sortBy: '',
+};
 
 export function MovieFilters({
   genres,
@@ -99,6 +108,15 @@ export function MovieFilters({
               </select>
             </label>
           </div>
+          <label>
+            Sắp xếp phim
+            <select value={draft.sortBy} onChange={(event) => change('sortBy', event.target.value)}>
+              <option value="">Mới thêm vào danh mục</option>
+              <option value="recommended">Gợi ý cho bạn</option>
+              <option value="score">Điểm cao nhất</option>
+              <option value="releaseDate">Ngày khởi chiếu mới nhất</option>
+            </select>
+          </label>
           <fieldset>
             <legend>Lịch chiếu</legend>
             <div className="catalog-filters__row catalog-filters__ranges">

@@ -1,10 +1,14 @@
-.cinema {
+.cinema,
+.avatar-panel {
   --paper: var(--card);
   --muted-ink: var(--muted-foreground);
   --surface: var(--secondary);
   --focus: var(--ring);
   --poster-radius: var(--radius-xl);
   --control-radius: var(--radius-lg);
+}
+
+.cinema {
   min-height: 100svh;
 }
 
@@ -526,6 +530,21 @@
   font-weight: 600;
 }
 
+.catalog-card__score {
+  position: absolute;
+  inset: var(--space-2) var(--space-2) auto auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  color: #facc15;
+  background: #171717;
+  font-size: var(--text-xs);
+  line-height: var(--text-xs--line-height);
+  font-weight: 600;
+}
+
 .catalog-card__caption {
   display: grid;
   gap: var(--space-1);
@@ -690,7 +709,7 @@
 
 .movie-detail__facts {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   border: 1px solid var(--border);
   border-radius: var(--radius-xl);
   background: var(--paper);
@@ -704,8 +723,12 @@
   padding: var(--space-2);
 }
 
-.movie-detail__facts > div + div {
+.movie-detail__facts > div:nth-child(even) {
   border-inline-start: 1px solid var(--border);
+}
+
+.movie-detail__facts > div:nth-child(n + 3) {
+  border-top: 1px solid var(--border);
 }
 
 .movie-detail__facts dt {
@@ -810,6 +833,15 @@
 }
 
 @media (width >= 1024px) {
+  .movie-detail__facts {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .movie-detail__facts > div + div {
+    border-inline-start: 1px solid var(--border);
+    border-top: 0;
+  }
+
   .cinema-header__inner {
     grid-template-columns: auto auto minmax(0, 1fr) auto;
     gap: var(--space-6);

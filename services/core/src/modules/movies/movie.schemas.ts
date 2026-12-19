@@ -16,7 +16,9 @@ export const listMoviesQuerySchema = showtimeFilterSchema.safeExtend({
   }),
   genreId: z.uuid().optional(),
   ageRating: ageRating.optional(),
-  sortBy: z.enum(['title', 'releaseDate', 'createdAt']).default('createdAt'),
+  sortBy: z
+    .enum(['title', 'releaseDate', 'createdAt', 'score', 'recommended'])
+    .default('createdAt'),
   sortOrder: z.enum(['asc', 'desc']).default('desc'),
 });
 
@@ -43,6 +45,11 @@ const movieSchema = z
     description: z.string().nullable(),
     durationMinutes: z.int().positive(),
     releaseDate: z.iso.date().nullable(),
+    score: z.number().min(0).max(10).multipleOf(0.1).nullable().meta({
+      description:
+        'Movie evaluation on a 0–10 scale, with one decimal place. Null means not yet rated.',
+      multipleOf: 0.1,
+    }),
     ageRating: ageRating.nullable(),
     director: z.string().max(100).nullable(),
     actors: z.string().nullable(),
@@ -72,6 +79,7 @@ export const createMovieBodySchema = z.strictObject({
     .nullable()
     .optional(),
   ageRating: movieSchema.shape.ageRating.optional(),
+  score: movieSchema.shape.score.optional(),
   director: postgresText(z.string().max(100)).nullable().optional(),
   actors: postgresText(z.string()).nullable().optional(),
   language: postgresText(z.string().max(50)).nullable().optional(),

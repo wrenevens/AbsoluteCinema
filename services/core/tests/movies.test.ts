@@ -27,6 +27,7 @@ const movie: MovieDto = {
   description: null,
   durationMinutes: 169,
   releaseDate: '2014-11-07',
+  score: 8.7,
   ageRating: 'T13',
   director: 'Christopher Nolan',
   actors: null,
@@ -307,6 +308,7 @@ describe('Movie repository SQL', () => {
     [{}, '"movie"."created_at" desc'],
     [{ sortBy: 'title', sortOrder: 'asc' }, '"movie"."title" asc'],
     [{ sortBy: 'releaseDate', sortOrder: 'desc' }, '"details"."release_date" desc'],
+    [{ sortBy: 'score', sortOrder: 'desc' }, '"details"."score" desc'],
   ])('uses the allowlist and breaks ties by movie id for %j', (input, order) => {
     const { items } = buildMovieListQueries(db, listMoviesQuerySchema.parse(input));
     expect(items.toSQL().sql).toContain('order by ' + order + ' nulls last, "movie"."id" asc');

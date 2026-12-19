@@ -1,3 +1,4 @@
+import { Star } from 'lucide-react';
 import { Link } from 'react-router';
 import { moviePath } from '../features/movies/queries';
 import type { Movie } from '../types';
@@ -25,6 +26,12 @@ export function MovieCard({
         <span className="catalog-card__poster">
           <MoviePoster url={movie.posterUrl} alt="" lazy={lazy} />
           {movie.ageRating && <span className="catalog-card__badge">{movie.ageRating}</span>}
+          {movie.score != null && (
+            <span className="catalog-card__score" aria-label={`Điểm đánh giá ${movie.score}/10`}>
+              <Star size={13} fill="currentColor" aria-hidden="true" />
+              {movie.score.toFixed(1)}/10
+            </span>
+          )}
         </span>
         <div className="catalog-card__caption">
           <h3>{movie.title}</h3>

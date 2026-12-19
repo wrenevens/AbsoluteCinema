@@ -18,6 +18,7 @@ const movie = {
   ...body,
   description: null,
   releaseDate: null,
+  score: null,
   ageRating: null,
   director: null,
   actors: null,
@@ -100,25 +101,31 @@ describe('DELETE /api/v1/movies/:movieId', () => {
 describe('PATCH /api/v1/movies/:movieId', () => {
   const path = '/api/v1/movies/' + movieId;
 
-  it.each([{ title: 'New title' }, { description: null, genreIds: [genreId] }, {}])(
-    'passes only the supplied fields for %j',
-    async (payload) => {
-      const { app, update } = makeApp();
-      const response = await request(app)
-        .patch(path)
-        .set('Authorization', ADMIN_AUTH)
-        .send(payload)
-        .expect(200);
-      expect(movieResponseSchema.parse(response.body).data).toEqual(movie);
-      expect(update).toHaveBeenCalledExactlyOnceWith(movieId, payload);
-    },
-  );
+  it.each([
+    { title: 'New title' },
+    { description: null, genreIds: [genreId] },
+    { score: 8.5 },
+    { score: null },
+    {},
+  ])('passes only the supplied fields for %j', async (payload) => {
+    const { app, update } = makeApp();
+    const response = await request(app)
+      .patch(path)
+      .set('Authorization', ADMIN_AUTH)
+      .send(payload)
+      .expect(200);
+    expect(movieResponseSchema.parse(response.body).data).toEqual(movie);
+    expect(update).toHaveBeenCalledExactlyOnceWith(movieId, payload);
+  });
 
   it.each([
     [{ genreIds: [] }, 422, 'MOVIE_GENRE_REQUIRED'],
     [{ genreIds: null }, 400, 'VALIDATION_ERROR'],
     [{ title: null }, 400, 'VALIDATION_ERROR'],
     [{ durationMinutes: 0 }, 422, 'VALIDATION_ERROR'],
+    [{ score: 10.1 }, 422, 'VALIDATION_ERROR'],
+    [{ score: -1 }, 422, 'VALIDATION_ERROR'],
+    [{ score: 8.55 }, 422, 'VALIDATION_ERROR'],
     [{ createdAt: movie.createdAt }, 400, 'VALIDATION_ERROR'],
   ] as const)('rejects invalid payload %j', async (payload, status, code) => {
     const { app, update } = makeApp();
@@ -204,6 +211,7 @@ describe('POST /api/v1/movies', () => {
     [{ ...body, durationMinutes: '169' }, 400, 'VALIDATION_ERROR'],
     [{ ...body, director: 'a'.repeat(101) }, 422, 'VALIDATION_ERROR'],
     [{ ...body, releaseDate: '2026-02-30' }, 422, 'VALIDATION_ERROR'],
+    [{ ...body, score: 11 }, 422, 'VALIDATION_ERROR'],
     [{ ...body, title: 'bad\0text' }, 422, 'VALIDATION_ERROR'],
     [{ ...body, id: movieId }, 400, 'VALIDATION_ERROR'],
   ] as const)('validates %j before accessing the repository', async (payload, status, code) => {
