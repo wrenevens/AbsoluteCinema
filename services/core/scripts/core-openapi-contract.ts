@@ -344,6 +344,7 @@ export const coreOperations = [
   route('post', '/auth/reset-password', { json: auth.resetPasswordBodySchema }),
   route('post', '/auth/change-password', { json: auth.changePasswordBodySchema }),
   route('get', '/auth/me', {}, { 200: success(response.profile) }),
+  route('patch', '/auth/me', { json: auth.updateProfileBodySchema }),
   route('get', '/users', { query: users.listUsersQuerySchema }, { 200: paginated(response.user) }),
   route('get', '/users/{userId}', { params: users.userIdParamSchema }, { 200: user }),
   route(

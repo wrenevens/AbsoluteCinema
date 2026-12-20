@@ -47,6 +47,14 @@ export const customerAuthApi = {
     });
   },
 
+  updateProfile(accessToken: string, changes: { fullName: string; phoneNumber: string | null }) {
+    return apiClient<void>('/auth/me', {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${accessToken}` },
+      body: JSON.stringify(changes),
+    });
+  },
+
   register(input: RegistrationInput) {
     return readCoreData<{ email: string }>('/auth/register', {
       method: 'POST',

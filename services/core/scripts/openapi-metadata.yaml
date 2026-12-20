@@ -1622,6 +1622,19 @@ paths:
           description: Profile of the authenticated user. Sent with `Cache-Control - no-store`.
         '401':
           $ref: '#/components/responses/Unauthorized'
+    patch:
+      tags:
+        - Auth
+      summary: Update the current user's name or phone number
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: Profile updated.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          description: Invalid profile data.
   /users:
     get:
       tags:

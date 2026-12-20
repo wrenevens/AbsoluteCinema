@@ -50,6 +50,7 @@ function makeRepo(overrides: Partial<AuthRepository> = {}): AuthRepository {
       dateOfBirth: null,
       createdAt: '2026-12-01T00:00:00.000Z',
     }),
+    updateProfile: vi.fn().mockResolvedValue(undefined),
     insertRefreshToken: vi.fn().mockResolvedValue(undefined),
     isSessionActive: vi.fn().mockResolvedValue(true),
     rotateRefreshToken: vi
@@ -539,6 +540,38 @@ describe('authenticated account endpoints', () => {
   it('GET /me requires authentication', async () => {
     const res = await request(makeApp()).get('/api/v1/auth/me');
     expect(res.status).toBe(401);
+  });
+
+  it('PATCH /me updates only the authenticated user’s supplied profile fields', async () => {
+    const repo = makeRepo();
+    await request(makeApp(repo))
+      .patch('/api/v1/auth/me')
+      .set('Authorization', await bearer('customer'))
+      .send({ phoneNumber: '090123456' })
+      .expect(204);
+
+    expect(repo.updateProfile).toHaveBeenCalledWith(USER_ID, { phoneNumber: '090123456' });
+  });
+
+  it('PATCH /me rejects invalid phone numbers and fields outside the profile', async () => {
+    const repo = makeRepo();
+    const app = makeApp(repo);
+    const authorization = await bearer('customer');
+    for (const body of [
+      { phoneNumber: '12345678' },
+      { phoneNumber: '1234567890123456' },
+      { phoneNumber: '090-1234567' },
+      { fullName: 'New name', email: 'other@cinema.local' },
+      {},
+    ]) {
+      await request(app)
+        .patch('/api/v1/auth/me')
+        .set('Authorization', authorization)
+        .send(body)
+        .expect(422);
+    }
+    await request(app).patch('/api/v1/auth/me').send({ fullName: 'New name' }).expect(401);
+    expect(repo.updateProfile).not.toHaveBeenCalled();
   });
 
   it('changes the password, revokes sessions and clears the cookie', async () => {

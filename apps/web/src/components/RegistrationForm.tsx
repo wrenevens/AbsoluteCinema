@@ -1,5 +1,8 @@
 import { useState, type FormEvent } from 'react';
 import {
+  accountPhoneHint,
+  accountPhonePattern,
+  nonBlankPattern,
   passwordIssue,
   registerAccount,
   verificationRequestError,
@@ -7,7 +10,6 @@ import {
 import { ApiError } from '../services/apiClient';
 
 type FieldError = { field: 'email' | 'password'; message: string };
-const nonBlankPattern = String.raw`.*\S.*`;
 
 export function RegistrationForm({ onRegistered }: { onRegistered: (email: string) => void }) {
   const [pending, setPending] = useState(false);
@@ -117,8 +119,9 @@ export function RegistrationForm({ onRegistered }: { onRegistered: (email: strin
             name="phoneNumber"
             type="tel"
             autoComplete="tel"
-            maxLength={20}
-            pattern={nonBlankPattern}
+            inputMode="numeric"
+            pattern={accountPhonePattern}
+            title={accountPhoneHint}
             required
           />
         </label>

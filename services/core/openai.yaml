@@ -5844,6 +5844,41 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
       operationId: get_auth_me
+    patch:
+      tags:
+        - Auth
+      summary: Update the current user's name or phone number
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: Profile updated.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          description: Invalid profile data.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                fullName:
+                  type: string
+                  minLength: 1
+                  maxLength: 100
+                phoneNumber:
+                  type:
+                    - string
+                    - 'null'
+                  pattern: ^[0-9]{9,15}$
+              additionalProperties: false
+      operationId: patch_auth_me
   /users:
     get:
       tags:
