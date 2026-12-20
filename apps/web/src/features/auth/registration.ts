@@ -1,6 +1,10 @@
 import { customerAuthApi, type RegistrationInput } from '../../customer/api/auth';
 import { ApiError } from '../../services/apiClient';
 
+export const nonBlankPattern = String.raw`.*\S.*`;
+export const accountPhonePattern = '[0-9]{9,15}';
+export const accountPhoneHint = 'Nhập số điện thoại có từ 9 đến 15 chữ số.';
+
 export function passwordIssue(password: string) {
   if (password.length < 8) return 'Mật khẩu phải có ít nhất 8 ký tự.';
   if (new TextEncoder().encode(password).length > 72) return 'Mật khẩu tối đa 72 byte.';

@@ -37,6 +37,13 @@
   border: 0;
 }
 
+.auth-page .auth-form__locked-field {
+  background: var(--muted);
+  color: var(--muted-ink);
+  cursor: not-allowed;
+  opacity: 1;
+}
+
 .auth-form__hint,
 .auth-form__field-error {
   font-size: var(--text-xs);

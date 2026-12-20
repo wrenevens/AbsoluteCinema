@@ -4,6 +4,7 @@ import { ApiError } from '../../http/errors.js';
 import { generateOpaqueToken, hashToken } from './auth.crypto.js';
 import type { AuthMailer } from './auth.mailer.js';
 import type { AccountRecord, AuthRepository, ProfileRecord } from './auth.repository.js';
+import type { UpdateProfileBody } from './auth.schemas.js';
 import type { AuthUser } from './auth.types.js';
 import type { TokenService } from './token.service.js';
 
@@ -279,6 +280,14 @@ export function createAuthService(deps: AuthServiceDeps) {
       const profile = await deps.repo.getProfile(userId);
       if (!profile) throw new ApiError(401, 'UNAUTHORIZED', 'Authentication required.');
       return profile;
+    },
+
+    async updateProfile(userId: string, changes: UpdateProfileBody): Promise<void> {
+      const account = await deps.repo.findAccountById(userId);
+      if (!account || account.locked || !account.emailVerified) {
+        throw new ApiError(401, 'UNAUTHORIZED', 'Account is unavailable.');
+      }
+      await deps.repo.updateProfile(userId, changes);
     },
   };
 }

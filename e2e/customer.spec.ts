@@ -95,12 +95,58 @@ test('featured posters slide on desktop and mobile and respect reduced motion', 
   await page.emulateMedia({ reducedMotion: 'reduce' });
   expect(await clickAndReadAnimations()).toEqual({ posters: 0, backdrop: 0 });
   await expect(detail).toHaveAttribute('href', `/movies/${movies[0].id}`);
+
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('/');
+  await expect(detail).toHaveAttribute('href', `/movies/${movies[0].id}`);
+  await expect(detail).toHaveAttribute('href', `/movies/${movies[1].id}`, { timeout: 7_000 });
+  await expect(detail).toHaveAttribute('href', `/movies/${movies[0].id}`, { timeout: 7_000 });
 });
 
-test('registration, email verification, login and booking history', async ({ page, request }) => {
+test('registration, email verification, profile editing and booking history', async ({
+  page,
+  request,
+}) => {
+  await page.goto('/register');
+  const phone = page.getByLabel('Số điện thoại');
+  for (const [number, invalid] of [
+    ['12345678', true],
+    ['123456789', false],
+    ['123456789012345', false],
+    ['1234567890123456', true],
+    ['090123456x', true],
+  ] as const) {
+    await phone.fill(number);
+    expect(await phone.evaluate((input: HTMLInputElement) => input.validity.patternMismatch)).toBe(
+      invalid,
+    );
+  }
   const { email, password } = await registerCustomer(page, request);
   await login(page, '/login', email, password);
   await expect(page).toHaveURL(/\/account$/);
+
+  await page.goto('/account/edit');
+  const loginEmail = page.getByLabel('Email đăng nhập');
+  await expect(loginEmail).toHaveValue(email);
+  await expect(loginEmail).toBeDisabled();
+  await expect(loginEmail).toHaveCSS('cursor', 'not-allowed');
+  await page.getByLabel('Họ và tên').fill('Khách cập nhật');
+  const save = page.getByRole('button', { name: 'Lưu thay đổi' });
+  await phone.fill('12345678');
+  await save.click();
+  expect(await phone.evaluate((input: HTMLInputElement) => input.validity.patternMismatch)).toBe(
+    true,
+  );
+  await expect(page).toHaveURL(/\/account\/edit$/);
+  await phone.fill('090987654321234');
+  await save.click();
+  await expect(page).toHaveURL(/\/account$/);
+  await page.reload();
+  const details = page.locator('.account-details');
+  await expect(details.getByText('Khách cập nhật', { exact: true })).toBeVisible();
+  await expect(details.getByText('090987654321234', { exact: true })).toBeVisible();
+  await expect(details.getByText(email, { exact: true })).toBeVisible();
+
   await page.goto('/account/bookings');
   await expect(page.getByRole('heading', { name: 'Lịch sử mua vé' })).toBeVisible();
   await expect(page.getByText('Chưa có đơn đặt vé.')).toBeVisible();

@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { moviePath } from '../features/movies/queries';
 import type { Movie } from '../types';
@@ -90,17 +90,55 @@ export function FeaturedMovies({
     };
   }, [slide]);
 
-  if (!centerMovie) return null;
-
   function move(direction: Direction) {
-    if (slide || movies.length < 2) return;
+    if (slide || movies.length < 2) return false;
     const stage = viewport.current;
     if (stage?.contains(document.activeElement)) stage.focus({ preventScroll: true });
     if (stage && typeof stage.animate === 'function' && !window.matchMedia(reducedMotion).matches) {
       setSlide({ direction, previousBounds: cardPositions(stage) });
     }
     setActiveId(movies[(selectedIndex + direction + movies.length) % movies.length].id);
+    return true;
   }
+
+  const advance = useEffectEvent(() => move(1));
+  const activeMovieId = centerMovie?.id;
+  useEffect(() => {
+    if (movies.length < 2) return;
+    let remaining = 5_000;
+    let startedAt = 0;
+    let timer: number | undefined;
+
+    function syncVisibility() {
+      if (document.hidden) {
+        if (timer === undefined) return;
+        window.clearTimeout(timer);
+        timer = undefined;
+        remaining = Math.max(0, remaining - (performance.now() - startedAt));
+      } else if (timer === undefined) {
+        startedAt = performance.now();
+        timer = window.setTimeout(onTimeout, remaining);
+      }
+    }
+
+    function onTimeout() {
+      timer = undefined;
+      remaining = 0;
+      if (document.hidden || advance()) return;
+      // An animation may still be settling after the tab becomes visible.
+      remaining = 50;
+      syncVisibility();
+    }
+
+    document.addEventListener('visibilitychange', syncVisibility);
+    syncVisibility();
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', syncVisibility);
+    };
+  }, [activeMovieId, movies.length]);
+
+  if (!centerMovie) return null;
 
   return (
     <section

@@ -4,6 +4,11 @@ import { z } from 'zod';
 const BCRYPT_MAX_BYTES = 72;
 
 export const emailSchema = z.string().trim().toLowerCase().max(254).pipe(z.email());
+const fullNameSchema = z.string().trim().min(1).max(100);
+const phoneNumberSchema = z
+  .string()
+  .trim()
+  .regex(/^[0-9]{9,15}$/, 'Phone number must contain 9 to 15 digits.');
 
 export const passwordSchema = z
   .string()
@@ -22,15 +27,23 @@ export const registerBodySchema = z
   .object({
     email: emailSchema,
     password: passwordSchema,
-    fullName: z.string().trim().min(1).max(100).nullable().optional(),
-    phoneNumber: z
-      .string()
-      .trim()
-      .regex(/^[0-9]{9,15}$/, 'Phone number must contain 9 to 15 digits.')
-      .nullable()
-      .optional(),
+    fullName: fullNameSchema.nullable().optional(),
+    phoneNumber: phoneNumberSchema.nullable().optional(),
   })
   .strict();
+
+export const updateProfileBodySchema = z
+  .object({
+    fullName: fullNameSchema.optional(),
+    phoneNumber: phoneNumberSchema.nullable().optional(),
+  })
+  .strict()
+  .refine(
+    ({ fullName, phoneNumber }) => fullName !== undefined || phoneNumber !== undefined,
+    'Provide a full name or phone number.',
+  );
+
+export type UpdateProfileBody = z.infer<typeof updateProfileBodySchema>;
 
 export const loginBodySchema = z
   .object({

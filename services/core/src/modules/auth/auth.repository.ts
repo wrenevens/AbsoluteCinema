@@ -1,5 +1,6 @@
 import type { Knex } from 'knex';
 import { enqueueAuthNotification } from '../notifications/outbox.js';
+import type { UpdateProfileBody } from './auth.schemas.js';
 import type { Role } from './auth.types.js';
 
 export type OneTimeTokenPurpose = 'email_verification' | 'password_reset';
@@ -247,6 +248,20 @@ export function createAuthRepository(db: Knex, notificationSecret?: string) {
         dateOfBirth: toDateOnly(row.date_of_birth ?? null),
         createdAt: new Date(row.created_at).toISOString(),
       };
+    },
+
+    async updateProfile(
+      userId: string,
+      { fullName, phoneNumber }: UpdateProfileBody,
+    ): Promise<void> {
+      const values = {
+        ...(fullName !== undefined && { full_name: fullName }),
+        ...(phoneNumber !== undefined && { phone_number: phoneNumber }),
+      };
+      await db('core.user_profiles')
+        .insert({ user_id: userId, ...values })
+        .onConflict('user_id')
+        .merge(values);
     },
 
     async insertRefreshToken(token: NewRefreshToken): Promise<void> {

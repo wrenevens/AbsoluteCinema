@@ -17,6 +17,7 @@ import {
   loginBodySchema,
   registerBodySchema,
   resetPasswordBodySchema,
+  updateProfileBodySchema,
   verifyEmailBodySchema,
 } from './auth.schemas.js';
 import type { AuthService, Session } from './auth.service.js';
@@ -235,6 +236,16 @@ export function createAuthRouter(service: AuthService, options: AuthRouterOption
   router.get('/me', options.authenticate, async (req, res, next) => {
     try {
       ok(res, await service.me(req.user!.id));
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.patch('/me', options.authenticate, async (req, res, next) => {
+    try {
+      const changes = parseOrThrow(updateProfileBodySchema, req.body, 422);
+      await service.updateProfile(req.user!.id, changes);
+      noContent(res);
     } catch (err) {
       next(err);
     }
