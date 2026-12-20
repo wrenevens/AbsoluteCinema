@@ -31,7 +31,11 @@
     "test:payments": "npm --prefix supabase/payment-service test",
     "test:coverage": "npm test -- --coverage",
     "test:e2e": "playwright test",
-    "dev:bank": "concurrently -k -n core,notification,web -c cyan,yellow,green \"npm run dev -w services/core\" \"npm run dev -w services/notification\" \"npm run dev:web\""
+    "dev:bank": "concurrently -k -n core,notification,web -c cyan,yellow,green \"npm run dev -w services/core\" \"npm run dev -w services/notification\" \"npm run dev:web\"",
+    "load:test": "node --import tsx scripts/load-test.mjs",
+    "load:core": "npm run load:test -- core",
+    "load:payment": "npm run load:test -- payment",
+    "load:notification": "npm run load:test -- notification"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.1",
@@ -45,6 +49,7 @@
     "@types/pg": "^8.11.0",
     "@types/supertest": "^6.0.0",
     "@vitest/coverage-v8": "^5.1.2",
+    "autocannon": "^9.0.0",
     "concurrently": "^9.2.1",
     "eslint": "^10.0.0",
     "eslint-config-prettier": "^10.1.0",

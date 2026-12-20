@@ -8,6 +8,7 @@ import express from 'express';
 import helmet from 'helmet';
 import pino from 'pino';
 import { pinoHttp } from 'pino-http';
+import { httpLogging } from '../../shared/http-logging.js';
 import swaggerUi from 'swagger-ui-express';
 import YAML from 'yaml';
 import { config } from './config.js';
@@ -126,6 +127,7 @@ export function createApp(bankPayments?: PaymentCoordinator): express.Express {
 
   app.use(
     pinoHttp<Request, Response>({
+      ...httpLogging,
       logger,
       genReqId: (req) => req.id ?? randomUUID(),
       autoLogging: { ignore: (req) => req.url === '/health' },

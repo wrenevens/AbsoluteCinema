@@ -6,6 +6,7 @@ import helmet from 'helmet';
 import { rateLimit } from 'express-rate-limit';
 import pino, { type Logger } from 'pino';
 import { pinoHttp } from 'pino-http';
+import { httpLogging } from '../../shared/http-logging.js';
 import swaggerUi from 'swagger-ui-express';
 import YAML from 'yaml';
 import type { Knex } from 'knex';
@@ -44,13 +45,10 @@ export function createApp(options: AppOptions): express.Express {
   });
   app.use(
     pinoHttp<Request, Response>({
+      ...httpLogging,
       logger: options.logger ?? pino({ name: 'payment-service' }),
       genReqId: (req) => req.id,
       customProps: (_req, res) => ({ correlationId: res.locals.correlationId }),
-      serializers: {
-        req: (req) => ({ id: req.id, method: req.method, url: req.url }),
-        res: (res) => ({ statusCode: res.statusCode }),
-      },
       autoLogging: { ignore: (req) => req.url === '/health' || req.url === '/ready' },
     }),
   );

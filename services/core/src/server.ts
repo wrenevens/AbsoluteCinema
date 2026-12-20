@@ -1,5 +1,6 @@
 import { createApp } from './app.js';
 import { config } from './config.js';
+import pino from 'pino';
 import { db } from './db.js';
 import { processRefunds } from './modules/bookings/payment-client.js';
 import { createBankPaymentClient } from './modules/bookings/bank-payment-client.js';
@@ -9,6 +10,7 @@ import { processNotifications } from './modules/notifications/outbox.js';
 import { createShowtimeRepository } from './modules/showtimes/showtime.repository.js';
 import { startSeatUpdates } from './modules/showtimes/seat-updates.js';
 
+const logger = pino({ name: 'core-service', level: config.logLevel });
 const bank = config.payment.bank;
 const bankPayments = bank
   ? createPaymentCoordinator(
@@ -26,7 +28,7 @@ function cleanup(): void {
     .cleanupExpiredRegistrations()
     .then(() => undefined)
     .catch(() => {
-      console.warn('Pending registration cleanup failed; will retry.');
+      logger.warn('Pending registration cleanup failed; will retry.');
     })
     .finally(() => {
       cleanupRunning = undefined;
@@ -40,7 +42,7 @@ const refundTimer = setInterval(() => {
   refundsRunning = Promise.all([bankPayments?.process(), processRefunds(db)])
     .then(() => undefined)
     .catch(() => {
-      console.warn('Refund processing failed; will retry.');
+      logger.warn('Refund processing failed; will retry.');
     })
     .finally(() => {
       refundsRunning = undefined;
@@ -55,10 +57,10 @@ const ticketTimer = setInterval(() => {
     key: config.notification.serviceKey,
   })
     .then(({ deferred }) => {
-      if (deferred) console.warn(`${deferred} notification(s) deferred for retry.`);
+      if (deferred) logger.warn({ deferred }, 'Notifications deferred for retry');
     })
     .catch(() => {
-      console.warn('Notification processing failed; will retry.');
+      logger.warn('Notification processing failed; will retry.');
     })
     .finally(() => {
       ticketsRunning = undefined;
@@ -67,7 +69,7 @@ const ticketTimer = setInterval(() => {
 ticketTimer.unref();
 cleanup();
 const server = app.listen(config.port, () => {
-  console.log(`core-service listening on http://localhost:${config.port}`);
+  logger.info({ port: config.port }, 'Core started');
 });
 const showtimes = createShowtimeRepository(db);
 const stopSeatUpdates = startSeatUpdates(server, config.db, config.corsOrigins, async (id) =>

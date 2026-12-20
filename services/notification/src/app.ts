@@ -11,6 +11,7 @@ import { createEmailSender } from './provider.js';
 import { createEmailRouter } from './email.router.js';
 import pino from 'pino';
 import { pinoHttp } from 'pino-http';
+import { httpLogging } from '../../shared/http-logging.js';
 import swaggerUi from 'swagger-ui-express';
 import YAML from 'yaml';
 import { config } from './config.js';
@@ -43,6 +44,7 @@ export function createApp(): express.Express {
   });
   app.use(
     pinoHttp<Request, Response>({
+      ...httpLogging,
       logger: pino({
         name: 'notification-service',
         level: config.logLevel,
