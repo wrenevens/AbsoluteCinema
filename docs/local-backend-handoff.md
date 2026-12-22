@@ -1,7 +1,7 @@
 # Bàn giao backend local cho frontend
 
 Swagger Core ở `http://localhost:3000/api-docs`. Mọi endpoint bên dưới dùng tiền tố
-`/api/v1`. Chạy backend bằng `docker compose up -d --build --wait`. Hộp thư demo
+`/api/v1`. Chạy riêng backend bằng `docker compose up -d --build --wait core`. Hộp thư demo
 Mailpit ở `http://localhost:8025`.
 
 ## Luồng khách hàng
