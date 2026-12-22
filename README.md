@@ -11,28 +11,37 @@ and SMTP delivery of QR tickets via Notification.
 
 ## 1. Quick start
 
-Requirements: Node.js **≥22.22.0**, npm, Docker with Compose.
+For the local demo, install Docker with Compose and run:
 
 ```bash
-cp -n .env.example .env      # use Copy-Item on PowerShell if .env does not already exist
-docker compose up -d --build --wait
-
-# In a second terminal, start the React SPA
-npm ci
-npm run dev:web
+docker compose --env-file .env.example up -d --build --wait
 ```
 
-Compose starts PostgreSQL, prepares both schemas, populates demo data on an empty
-Core database, and starts Core, Payment, Notification and Mailpit. For Node services
-on the host, use `docker compose up -d postgres mailpit`, then run `npm ci`,
-`npm run db:migrate`, `npm run db:seed:local -w services/core` and `npm run dev`.
-`npm run db:seed` explicitly resets the demo Core data. See
-[frontend handoff](./docs/local-backend-handoff.md) for integration details.
+Open [AbsoluteCinema](http://localhost:5173) and use the [demo accounts](#demo-data).
+Compose builds the React SPA, starts Core, Payment, Notification, PostgreSQL and
+Mailpit, and migrates and seeds an empty local database. It uses simulated payments
+and sends demo email to Mailpit at `http://localhost:8025`. Nginx serves the SPA and
+proxies API and seat-update WebSocket requests to Core on the same origin.
 
-The SPA uses the local Core API by default. To use a different Core instance, copy
-`apps/web/.env.example` to `apps/web/.env.local`, set `VITE_CORE_API_URL` to the
-Core URL ending in `/api/v1`, and restart Vite. Include the SPA origin in Core's
-`CORS_ORIGIN` setting for browser requests and session cookies.
+This stack is for local demos, development and tests. The public deployment uses
+Vercel for the SPA, Render for the services and Neon for PostgreSQL.
+
+For custom local settings, copy `.env.example` to `.env` and run
+`docker compose up -d --build --wait`. If you change `WEB_PORT`, update the local URL
+in `CORS_ORIGIN`, `APP_BASE_URL` and `NOTIFICATION_LINK_ORIGINS` as well.
+
+For frontend hot reload, use Node.js **≥22.22.0** and start only the backend stack
+with `docker compose --env-file .env.example up -d --build --wait core`, then run
+`npm ci` and `npm run dev:web`. If the Compose web service is already running,
+stop that service before starting Vite on port 5173. To run the Node services on
+the host, use `docker compose up -d postgres mailpit`, then run `npm ci`,
+`npm run db:migrate`, `npm run db:seed:local -w services/core` and `npm run dev`.
+`npm run db:seed` explicitly resets the demo Core data. See the
+[frontend handoff](./docs/local-backend-handoff.md) for API details.
+
+To point Vite at a different Core instance, copy `apps/web/.env.example` to
+`apps/web/.env.local`, set `VITE_CORE_API_URL` to the Core URL ending in `/api/v1`,
+and restart Vite. Include the SPA origin in Core's `CORS_ORIGIN`.
 
 Verify:
 

@@ -3,7 +3,8 @@
 GitHub Actions chạy bộ kiểm thử trên mỗi pull request và mỗi push vào `main`.
 Job `quality` chạy lint, format, typecheck, Vitest, test AP Bank và Payment, và
 `npm audit`. Job `integration` khởi động một stack Compose dùng riêng cho test,
-chạy lại Vitest với PostgreSQL và coverage, rồi chạy Playwright Chromium.
+chạy lại Vitest với PostgreSQL và coverage, rồi chạy Playwright Chromium trên SPA
+được phục vụ từ container `web`.
 Artifact `test-reports` chứa coverage HTML/LCOV và báo cáo Playwright. Khi một
 kịch bản lỗi, Playwright lưu trace và ảnh màn hình để chẩn đoán.
 
@@ -39,8 +40,11 @@ Nếu PostgreSQL local dùng tài khoản quản trị khác `postgres`, đặt
 
 Để chạy Vitest với PostgreSQL, khởi động một stack Compose riêng đã migrate và
 seed rồi chạy `RUN_POSTGRES_TESTS=1 PAYMENT_MODE=simulated LOG_LEVEL=silent npm run test:coverage`.
-Trên CI, Playwright dùng stack Compose của job và bỏ qua setup local. Bước cuối
-của job chạy `docker compose down --volumes` kể cả khi test lỗi.
+Trên CI, `E2E_COMPOSE_WEB=1` để Playwright dùng SPA và API qua cổng web của Compose,
+bỏ qua Vite và setup database tạm. Để kiểm thử theo cách này trên máy local, khởi
+động một stack demo trên database riêng rồi chạy `E2E_COMPOSE_WEB=1 npm run test:e2e`.
+Nếu đã thay `WEB_PORT`, đặt `E2E_WEB_PORT` bằng cùng giá trị. Bước cuối của job CI
+chạy `docker compose down --volumes` để dọn dữ liệu của job.
 
 Coverage đo trên `services/core/src/**/*.ts`, vì Core là dịch vụ API trong repo
 này. CI yêu cầu tối thiểu **60% line coverage**. Mở `coverage/index.html` hoặc
