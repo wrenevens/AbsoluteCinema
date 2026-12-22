@@ -4,12 +4,12 @@ import { Card } from '@/admin/components/ui/card';
 import { Select } from '@/admin/components/ui/input';
 import { PageHeader } from '@/admin/components/ui/page-header';
 import { StatCard } from '@/admin/components/ui/stat-card';
-import { formatCurrency, formatDate } from '@/admin/lib/format';
+import { formatCurrency, formatDate, formatReportPeriod } from '@/admin/lib/format';
 import { showtimeStatuses } from '@/admin/lib/showtimes';
 import { PageShell } from '@/admin/templates';
 import { CoreData } from './core-data';
 import { OperationsTable } from './operations-data';
-import { ReportFilters, reportGroups, useAnalyticsReport } from './report-data';
+import { isWeeklyReport, ReportFilters, reportGroups, useAnalyticsReport } from './report-data';
 
 const numberFormat = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 });
 const number = (value) => numberFormat.format(value);
@@ -38,7 +38,7 @@ const recordColumns = [
   {
     key: 'status',
     header: 'Trạng thái',
-    cell: (row) => showtimeStatuses[row.status] ?? row.status,
+    cell: (row) => showtimeStatuses[row.status] ?? 'Không xác định',
   },
   { key: 'sold', header: 'Ghế đã bán', align: 'right', cell: (row) => number(row.sold) },
 ];
@@ -56,7 +56,7 @@ function ReportBreakdown({ data, revenue }) {
             {
               key: 'label',
               header: 'Kỳ báo cáo',
-              cell: (row) => (row.label.length === 10 ? formatDate(row.label) : row.label),
+              cell: (row) => formatReportPeriod(row.label, isWeeklyReport(data.bounds)),
             },
             ...moneyColumns,
           ]}
@@ -87,7 +87,7 @@ function ReportBreakdown({ data, revenue }) {
             key: 'label',
             header: reportGroups[group],
             cell: (row) =>
-              group === 'byStatus' ? (showtimeStatuses[row.label] ?? row.label) : row.label,
+              group === 'byStatus' ? (showtimeStatuses[row.label] ?? 'Không xác định') : row.label,
           },
           {
             key: 'showtimes',

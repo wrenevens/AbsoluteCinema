@@ -11,6 +11,10 @@ import { createEmailSender } from './provider.js';
 import { createEmailRouter } from './email.router.js';
 import pino from 'pino';
 import { pinoHttp } from 'pino-http';
+import {
+  apiContentSecurityPolicy,
+  swaggerContentSecurityPolicy,
+} from '../../shared/content-security-policy.js';
 import { httpLogging } from '../../shared/http-logging.js';
 import swaggerUi from 'swagger-ui-express';
 import YAML from 'yaml';
@@ -55,18 +59,7 @@ export function createApp(): express.Express {
       autoLogging: { ignore: (req) => req.url === '/health' },
     }),
   );
-  app.use(
-    helmet({
-      contentSecurityPolicy: {
-        directives: {
-          scriptSrc: ["'self'"],
-          styleSrc: ["'self'", "'unsafe-inline'"],
-          imgSrc: ["'self'", 'data:'],
-          upgradeInsecureRequests: null,
-        },
-      },
-    }),
-  );
+  app.use(helmet({ contentSecurityPolicy: apiContentSecurityPolicy }));
   app.use(cors({ origin: config.corsOrigin, credentials: true }));
   app.use(
     rateLimit({
@@ -80,7 +73,12 @@ export function createApp(): express.Express {
   app.use(express.json({ limit: '32kb' }));
 
   app.get('/api-docs/openapi.json', (_req, res) => res.json(openapiSpec));
-  app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(openapiSpec));
+  app.use(
+    '/api-docs',
+    helmet.contentSecurityPolicy(swaggerContentSecurityPolicy),
+    swaggerUi.serve,
+    swaggerUi.setup(openapiSpec, { swaggerOptions: { validatorUrl: null } }),
+  );
 
   // Notification owns no database tables (docs/database/core.dbml note).
   app.get('/health', (_req, res) => {

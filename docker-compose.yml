@@ -15,6 +15,20 @@ x-backend-health: &backend-health
   retries: 12
 
 services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+    restart: unless-stopped
+    ports:
+      - '127.0.0.1:${WEB_PORT:-5173}:80'
+    depends_on:
+      core:
+        condition: service_healthy
+    healthcheck:
+      <<: *backend-health
+      test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1/']
+
   postgres:
     image: postgres:17-alpine
     container_name: absolutecinema-db
@@ -101,6 +115,7 @@ services:
     environment:
       <<: *backend-env
       CORE_PORT: 3000
+      CLOUDINARY_URL: ${CLOUDINARY_URL:-}
       PAYMENT_MODE: ${PAYMENT_MODE:-simulated}
       PAYMENT_API_URL: ${PAYMENT_API_URL:-}
       PAYMENT_SERVICE_PRIVATE_JWK: ${PAYMENT_SERVICE_PRIVATE_JWK:-}

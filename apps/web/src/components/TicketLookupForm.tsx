@@ -6,7 +6,8 @@ import { bookingCodePattern, bookingLookupNotFound } from '../features/booking/t
 import { ApiError, isResourceNotFound } from '../services/apiClient';
 import { BookingTicketView } from './BookingTicketView';
 import { CatalogStatus } from './CatalogStatus';
-import { phonePattern, TicketContactFields } from './TicketContactFields';
+import { phonePattern } from '@/lib/phone';
+import { TicketContactFields } from './TicketContactFields';
 
 const proofSchema = z.object({
   code: z

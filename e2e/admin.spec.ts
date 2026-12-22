@@ -10,6 +10,8 @@ import {
   registerCustomer,
 } from './fixtures';
 
+test.use({ locale: 'vi-VN', timezoneId: 'Asia/Ho_Chi_Minh' });
+
 const save = (page: Page) => page.getByRole('button', { name: 'Lưu thay đổi', exact: true });
 const tag = () => randomUUID().slice(0, 8);
 const vietnamTime = (time: number) => new Date(time + 7 * 3_600_000).toISOString().slice(0, 16);
@@ -43,8 +45,8 @@ async function filterReport(page: Page, movie: string, date: string) {
     .getByRole('combobox', { name: 'Khoảng thời gian', exact: true })
     .selectOption('custom');
   await page.getByRole('combobox', { name: 'Phim', exact: true }).selectOption({ label: movie });
-  await page.getByLabel('Từ ngày').fill(date);
-  await page.getByLabel('Đến ngày').fill(date);
+  await page.getByLabel('Từ ngày').fill(date.split('-').reverse().join('/'));
+  await page.getByLabel('Đến ngày').fill(date.split('-').reverse().join('/'));
   await page.getByRole('button', { name: 'Áp dụng' }).click();
 }
 
@@ -147,6 +149,7 @@ test('admin configures a cinema, auditorium layout, catalog, price, combo and sc
   await page.getByLabel('Tên phim').fill(movie);
   await page.getByLabel('Thời lượng (phút)').fill('105');
   const createMovie = page.getByRole('dialog', { name: 'Thêm phim' });
+  await createMovie.getByRole('textbox', { name: 'Ngày khởi chiếu' }).fill('22/12/2026');
   const genrePicker = page.getByRole('dialog', { name: 'Thể loại', exact: true });
   const createGenre = createMovie.getByRole('button', { name: 'Thể loại', exact: true });
   await save(page).click();
@@ -170,6 +173,9 @@ test('admin configures a cinema, auditorium layout, catalog, price, combo and sc
   await page.getByRole('button', { name: 'Chỉnh sửa', exact: true }).click();
   const editMovie = page.getByRole('dialog', { name: 'Chỉnh sửa phim' });
   await expect(editMovie.getByLabel('Tên phim')).toHaveValue(movie);
+  await expect(editMovie.getByRole('textbox', { name: 'Ngày khởi chiếu' })).toHaveValue(
+    '22/12/2026',
+  );
   const editGenrePicker = editMovie.getByRole('button', { name: 'Thể loại', exact: true });
   await editGenrePicker.press('Enter');
   await expect(
@@ -233,7 +239,15 @@ test('admin configures a cinema, auditorium layout, catalog, price, combo and sc
     .selectOption({ label: cinema });
   await expect(startsAt).toHaveValue(vietnamShowtimeInput(screeningStart));
   const followingDay = vietnamTime(screeningStart + 86_400_000).slice(0, 10);
-  await page.locator('form input[type="date"]').first().fill(followingDay);
+  const [year, month, day] = followingDay.split('-').map(Number);
+  await page.getByRole('button', { name: 'Chọn ngày bắt đầu' }).click();
+  const calendar = page.getByRole('dialog', { name: 'Chọn ngày bắt đầu' });
+  if (Number(screeningDay.slice(0, 4)) !== year) {
+    await calendar.getByRole('button', { name: 'Năm sau' }).click();
+  }
+  await calendar
+    .getByRole('button', { name: `${day}, tháng ${month}, năm ${year}`, exact: true })
+    .click();
   await expect(startsAt).toHaveValue(vietnamShowtimeInput(screeningStart + 86_400_000));
   await page.getByRole('combobox', { name: /^Phòng chiếu/ }).selectOption({ label: room });
   await page.getByRole('combobox', { name: /^Phim/ }).selectOption({ label: movie });

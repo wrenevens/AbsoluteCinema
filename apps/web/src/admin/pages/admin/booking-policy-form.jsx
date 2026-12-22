@@ -1,3 +1,4 @@
+import { apiErrorMessage } from '@/lib/api-error';
 import { useEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -11,7 +12,7 @@ import { Button } from '@/admin/components/ui/button';
 import { Card } from '@/admin/components/ui/card';
 import { Input } from '@/admin/components/ui/input';
 import { Switch } from '@/admin/components/ui/switch';
-import { applyFormErrors } from '@/admin/lib/form-errors';
+import { applyFormErrors, localizeFieldIssues } from '@/admin/lib/form-errors';
 import { DetailTemplate } from '@/admin/templates';
 import { CoreData } from './core-data';
 
@@ -36,10 +37,16 @@ const wholeNumber = (max, message) =>
     .min(0, { error: message })
     .max(max, { error: message });
 
+const policyMessages = {
+  paidCancellationEnabled: 'Chọn bật hoặc tắt hủy vé đã thanh toán.',
+  cancellationCutoffMinutes: 'Nhập số nguyên từ 0 đến 10080 phút.',
+  refundPercent: 'Nhập tỉ lệ hoàn tiền từ 0 đến 100 theo số nguyên.',
+};
+
 const policySchema = z.strictObject({
-  paidCancellationEnabled: z.boolean(),
-  cancellationCutoffMinutes: wholeNumber(10080, 'Nhập số nguyên từ 0 đến 10080 phút.'),
-  refundPercent: wholeNumber(100, 'Nhập tỉ lệ hoàn tiền từ 0 đến 100 theo số nguyên.'),
+  paidCancellationEnabled: z.boolean({ error: policyMessages.paidCancellationEnabled }),
+  cancellationCutoffMinutes: wholeNumber(10080, policyMessages.cancellationCutoffMinutes),
+  refundPercent: wholeNumber(100, policyMessages.refundPercent),
 });
 
 export async function saveBookingPolicy({ request: submission }) {
@@ -58,7 +65,10 @@ export async function saveBookingPolicy({ request: submission }) {
     });
     return { policy };
   } catch (error) {
-    return { message: error.message || saveError, details: error.details };
+    return {
+      message: apiErrorMessage(error, saveError),
+      details: localizeFieldIssues(error?.details, policyMessages),
+    };
   }
 }
 

@@ -1,3 +1,12 @@
+export function localizeFieldIssues(details, messages) {
+  if (!Array.isArray(details)) return [];
+  return details.flatMap((issue) =>
+    typeof issue?.field === 'string' && Object.hasOwn(messages, issue.field)
+      ? [{ field: issue.field, message: messages[issue.field] }]
+      : [],
+  );
+}
+
 export function applyFormErrors(setError, fields, details, fallback) {
   const issues = Array.isArray(details) ? details : [];
   let hasFieldError = false;

@@ -16,6 +16,7 @@ export class ApiError extends Error {
     readonly code?: string,
     readonly serverMessage?: string,
     readonly details?: unknown,
+    readonly requestId?: string,
   ) {
     super(`API request failed with status ${status}`);
   }
@@ -92,7 +93,13 @@ async function readEnvelope(response: Response): Promise<ApiResponse<unknown, un
       isObject(body.meta) &&
       (body.meta.requestId === null || typeof body.meta.requestId === 'string')
     ) {
-      throw new ApiError(response.status, body.error.code, body.error.message, body.error.details);
+      throw new ApiError(
+        response.status,
+        body.error.code,
+        body.error.message,
+        body.error.details,
+        body.meta.requestId ?? undefined,
+      );
     }
     throw new ApiError(response.status, 'INVALID_API_RESPONSE');
   }

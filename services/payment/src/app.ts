@@ -6,6 +6,10 @@ import helmet from 'helmet';
 import { rateLimit } from 'express-rate-limit';
 import pino, { type Logger } from 'pino';
 import { pinoHttp } from 'pino-http';
+import {
+  apiContentSecurityPolicy,
+  swaggerContentSecurityPolicy,
+} from '../../shared/content-security-policy.js';
 import { httpLogging } from '../../shared/http-logging.js';
 import swaggerUi from 'swagger-ui-express';
 import YAML from 'yaml';
@@ -52,7 +56,7 @@ export function createApp(options: AppOptions): express.Express {
       autoLogging: { ignore: (req) => req.url === '/health' || req.url === '/ready' },
     }),
   );
-  app.use(helmet());
+  app.use(helmet({ contentSecurityPolicy: apiContentSecurityPolicy }));
   const origins = options.corsOrigins ?? [];
   app.use(
     cors({
@@ -80,9 +84,14 @@ export function createApp(options: AppOptions): express.Express {
   });
   app.use(
     '/api-docs',
-    helmet({ contentSecurityPolicy: false }),
+    helmet.contentSecurityPolicy({
+      directives: {
+        ...swaggerContentSecurityPolicy.directives,
+        connectSrc: ["'self'", 'https://absolutecinema-payments.onrender.com'],
+      },
+    }),
     swaggerUi.serve,
-    swaggerUi.setup(spec),
+    swaggerUi.setup(spec, { swaggerOptions: { validatorUrl: null } }),
   );
   app.get('/health', (_req, res) => {
     res.json({

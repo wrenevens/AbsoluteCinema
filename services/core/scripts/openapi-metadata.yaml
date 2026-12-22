@@ -629,22 +629,32 @@ paths:
       tags:
         - Combos
       summary: Create a combo (admin)
+      description: Accepts a JSON body or multipart with a JSON combo field and an image file.
       security:
         - bearerAuth: []
       responses:
         '201':
           description: Combo created
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '413':
+          description: IMAGE_TOO_LARGE. Image exceeds 5 MB.
         '422':
-          $ref: '#/components/responses/UnprocessableContent'
+          description: Invalid combo data or INVALID_IMAGE.
+        '502':
+          description: IMAGE_UPLOAD_FAILED. Cloudinary upload failed.
+        '503':
+          description: IMAGE_UPLOAD_UNAVAILABLE. Cloudinary is not configured.
   /combos/{comboId}:
     patch:
       tags:
         - Combos
       summary: Update an active combo (admin)
+      description: Accepts a JSON body or multipart with a JSON combo field and an image file.
       security:
         - bearerAuth: []
       responses:
@@ -658,8 +668,14 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '413':
+          description: IMAGE_TOO_LARGE. Image exceeds 5 MB.
         '422':
-          $ref: '#/components/responses/UnprocessableContent'
+          description: Invalid combo data or INVALID_IMAGE.
+        '502':
+          description: IMAGE_UPLOAD_FAILED. Cloudinary upload failed.
+        '503':
+          description: IMAGE_UPLOAD_UNAVAILABLE. Cloudinary is not configured.
     delete:
       tags:
         - Combos

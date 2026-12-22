@@ -3,6 +3,7 @@ import type { z } from 'zod';
 import { ApiError } from '../../http/errors.js';
 import { created, noContent, ok } from '../../http/responses.js';
 import { authorize } from '../../middleware/auth.js';
+import { createImageUpload } from '../media/image-upload.js';
 import type { MovieRepository } from './movie.repository.js';
 import {
   createMovieBodySchema,
@@ -11,6 +12,12 @@ import {
   suggestMoviesQuerySchema,
   updateMovieBodySchema,
 } from './movie.schemas.js';
+
+const moviePoster = createImageUpload({
+  bodyField: 'movie',
+  fileField: 'poster',
+  folder: 'movie-posters',
+});
 
 function parseMovieParams<T>(
   schema: z.ZodType<T>,
@@ -68,26 +75,44 @@ export function createMoviesRouter(repo: MovieRepository, authenticate: RequestH
     }
   });
 
-  router.post('/movies', authenticate, authorize('movies:write'), async (req, res, next) => {
-    try {
-      const body = parseMovieBody(createMovieBodySchema, req.body);
-      const movie = await repo.create(body);
-      created(res, movie, '/api/v1/movies/' + movie.id);
-    } catch (err) {
-      next(err);
-    }
-  });
+  router.post(
+    '/movies',
+    authenticate,
+    authorize('movies:write'),
+    moviePoster.read,
+    async (req, res, next) => {
+      try {
+        const body = parseMovieBody(createMovieBodySchema, req.body);
+        const movie = await moviePoster.save(
+          req.file,
+          (posterUrl) => repo.create(posterUrl ? { ...body, posterUrl } : body),
+          (publicId) => req.log?.warn({ publicId }, 'Movie poster cleanup failed'),
+        );
+        created(res, movie, '/api/v1/movies/' + movie.id);
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
 
   router.patch(
     '/movies/:movieId',
     authenticate,
     authorize('movies:write'),
+    moviePoster.read,
     async (req, res, next) => {
       try {
         const { movieId } = parseMovieParams(movieIdParamSchema, req.params, 'params');
         const body = parseMovieBody(updateMovieBodySchema, req.body);
-        const movie = await repo.update(movieId, body);
-        if (!movie) throw new ApiError(404, 'RESOURCE_NOT_FOUND', 'Movie not found.');
+        const movie = await moviePoster.save(
+          req.file,
+          async (posterUrl) => {
+            const saved = await repo.update(movieId, posterUrl ? { ...body, posterUrl } : body);
+            if (!saved) throw new ApiError(404, 'RESOURCE_NOT_FOUND', 'Movie not found.');
+            return saved;
+          },
+          (publicId) => req.log?.warn({ publicId }, 'Movie poster cleanup failed'),
+        );
         ok(res, movie);
       } catch (err) {
         next(err);

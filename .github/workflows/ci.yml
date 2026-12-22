@@ -97,7 +97,9 @@ jobs:
           LOG_LEVEL: silent
         run: npm run test:coverage
 
-      - name: Run browser tests
+      - name: Run browser tests against Compose web
+        env:
+          E2E_COMPOSE_WEB: '1'
         run: npm run test:e2e
 
       - name: Upload test reports

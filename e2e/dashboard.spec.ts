@@ -11,6 +11,8 @@ import {
   login,
 } from './fixtures';
 
+test.use({ locale: 'en-US', timezoneId: 'America/Los_Angeles' });
+
 test('dashboard charts and rankings reflect a paid booking', async ({
   page,
   request,
@@ -34,8 +36,8 @@ test('dashboard charts and rankings reflect a paid booking', async ({
   await expect(cinemas).toHaveValue('');
   await expect(cinemas.locator('option').filter({ hasText: 'Cinema Riverside' })).toHaveCount(1);
   await dashboard.getByLabel('Khoảng thời gian').selectOption('custom');
-  await dashboard.getByLabel('Từ ngày').fill(day);
-  await dashboard.getByLabel('Đến ngày').fill(day);
+  await dashboard.getByLabel('Từ ngày').fill(day.split('-').reverse().join('/'));
+  await dashboard.getByLabel('Đến ngày').fill(day.split('-').reverse().join('/'));
   await dashboard.getByRole('combobox', { name: 'Phim', exact: true }).selectOption(movieId);
   const analytics = page.waitForResponse((response) => {
     const url = new URL(response.url());
@@ -45,6 +47,9 @@ test('dashboard charts and rankings reflect a paid booking', async ({
   });
   await dashboard.getByRole('button', { name: 'Áp dụng' }).click();
   const { data } = await (await analytics).json();
+  const reportURL = new URL((await analytics).url());
+  expect(reportURL.searchParams.get('from')).toBe(day);
+  expect(reportURL.searchParams.get('to')).toBe(day);
   expect(data.totals).toMatchObject({ sold: 1, showtimes: 1 });
   expect(data.totals.revenue).toBeGreaterThan(0);
 
@@ -60,6 +65,11 @@ test('dashboard charts and rankings reflect a paid booking', async ({
   const evidence = testInfo.outputPath('admin-dashboard-sales.png');
   await page.screenshot({ path: evidence, fullPage: true });
   await testInfo.attach('admin-dashboard-sales', { path: evidence, contentType: 'image/png' });
+
+  const from = new Date(Date.parse(day) - 151 * 86_400_000).toISOString().slice(0, 10);
+  await page.goto(`/admin/reports/revenue?range=custom&from=${from}&to=${day}&movie=${movieId}`);
+  const [year, month] = day.split('-');
+  await expect(page.getByRole('cell', { name: `${month}/${year}`, exact: true })).toBeVisible();
 });
 
 test('manager dashboard stays scoped to the assigned cinema', async ({ page, request }) => {
