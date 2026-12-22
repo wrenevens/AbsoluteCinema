@@ -51,9 +51,9 @@ it.each([
       { status: 404 },
     ),
   );
-  await expect(apiClient('/movies/test')).rejects.toSatisfy(
-    (error: unknown) => isResourceNotFound(error) === missing,
-  );
+  const result = apiClient('/movies/test');
+  await expect(result).rejects.toMatchObject({ requestId: 'test' });
+  await expect(result).rejects.toSatisfy((error: unknown) => isResourceNotFound(error) === missing);
 });
 
 it('preserves the status of a non-JSON gateway response', async () => {

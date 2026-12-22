@@ -1,3 +1,4 @@
+import { apiErrorMessage, FormInputError } from '@/lib/api-error';
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router';
@@ -13,7 +14,7 @@ import { useListParams } from '@/admin/components/list/use-list-params';
 import { Button } from '@/admin/components/ui/button';
 import { Select } from '@/admin/components/ui/input';
 import { formatCurrency } from '@/admin/lib/format';
-import { imageUploadError, imageWriteBody } from '@/admin/lib/image-upload';
+import { imageWriteBody } from '@/admin/lib/image-upload';
 import { DetailTemplate, FormTemplate, ListTemplate } from '@/admin/templates';
 import { AdminFormFields, readFormFields } from './form-pages';
 import { CoreData } from './core-data';
@@ -112,7 +113,7 @@ export function CombosPage() {
         <>
           {remove.isError && (
             <p role="alert" className="text-error">
-              {remove.error.message}
+              {apiErrorMessage(remove.error, 'Không thể xóa combo.')}
             </p>
           )}
           <PermissionGate permission={PERMISSIONS.CONCESSION_CREATE}>
@@ -145,26 +146,22 @@ function ComboFormDialog({ row, trigger }) {
 
   async function save(form) {
     const values = readFormFields(comboFields, form);
-    if (!values.name) throw new Error('Vui lòng nhập tên combo.');
+    if (!values.name) throw new FormInputError('Vui lòng nhập tên combo.');
 
     const { imageFile, imageUrl, description, ...details } = values;
-    try {
-      await request(row ? `/combos/${row.id}` : '/combos', {
-        method: row ? 'PATCH' : 'POST',
-        body: imageWriteBody(
-          {
-            ...details,
-            description: description || null,
-            imageUrl: imageFile ? undefined : imageUrl || null,
-          },
-          imageFile,
-          'combo',
-          'image',
-        ),
-      });
-    } catch (error) {
-      throw imageUploadError(error);
-    }
+    await request(row ? `/combos/${row.id}` : '/combos', {
+      method: row ? 'PATCH' : 'POST',
+      body: imageWriteBody(
+        {
+          ...details,
+          description: description || null,
+          imageUrl: imageFile ? undefined : imageUrl || null,
+        },
+        imageFile,
+        'combo',
+        'image',
+      ),
+    });
     push('Đã lưu combo.');
     await client.invalidateQueries({ queryKey: comboKey });
   }
@@ -354,7 +351,7 @@ function UserForm({ user, backTo }) {
     >
       {update.isError && (
         <p role="alert" className="text-error">
-          {update.error.message}
+          {apiErrorMessage(update.error, 'Không thể cập nhật người dùng.')}
         </p>
       )}
     </FormTemplate>

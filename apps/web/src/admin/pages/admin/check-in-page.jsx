@@ -1,3 +1,4 @@
+import { apiErrorMessage } from '@/lib/api-error';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router';
@@ -230,8 +231,8 @@ export function CheckInPage() {
                   ({
                     RESOURCE_NOT_FOUND: 'Không tìm thấy vé tại suất chiếu hoặc cụm rạp đã chọn.',
                     TICKET_NOT_ELIGIBLE: 'Vé này hoặc suất chiếu hiện không đủ điều kiện soát vé.',
-                  }[checkIn.error.code] ??
-                    checkIn.error.message)}
+                  }[checkIn.error?.code] ??
+                    apiErrorMessage(checkIn.error, 'Không thể soát vé. Vui lòng thử lại.'))}
               </p>
             )}
             {checkIn.data && (

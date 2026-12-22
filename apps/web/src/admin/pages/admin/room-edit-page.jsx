@@ -1,3 +1,4 @@
+import { apiErrorMessage } from '@/lib/api-error';
 import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useParams } from 'react-router';
@@ -54,7 +55,7 @@ function RoomEditor({ room }) {
       setDraft(null);
       push('Đã lưu sơ đồ ghế.', 'success');
     } catch (err) {
-      setError(err.message);
+      setError(apiErrorMessage(err, 'Không thể cập nhật phòng chiếu.'));
     } finally {
       setSaving(false);
     }

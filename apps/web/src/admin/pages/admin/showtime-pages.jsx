@@ -17,7 +17,7 @@ import { Button } from '@/admin/components/ui/button';
 import { ConfirmationDialog } from '@/components/ui/confirmation-dialog';
 import { YearCalendar, todayInCinema } from '@/components/YearCalendar';
 import { formatDate, formatTime } from '@/admin/lib/format';
-import { applyFormErrors } from '@/admin/lib/form-errors';
+import { applyFormErrors, localizeFieldIssues } from '@/admin/lib/form-errors';
 import {
   formatShowtimeInput,
   fromVietnamDateTime,
@@ -72,7 +72,11 @@ export function ShowtimesPage({ calendar = false }) {
     },
     { key: 'room', header: 'Phòng', cell: (row) => roomName(rooms, row) },
     { key: 'format', header: 'Định dạng' },
-    { key: 'status', header: 'Trạng thái', cell: (row) => showtimeStatuses[row.status] },
+    {
+      key: 'status',
+      header: 'Trạng thái',
+      cell: (row) => showtimeStatuses[row.status] ?? 'Không xác định',
+    },
     {
       key: 'actions',
       header: 'Thao tác',
@@ -225,7 +229,7 @@ function ShowtimeDetail({ row }) {
         { label: 'Cụm rạp', value: branches.find((branch) => branch.id === row.cinemaId)?.name },
         { label: 'Phòng', value: roomName(rooms, row) },
         { label: 'Định dạng', value: row.format },
-        { label: 'Trạng thái', value: showtimeStatuses[row.status] },
+        { label: 'Trạng thái', value: showtimeStatuses[row.status] ?? 'Không xác định' },
         { label: 'Bắt đầu', value: `${formatDate(row.startsAt)} · ${formatTime(row.startsAt)}` },
         { label: 'Kết thúc', value: `${formatDate(row.endsAt)} · ${formatTime(row.endsAt)}` },
       ]}
@@ -381,9 +385,17 @@ function ShowtimeForm({ record, initialCinema }) {
       push('Đã lưu suất chiếu.');
       navigate(showtimeLink(saved));
     } catch (error) {
-      const message = showtimeSaveError(error) || 'Không thể lưu suất chiếu.';
+      const message = showtimeSaveError(error);
       const details =
-        error.code === 'SHOWTIME_OVERLAP' ? [{ field: 'startsAt', message }] : error.details;
+        error?.code === 'SHOWTIME_OVERLAP'
+          ? [{ field: 'startsAt', message }]
+          : localizeFieldIssues(error?.details, {
+              auditoriumId: 'Chọn phòng chiếu hợp lệ.',
+              movieId: 'Chọn phim hợp lệ.',
+              startsAt: 'Kiểm tra ngày giờ bắt đầu.',
+              endsAt: 'Kiểm tra ngày giờ kết thúc.',
+              format: 'Chọn định dạng chiếu hợp lệ.',
+            });
       applyFormErrors(setError, showtimeFields.shape, details, message);
     }
   }

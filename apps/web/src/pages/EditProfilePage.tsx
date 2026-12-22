@@ -1,17 +1,15 @@
+import { apiErrorMessage } from '../lib/api-error';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { AuthPage } from '../components/AuthPage';
 import { CatalogStatus } from '../components/CatalogStatus';
 import { customerAuthApi } from '../customer/api/auth';
-import {
-  accountPhoneHint,
-  accountPhonePattern,
-  nonBlankPattern,
-} from '../features/auth/registration';
+import { accountPhoneHint, accountPhoneDigits } from '../features/auth/registration';
 import { profileQuery, withAccessToken } from '../features/auth/session';
 
 export function EditProfilePage() {
+  const [invalidField, setInvalidField] = useState<'fullName' | 'phoneNumber'>();
   const client = useQueryClient();
   const navigate = useNavigate();
   const { pathname } = useLocation();
@@ -25,12 +23,18 @@ export function EditProfilePage() {
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (save.isPending) return;
-    const form = new FormData(event.currentTarget);
+    const element = event.currentTarget;
+    const form = new FormData(element);
+    const fullName = String(form.get('fullName')).trim();
+    const phoneNumber = accountPhoneDigits(String(form.get('phoneNumber')));
+    const invalid = !fullName ? 'fullName' : phoneNumber === null ? 'phoneNumber' : undefined;
+    setInvalidField(invalid);
+    if (invalid) {
+      element.querySelector<HTMLInputElement>(`[name="${invalid}"]`)?.focus();
+      return;
+    }
     save.mutate(
-      {
-        fullName: String(form.get('fullName')).trim(),
-        phoneNumber: String(form.get('phoneNumber')).trim() || null,
-      },
+      { fullName, phoneNumber: phoneNumber || null },
       { onSuccess: () => void navigate('/account', { replace: true }) },
     );
   }
@@ -47,18 +51,34 @@ export function EditProfilePage() {
         </Link>
       )}
       {profile.data && (
-        <form key={profile.data.id} onSubmit={submit}>
+        <form
+          key={profile.data.id}
+          onSubmit={submit}
+          noValidate
+          onChange={(event) => {
+            if (event.target instanceof HTMLInputElement && invalidField === event.target.name) {
+              setInvalidField(undefined);
+            }
+          }}
+        >
           <label>
-            Họ và tên
+            <span id="profile-fullName-label">Họ và tên</span>
             <input
+              aria-labelledby="profile-fullName-label"
               autoComplete="name"
               defaultValue={profile.data.fullName ?? ''}
               maxLength={100}
               name="fullName"
-              pattern={nonBlankPattern}
               disabled={save.isPending}
               required
+              aria-invalid={invalidField === 'fullName' || undefined}
+              aria-describedby={invalidField === 'fullName' ? 'profile-name-error' : undefined}
             />
+            {invalidField === 'fullName' && (
+              <span className="auth-form__field-error" id="profile-name-error" role="alert">
+                Nhập họ và tên.
+              </span>
+            )}
           </label>
           <label>
             Email đăng nhập
@@ -70,19 +90,28 @@ export function EditProfilePage() {
             />
           </label>
           <label>
-            Số điện thoại
+            <span id="profile-phoneNumber-label">Số điện thoại</span>
             <input
+              aria-labelledby="profile-phoneNumber-label"
               autoComplete="tel"
               defaultValue={profile.data.phoneNumber ?? ''}
               disabled={save.isPending}
-              inputMode="numeric"
               name="phoneNumber"
-              pattern={accountPhonePattern}
-              title={accountPhoneHint}
               type="tel"
+              aria-invalid={invalidField === 'phoneNumber' || undefined}
+              aria-describedby={invalidField === 'phoneNumber' ? 'profile-phone-error' : undefined}
             />
+            {invalidField === 'phoneNumber' && (
+              <span className="auth-form__field-error" id="profile-phone-error" role="alert">
+                {accountPhoneHint}
+              </span>
+            )}
           </label>
-          {save.isError && <p role="alert">Không thể lưu hồ sơ. Vui lòng thử lại.</p>}
+          {save.isError && (
+            <p role="alert">
+              {apiErrorMessage(save.error, 'Không thể lưu hồ sơ. Vui lòng thử lại.')}
+            </p>
+          )}
           <div className="account-actions">
             <Link className="cinema-control" to="/account">
               Hủy

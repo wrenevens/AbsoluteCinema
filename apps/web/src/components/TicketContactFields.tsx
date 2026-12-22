@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
 
-export const phonePattern = String.raw`\+?[0-9](?:[ .\-]?[0-9]){8,14}`;
+import { phonePattern } from '@/lib/phone';
 
 export function TicketContactFields({
   email = '',

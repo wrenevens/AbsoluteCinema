@@ -1,3 +1,4 @@
+import { apiErrorMessage } from '@/lib/api-error';
 import { createContext, useContext, useState } from 'react';
 import { useQueries } from '@tanstack/react-query';
 import { useAuth } from '@/admin/app/auth-context';
@@ -25,7 +26,9 @@ export function CatalogBoundary({ resources, children }) {
 
   const loadError = failed.length > 0 && (
     <div role="alert" className="flex flex-wrap items-center gap-3 p-6">
-      <p>Không thể tải dữ liệu trang này. {failed[0].error.message}</p>
+      <p>
+        {apiErrorMessage(failed[0].error, 'Không thể tải dữ liệu trang này. Vui lòng thử lại.')}
+      </p>
       <Button
         type="button"
         variant="secondary"

@@ -1,6 +1,7 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import '../styles/year-calendar.css';
+export { isCalendarDate } from '@/lib/format';
 
 const dateKey = new Intl.DateTimeFormat('sv-SE', {
   dateStyle: 'short',
@@ -10,13 +11,6 @@ const weekdays = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 
 export function todayInCinema() {
   return dateKey.format(new Date());
-}
-
-export function isCalendarDate(value: string | null): value is string {
-  if (!value || !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(value) || value.startsWith('0000'))
-    return false;
-  const date = new Date(value);
-  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
 
 function CalendarMonth({
@@ -82,7 +76,9 @@ function CalendarMonth({
 export function YearCalendar({
   selected,
   onSelect,
+  label = 'Chọn ngày chiếu',
 }: {
+  label?: string;
   selected: string;
   onSelect: (day: string) => void;
 }) {
@@ -132,7 +128,7 @@ export function YearCalendar({
   }
 
   return (
-    <div className="year-calendar" role="group" aria-label="Chọn ngày chiếu">
+    <div className="year-calendar" role="group" aria-label={label}>
       <div className="year-calendar__header">
         <button
           type="button"

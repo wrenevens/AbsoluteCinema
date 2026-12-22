@@ -1,3 +1,4 @@
+import { apiErrorMessage } from '@/lib/api-error';
 import { useState } from 'react';
 import { Dialog } from '@base-ui/react/dialog';
 import { X } from 'lucide-react';
@@ -19,7 +20,7 @@ export function FormDialog({ trigger, title, wide, onSave, children }) {
       await onSave(event.currentTarget);
       setOpen(false);
     } catch (error) {
-      setError(error.message);
+      setError(apiErrorMessage(error, 'Không thể lưu thay đổi.'));
     } finally {
       setSaving(false);
     }

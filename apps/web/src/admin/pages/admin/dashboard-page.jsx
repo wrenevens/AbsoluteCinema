@@ -23,11 +23,16 @@ import { Button } from '@/admin/components/ui/button';
 import { Card } from '@/admin/components/ui/card';
 import { Select } from '@/admin/components/ui/input';
 import { StatCard } from '@/admin/components/ui/stat-card';
-import { formatCompactVnd, formatCurrency, formatDate } from '@/admin/lib/format';
+import {
+  formatCompactVnd,
+  formatCurrency,
+  formatDate,
+  formatReportPeriod,
+} from '@/admin/lib/format';
 import { showtimeStatuses } from '@/admin/lib/showtimes';
 import { DashboardTemplate } from '@/admin/templates';
 import { CoreData } from './core-data';
-import { ReportFilters, reportGroups, useAnalyticsReport } from './report-data';
+import { isWeeklyReport, ReportFilters, reportGroups, useAnalyticsReport } from './report-data';
 
 const number = new Intl.NumberFormat('vi-VN');
 const percent = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 });
@@ -56,10 +61,9 @@ const metrics = [
 ];
 
 const tickStyle = { fontSize: 11, fill: 'var(--color-neutral-500)' };
-const formatPeriod = (value) =>
-  value.length === 7 ? value.split('-').reverse().join('/') : formatDate(value);
 
-function TimeSeriesChart({ rows, metric }) {
+function TimeSeriesChart({ rows, metric, weekly }) {
+  const formatPeriod = (value) => formatReportPeriod(value, weekly);
   const title = `${metric.label} theo thời gian`;
   return (
     <Card role="region" aria-label={title} className="p-4 md:p-6">
@@ -132,7 +136,7 @@ function MovieRanking({ rows, metric, title }) {
   );
 }
 
-function DashboardCharts({ data, cinemaLocked }) {
+function DashboardCharts({ data, cinemaLocked, granularity }) {
   const groups = Object.entries(reportGroups).filter(
     ([key]) => !cinemaLocked || key !== 'byBranch',
   );
@@ -140,7 +144,7 @@ function DashboardCharts({ data, cinemaLocked }) {
   const [group, groupLabel] = groups.find(([key]) => key === selectedGroup) ?? groups[0];
   const rows = data[group];
   const formatLabel =
-    group === 'byStatus' ? (label) => showtimeStatuses[label] ?? label : undefined;
+    group === 'byStatus' ? (label) => showtimeStatuses[label] ?? 'Không xác định' : undefined;
   const pieMetrics = metrics.filter(({ key }) => canUsePie(rows, key, key === 'occupancy'));
   const pieColors = pieMetrics.length ? buildPieColorMap(rows) : undefined;
   const pieLabels = pieColors ? Object.keys(pieColors) : undefined;
@@ -161,7 +165,12 @@ function DashboardCharts({ data, cinemaLocked }) {
       </p>
       <div className="grid min-w-0 gap-6 md:grid-cols-2 xl:grid-cols-3 [&>*]:min-w-0">
         {metrics.map((metric) => (
-          <TimeSeriesChart key={metric.key} rows={data.timeSeries} metric={metric} />
+          <TimeSeriesChart
+            key={metric.key}
+            rows={data.timeSeries}
+            metric={metric}
+            weekly={isWeeklyReport(data.bounds, granularity)}
+          />
         ))}
       </div>
       <section aria-label="So sánh kết quả" className="grid gap-4">
@@ -218,7 +227,13 @@ function DashboardAnalytics() {
       />
       {query.isEnabled ? (
         <CoreData query={query}>
-          {(data) => <DashboardCharts data={data} cinemaLocked={cinemaLocked} />}
+          {(data) => (
+            <DashboardCharts
+              data={data}
+              cinemaLocked={cinemaLocked}
+              granularity={filters.granularity}
+            />
+          )}
         </CoreData>
       ) : (
         <p role="status" className="text-sm text-neutral-600">

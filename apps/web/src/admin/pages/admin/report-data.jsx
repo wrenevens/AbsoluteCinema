@@ -1,10 +1,13 @@
-import { useState } from 'react';
+import { FormField } from '@/admin/components/forms/form-field';
+import { VietnamDateInput } from '@/admin/components/forms/vietnam-date-input';
+import { isCalendarDate, parseVietnamDate } from '@/lib/format';
+import { useId, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { buildQuery, request } from '@/admin/api/http-client';
 import { useAdminCatalog } from '@/admin/api/catalog-context';
 import { Button } from '@/admin/components/ui/button';
 import { Card } from '@/admin/components/ui/card';
-import { Input, Select } from '@/admin/components/ui/input';
+import { Select } from '@/admin/components/ui/input';
 import { showtimeStatuses } from '@/admin/lib/showtimes';
 import { operationsPageSize, useOperationsFilters } from './operations-data';
 
@@ -23,9 +26,18 @@ const granularities = {
   week: 'Tuần',
   month: 'Tháng',
 };
-const datePattern = /^\d{4}-\d{2}-\d{2}$/;
+function daysInRange(from, to) {
+  return (Date.parse(to) - Date.parse(from)) / 86_400_000 + 1;
+}
+
+export function isWeeklyReport({ from, to }, granularity = 'auto') {
+  if (granularity !== 'auto') return granularity === 'week';
+  const days = daysInRange(from, to);
+  return days > 31 && days <= 120;
+}
 
 export function ReportFilters({ filters, cinemaLocked, update, showGranularity = false }) {
+  const dateId = useId();
   const { branches, movies } = useAdminCatalog();
   const [range, setRange] = useState(filters.range);
   const [error, setError] = useState('');
@@ -33,9 +45,13 @@ export function ReportFilters({ filters, cinemaLocked, update, showGranularity =
   function submit(event) {
     event.preventDefault();
     const values = new FormData(event.currentTarget);
-    const from = range === 'custom' ? values.get('from') : '';
-    const to = range === 'custom' ? values.get('to') : '';
-    const days = (Date.parse(to) - Date.parse(from)) / 86_400_000 + 1;
+    const from = range === 'custom' ? parseVietnamDate(String(values.get('from') ?? '')) : '';
+    const to = range === 'custom' ? parseVietnamDate(String(values.get('to') ?? '')) : '';
+    if (range === 'custom' && (!from || !to)) {
+      setError('Nhập ngày bắt đầu và ngày kết thúc hợp lệ theo dd/MM/yyyy.');
+      return;
+    }
+    const days = daysInRange(from, to);
     if (range === 'custom' && !(days >= 1 && days <= 366)) {
       setError(
         'Chọn khoảng thời gian từ 1 đến 366 ngày. Ngày kết thúc phải từ ngày bắt đầu trở đi.',
@@ -57,7 +73,7 @@ export function ReportFilters({ filters, cinemaLocked, update, showGranularity =
 
   return (
     <Card className="mb-6 p-4">
-      <form className="grid gap-3" onSubmit={submit}>
+      <form className="grid gap-3" onSubmit={submit} noValidate>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <label className="grid gap-1 text-sm">
             Khoảng thời gian
@@ -131,20 +147,24 @@ export function ReportFilters({ filters, cinemaLocked, update, showGranularity =
           )}
           {range === 'custom' && (
             <>
-              <label className="grid gap-1 text-sm">
-                Từ ngày
-                <Input
+              <FormField label="Từ ngày" htmlFor={`${dateId}-from`} required>
+                <VietnamDateInput
                   name="from"
-                  type="date"
+                  pickerLabel="Chọn ngày bắt đầu"
                   required
                   defaultValue={filters.from}
                   className="h-10"
                 />
-              </label>
-              <label className="grid gap-1 text-sm">
-                Đến ngày
-                <Input name="to" type="date" required defaultValue={filters.to} className="h-10" />
-              </label>
+              </FormField>
+              <FormField label="Đến ngày" htmlFor={`${dateId}-to`} required>
+                <VietnamDateInput
+                  name="to"
+                  pickerLabel="Chọn ngày kết thúc"
+                  required
+                  defaultValue={filters.to}
+                  className="h-10"
+                />
+              </FormField>
             </>
           )}
           <Button type="submit" className="self-end justify-self-start">
@@ -185,8 +205,8 @@ export function useAnalyticsReport({ limit = operationsPageSize, showGranularity
     movieId: movies.find(({ id }) => id === movie)?.id ?? '',
     format: formats.includes(format) ? format : '',
     status: Object.hasOwn(showtimeStatuses, status) ? status : '',
-    from: range === 'custom' && datePattern.test(from) ? from : '',
-    to: range === 'custom' && datePattern.test(to) ? to : '',
+    from: range === 'custom' && isCalendarDate(from) ? from : '',
+    to: range === 'custom' && isCalendarDate(to) ? to : '',
   };
   if (showGranularity) {
     filters.granularity = Object.hasOwn(granularities, requestedGranularity)

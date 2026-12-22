@@ -1,3 +1,4 @@
+import { apiErrorMessage } from '@/lib/api-error';
 import { adminApi } from '@/admin/api';
 import { useQueryClient } from '@tanstack/react-query';
 import { refreshCatalog } from '@/admin/api/catalog-queries';
@@ -76,7 +77,7 @@ function RowActions({
         push('Bản ghi đã xóa. Tải lại trang để cập nhật danh sách.', 'warning'),
       );
     } catch (error) {
-      push(error.message, 'error');
+      push(apiErrorMessage(error, 'Không thể xóa dữ liệu.'), 'error');
     } finally {
       setBusy(false);
     }
