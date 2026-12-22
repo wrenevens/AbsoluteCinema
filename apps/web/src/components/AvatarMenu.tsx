@@ -17,7 +17,7 @@ const titles: Record<View, string> = {
 };
 
 export function AvatarMenu() {
-  const firstItemRef = useRef<HTMLAnchorElement>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
@@ -28,7 +28,7 @@ export function AvatarMenu() {
   useLayoutEffect(() => {
     if (!open) return;
     scrollerRef.current?.scrollTo(0, 0);
-    (view === 'menu' ? firstItemRef.current : headingRef.current)?.focus({ preventScroll: true });
+    (view === 'menu' ? closeButtonRef.current : headingRef.current)?.focus({ preventScroll: true });
   }, [open, view]);
 
   function close() {
@@ -57,7 +57,7 @@ export function AvatarMenu() {
         aria-describedby={undefined}
         onOpenAutoFocus={(event: Event) => {
           event.preventDefault();
-          firstItemRef.current?.focus({ preventScroll: true });
+          closeButtonRef.current?.focus({ preventScroll: true });
         }}
       >
         {view === 'menu' && <DialogTitle className="sr-only">{titles.menu}</DialogTitle>}
@@ -65,6 +65,7 @@ export function AvatarMenu() {
           <header className="avatar-panel__header">
             <DialogClose asChild>
               <button
+                ref={closeButtonRef}
                 className="avatar-panel__icon-button"
                 type="button"
                 aria-label="Đóng cửa sổ tài khoản"
@@ -102,9 +103,7 @@ export function AvatarMenu() {
           <div className="avatar-panel__scroll" ref={scrollerRef}>
             {view === 'menu' && (
               <div className="avatar-panel__menu">
-                <Link to="/lookup" ref={firstItemRef} onClick={close}>
-                  Tra cứu vé
-                </Link>
+                {profile.isPending && <CatalogStatus message="Đang tải tài khoản…" />}
                 {profile.data && (
                   <>
                     <button type="button" onClick={() => setView('account')}>

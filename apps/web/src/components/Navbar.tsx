@@ -1,5 +1,5 @@
 import { Menu } from 'lucide-react';
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { Link, NavLink, useLocation } from 'react-router';
 import { AvatarMenu } from './AvatarMenu';
 import { MovieSearch } from './MovieSearch';
@@ -36,6 +36,18 @@ export function Navbar() {
   const term = new URLSearchParams(search).get('search') ?? '';
   const menu = useRef<HTMLDetailsElement>(null);
 
+  useEffect(() => {
+    function dismissOutside(event: PointerEvent) {
+      const details = menu.current;
+      if (details?.open && event.target instanceof Node && !details.contains(event.target)) {
+        details.open = false;
+      }
+    }
+
+    document.addEventListener('pointerdown', dismissOutside);
+    return () => document.removeEventListener('pointerdown', dismissOutside);
+  }, []);
+
   function closeMenu() {
     if (menu.current) menu.current.open = false;
   }
@@ -53,7 +65,10 @@ export function Navbar() {
           ref={menu}
           className="cinema-header__menu"
           onBlur={(event) => {
-            if (!event.currentTarget.contains(event.relatedTarget)) closeMenu();
+            // Touching a link can blur the summary without focusing the link.
+            if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) {
+              closeMenu();
+            }
           }}
           onKeyDown={(event) => {
             if (event.key !== 'Escape' || !menu.current?.open) return;

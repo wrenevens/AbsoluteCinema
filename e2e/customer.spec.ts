@@ -177,6 +177,46 @@ test('movie search exposes options only when available and supports keyboard sel
   await expect(page).toHaveURL(new RegExp(`/movies/${movieId}$`));
 });
 
+test.describe('mobile navigation', () => {
+  test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+
+  test('touch opens pages and the avatar menu contains account actions', async ({ page }) => {
+    await page.goto('/');
+    const menu = page.locator('.cinema-header__menu');
+    const trigger = menu.locator('summary');
+
+    await trigger.tap();
+    await trigger.focus();
+    // Some mobile browsers blur the trigger before delivering a link click.
+    await trigger.evaluate((summary) => summary.blur());
+    await expect(menu).toHaveAttribute('open', '');
+    await menu.getByRole('link', { name: 'Tra cứu vé' }).tap();
+    await expect(page).toHaveURL(/\/lookup$/);
+    await expect(menu).not.toHaveAttribute('open', '');
+
+    await trigger.tap();
+    await menu.getByRole('link', { name: 'Trợ lý' }).tap();
+    await expect(page).toHaveURL(/\/chat$/);
+    await trigger.tap();
+    await menu.getByRole('link', { name: 'Trang chủ' }).tap();
+    await expect(page).toHaveURL(/\/$/);
+
+    await trigger.tap();
+    await page.getByRole('combobox', { name: 'Tìm phim' }).tap();
+    await expect(menu).not.toHaveAttribute('open', '');
+
+    await trigger.tap();
+    await page.getByRole('button', { name: 'Menu tài khoản' }).tap();
+    await expect(menu).not.toHaveAttribute('open', '');
+    const dialog = page.getByRole('dialog', { name: 'Menu tài khoản' });
+    await expect(dialog.getByRole('link', { name: 'Tra cứu vé' })).toHaveCount(0);
+    await expect(dialog.getByRole('link', { name: 'Đăng ký' })).toBeVisible();
+    await dialog.getByRole('link', { name: 'Đăng nhập' }).tap();
+    await expect(page).toHaveURL(/\/login$/);
+    await expect(dialog).not.toBeVisible();
+  });
+});
+
 test('switching accounts in one browser conceals the previous account’s ticket', async ({
   page,
   request,
