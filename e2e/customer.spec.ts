@@ -1,3 +1,4 @@
+import { useComposeWeb } from './environment';
 import { randomUUID } from 'node:crypto';
 import { expect, test, type WebSocket } from '@playwright/test';
 import type { Movie } from '../apps/web/src/types';
@@ -14,6 +15,17 @@ import {
 let movieId: string;
 test.beforeAll(async ({ request }) => {
   movieId = await createCustomerScreening(request);
+});
+
+test('the Compose SPA enforces a content security policy on deep links', async ({ page }) => {
+  test.skip(!useComposeWeb, 'The Vite development server does not serve the production policy.');
+  const response = await page.goto('/showtimes');
+  const policy = await response?.headerValue('content-security-policy');
+  expect(policy).toContain("script-src 'self';");
+  expect(policy).toContain("object-src 'none'");
+  expect(policy).toContain("frame-ancestors 'none'");
+  expect(policy).toContain('https://www.youtube-nocookie.com');
+  await expect(page.getByRole('combobox', { name: 'Tìm phim' })).toBeVisible();
 });
 
 test('featured posters slide on desktop and mobile and respect reduced motion', async ({

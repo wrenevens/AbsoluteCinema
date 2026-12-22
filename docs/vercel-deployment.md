@@ -32,3 +32,16 @@ connect the project to GitHub separately to enable deployments from a branch.
 
 Verify deep links, API JSON, login/refresh/logout, and the seat-update WebSocket
 after deployment. Deploying frontend files does not seed or reset any database.
+
+## Content Security Policy
+
+Vercel sends the frontend policy from `apps/web/vercel.json`. When changing the
+Core WebSocket host, update both `VITE_CORE_WS_URL` and the policy's `connect-src`.
+The SPA loads its own JavaScript and fonts. It allows HTTPS poster images,
+browser-generated image previews, inline component styles, and trailer frames
+from YouTube's privacy-enhanced host. Docker Compose serves the equivalent
+frontend policy from `infrastructure/web/nginx.conf` with local WebSocket origins.
+
+The Express services apply a restrictive policy to JSON responses and a
+separate policy at `/api-docs` for self-hosted Swagger UI assets and its inline
+styles.
