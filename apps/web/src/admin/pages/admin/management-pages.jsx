@@ -13,6 +13,7 @@ import { useListParams } from '@/admin/components/list/use-list-params';
 import { Button } from '@/admin/components/ui/button';
 import { Select } from '@/admin/components/ui/input';
 import { formatCurrency } from '@/admin/lib/format';
+import { imageUploadError, imageWriteBody } from '@/admin/lib/image-upload';
 import { DetailTemplate, FormTemplate, ListTemplate } from '@/admin/templates';
 import { AdminFormFields, readFormFields } from './form-pages';
 import { CoreData } from './core-data';
@@ -128,6 +129,14 @@ const comboFields = [
   { name: 'price', label: 'Giá (đồng)', type: 'number', required: true, min: 0, max: 2147483647 },
   { name: 'description', label: 'Mô tả', type: 'textarea', maxLength: 2000, wide: true },
   { name: 'imageUrl', label: 'Đường dẫn ảnh', maxLength: 2048, wide: true },
+  {
+    name: 'imageFile',
+    label: 'Tải ảnh combo',
+    type: 'file',
+    imageLabel: 'ảnh combo',
+    imageField: 'imageUrl',
+    wide: true,
+  },
 ];
 
 function ComboFormDialog({ row, trigger }) {
@@ -138,14 +147,24 @@ function ComboFormDialog({ row, trigger }) {
     const values = readFormFields(comboFields, form);
     if (!values.name) throw new Error('Vui lòng nhập tên combo.');
 
-    await request(row ? `/combos/${row.id}` : '/combos', {
-      method: row ? 'PATCH' : 'POST',
-      body: JSON.stringify({
-        ...values,
-        description: values.description || null,
-        imageUrl: values.imageUrl || null,
-      }),
-    });
+    const { imageFile, imageUrl, description, ...details } = values;
+    try {
+      await request(row ? `/combos/${row.id}` : '/combos', {
+        method: row ? 'PATCH' : 'POST',
+        body: imageWriteBody(
+          {
+            ...details,
+            description: description || null,
+            imageUrl: imageFile ? undefined : imageUrl || null,
+          },
+          imageFile,
+          'combo',
+          'image',
+        ),
+      });
+    } catch (error) {
+      throw imageUploadError(error);
+    }
     push('Đã lưu combo.');
     await client.invalidateQueries({ queryKey: comboKey });
   }
