@@ -1,6 +1,9 @@
+import { Writable } from 'node:stream';
+import { v2 as cloudinary } from 'cloudinary';
 import express from 'express';
+import sharp from 'sharp';
 import request from 'supertest';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError, errorHandler } from '../src/http/errors.js';
 import type { MovieRepository } from '../src/modules/movies/movie.repository.js';
 import { createMoviesRouter } from '../src/modules/movies/movie.router.js';
@@ -234,5 +237,144 @@ describe('POST /api/v1/movies', () => {
       .send(body)
       .expect(422);
     expect(response.body.error.code).toBe('GENRE_NOT_FOUND');
+  });
+});
+
+const posterPng = await sharp({
+  create: { width: 4, height: 2, channels: 3, background: '#004488' },
+})
+  .png()
+  .toBuffer();
+
+describe('Movie poster uploads', () => {
+  const secureUrl = 'https://res.cloudinary.com/test/image/upload/poster.webp';
+  const path = '/api/v1/movies';
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
+
+  function mockCloudinary(shouldFail = false) {
+    vi.stubEnv('CLOUDINARY_URL', 'cloudinary://test:secret@test');
+    const upload = vi
+      .spyOn(cloudinary.uploader, 'upload_stream')
+      .mockImplementation((...args: Parameters<typeof cloudinary.uploader.upload_stream>) => {
+        const callback = args[1];
+        return new Writable({
+          async write(chunk, _encoding, done) {
+            const { format } = await sharp(chunk).metadata();
+            expect(format).toBe('webp');
+            if (shouldFail) callback?.({ message: 'upstream details' });
+            else callback?.(undefined, { secure_url: secureUrl } as never);
+            done();
+          },
+        });
+      });
+    const destroy = vi.spyOn(cloudinary.uploader, 'destroy').mockResolvedValue({ result: 'ok' });
+    return { upload, destroy };
+  }
+
+  it.each([
+    [undefined, 401],
+    [customerAuth, 403],
+  ] as const)(
+    'rejects unauthorized multipart requests before upload',
+    async (authorization, status) => {
+      const { app, create } = makeApp();
+      const { upload } = mockCloudinary();
+      const call = request(app).post(path);
+      if (authorization) call.set('Authorization', authorization);
+      await call
+        .field('movie', JSON.stringify(body))
+        .attach('poster', posterPng, 'poster.png')
+        .expect(status);
+      expect(upload).not.toHaveBeenCalled();
+      expect(create).not.toHaveBeenCalled();
+    },
+  );
+
+  it('rejects multipart with a missing poster', async () => {
+    const { app, create } = makeApp();
+    await request(app)
+      .post(path)
+      .set('Authorization', ADMIN_AUTH)
+      .field('movie', JSON.stringify(body))
+      .expect(400);
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [Buffer.from('not a PNG'), 422, 'INVALID_POSTER'],
+    [Buffer.alloc(5 * 1024 * 1024 + 1), 413, 'POSTER_TOO_LARGE'],
+  ] as const)('rejects invalid or oversized image bytes', async (bytes, status, code) => {
+    const { app, create } = makeApp();
+    const { upload } = mockCloudinary();
+    const result = await request(app)
+      .post(path)
+      .set('Authorization', ADMIN_AUTH)
+      .field('movie', JSON.stringify(body))
+      .attach('poster', bytes, 'poster.png')
+      .expect(status);
+    expect(result.body.error.code).toBe(code);
+    expect(upload).not.toHaveBeenCalled();
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it('saves the HTTPS poster URL returned by Cloudinary when creating a movie', async () => {
+    const { app, create } = makeApp();
+    mockCloudinary();
+    create.mockResolvedValue({ ...movie, posterUrl: secureUrl });
+    const response = await request(app)
+      .post(path)
+      .set('Authorization', ADMIN_AUTH)
+      .field('movie', JSON.stringify(body))
+      .attach('poster', posterPng, 'poster.png')
+      .expect(201);
+    expect(create).toHaveBeenCalledExactlyOnceWith({ ...body, posterUrl: secureUrl });
+    expect(response.body.data.posterUrl).toBe(secureUrl);
+  });
+
+  it('skips the update if Cloudinary fails', async () => {
+    const { app, update } = makeApp();
+    mockCloudinary(true);
+    const response = await request(app)
+      .patch(`${path}/${movieId}`)
+      .set('Authorization', ADMIN_AUTH)
+      .field('movie', '{}')
+      .attach('poster', posterPng, 'poster.png')
+      .expect(502);
+    expect(response.body.error.message).toBe('Could not upload poster.');
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('cleans up only the new upload if the movie update fails', async () => {
+    const { app, update } = makeApp();
+    const { upload, destroy } = mockCloudinary();
+    update.mockRejectedValue(new ApiError(422, 'GENRE_NOT_FOUND', 'Genre not found.'));
+    await request(app)
+      .patch(`${path}/${movieId}`)
+      .set('Authorization', ADMIN_AUTH)
+      .field('movie', JSON.stringify({ genreIds: [genreId] }))
+      .attach('poster', posterPng, 'poster.png')
+      .expect(422);
+    expect(update).toHaveBeenCalledExactlyOnceWith(movieId, {
+      genreIds: [genreId],
+      posterUrl: secureUrl,
+    });
+    const options = upload.mock.calls[0][0] as { public_id: string };
+    expect(destroy).toHaveBeenCalledExactlyOnceWith(options.public_id, expect.any(Object));
+  });
+
+  it('returns service unavailable for files when Cloudinary is not configured', async () => {
+    vi.stubEnv('CLOUDINARY_URL', '');
+    const { app, create } = makeApp();
+    await request(app)
+      .post(path)
+      .set('Authorization', ADMIN_AUTH)
+      .field('movie', JSON.stringify(body))
+      .attach('poster', posterPng, 'poster.png')
+      .expect(503);
+    expect(create).not.toHaveBeenCalled();
   });
 });

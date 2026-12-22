@@ -8,6 +8,8 @@ import { refreshCatalog } from '@/admin/api/catalog-queries';
 import { FormField } from '@/admin/components/forms/form-field';
 import { FormDialog } from '@/admin/components/forms/form-dialog';
 import { GenrePicker } from '@/admin/components/forms/genre-picker';
+import { ImageFilePicker } from '@/admin/components/forms/image-file-picker';
+import { imageUploadError } from '@/admin/lib/image-upload';
 import { Input, Select } from '@/admin/components/ui/input';
 import { Textarea } from '@/admin/components/ui/textarea';
 import { useToast } from '@/admin/components/feedback/toast';
@@ -76,6 +78,13 @@ const configs = {
       { name: 'language', label: 'Ngôn ngữ', maxLength: 50 },
       { name: 'image', label: 'Đường dẫn poster', maxLength: 2048 },
       { name: 'trailer', label: 'Đường dẫn trailer', maxLength: 2048 },
+      {
+        name: 'posterFile',
+        label: 'Tải ảnh poster',
+        type: 'file',
+        imageLabel: 'ảnh poster',
+        imageField: 'image',
+      },
       { name: 'description', label: 'Mô tả', type: 'textarea', wide: true },
     ],
   },
@@ -119,52 +128,68 @@ const configs = {
 
 export function AdminFormFields({ fields, record, errors = {}, register, disabled }) {
   const formId = useId();
-  return fields.map(({ label, name, options, multiple, type, initial, wide, ...attrs }) => {
-    const id = `${formId}-${name}`;
-    const defaultValue = record?.[name] ?? initial ?? (multiple ? [] : '');
-    const inputProps = {
-      id,
-      ...attrs,
-      ...(register ? register(name) : { name, defaultValue }),
-      disabled: disabled || attrs.disabled,
-      'aria-invalid': Boolean(errors[name]),
-    };
-    return (
-      <FormField
-        key={name}
-        label={label}
-        htmlFor={id}
-        required={attrs.required}
-        className={wide ? 'sm:col-span-2' : undefined}
-        error={errors[name]}
-      >
-        {multiple ? (
-          <GenrePicker
+  return fields.map(
+    ({ label, name, options, multiple, type, initial, wide, imageField, imageLabel, ...attrs }) => {
+      const id = `${formId}-${name}`;
+      if (type === 'file') {
+        return (
+          <ImageFilePicker
+            key={name}
             id={id}
             name={name}
             label={label}
-            options={options}
-            defaultValue={defaultValue}
-            disabled={inputProps.disabled}
-            aria-invalid={Boolean(errors[name])}
+            imageLabel={imageLabel}
+            initialUrl={record?.[imageField]}
+            disabled={disabled || attrs.disabled}
+            className={wide ? 'sm:col-span-2' : undefined}
           />
-        ) : options ? (
-          <Select {...inputProps}>
-            <option value="">{attrs.required ? 'Chọn…' : 'Chưa cập nhật'}</option>
-            {options.map(([value, text]) => (
-              <option key={value} value={value}>
-                {text}
-              </option>
-            ))}
-          </Select>
-        ) : type === 'textarea' ? (
-          <Textarea {...inputProps} />
-        ) : (
-          <Input {...inputProps} type={type} />
-        )}
-      </FormField>
-    );
-  });
+        );
+      }
+      const defaultValue = record?.[name] ?? initial ?? (multiple ? [] : '');
+      const inputProps = {
+        id,
+        ...attrs,
+        ...(register ? register(name) : { name, defaultValue }),
+        disabled: disabled || attrs.disabled,
+        'aria-invalid': Boolean(errors[name]),
+      };
+      return (
+        <FormField
+          key={name}
+          label={label}
+          htmlFor={id}
+          required={attrs.required}
+          className={wide ? 'sm:col-span-2' : undefined}
+          error={errors[name]}
+        >
+          {multiple ? (
+            <GenrePicker
+              id={id}
+              name={name}
+              label={label}
+              options={options}
+              defaultValue={defaultValue}
+              disabled={inputProps.disabled}
+              aria-invalid={Boolean(errors[name])}
+            />
+          ) : options ? (
+            <Select {...inputProps}>
+              <option value="">{attrs.required ? 'Chọn…' : 'Chưa cập nhật'}</option>
+              {options.map(([value, text]) => (
+                <option key={value} value={value}>
+                  {text}
+                </option>
+              ))}
+            </Select>
+          ) : type === 'textarea' ? (
+            <Textarea {...inputProps} />
+          ) : (
+            <Input {...inputProps} type={type} />
+          )}
+        </FormField>
+      );
+    },
+  );
 }
 
 export function readFormFields(fields, form) {
@@ -174,6 +199,10 @@ export function readFormFields(fields, form) {
       .filter((field) => !field.disabled)
       .map(({ name, type, multiple, required }) => {
         if (multiple) return [name, data.getAll(name)];
+        if (type === 'file') {
+          const file = data.get(name);
+          return [name, file instanceof File && file.name ? file : undefined];
+        }
         const value = String(data.get(name) ?? '').trim();
         return [
           name,
@@ -199,8 +228,12 @@ function useCatalogForm(domain, record) {
     if (fields.some((field) => field.required && input[field.name] === '')) {
       throw new Error('Vui lòng điền đầy đủ các trường bắt buộc.');
     }
-    if (record) await adminApi[domain].update(record.id, input);
-    else await adminApi[domain].create(input);
+    try {
+      if (record) await adminApi[domain].update(record.id, input);
+      else await adminApi[domain].create(input);
+    } catch (error) {
+      throw imageUploadError(error);
+    }
     if (
       domain === 'rooms' &&
       record &&

@@ -1,4 +1,5 @@
-import type { AdminApi, CrudResource } from './contracts';
+import { imageWriteBody } from '@/admin/lib/image-upload';
+import type { AdminApi, CrudResource, MovieWriteInput } from './contracts';
 import { isResourceNotFound } from '@/services/apiClient';
 import { request, requestAll, requestPage } from './http-client';
 import type {
@@ -131,8 +132,8 @@ function mapSeatPrice(dto: SeatPriceDto): PricingRule {
   };
 }
 
-function movieBody(input: Partial<Movie>) {
-  return {
+function movieBody(input: MovieWriteInput) {
+  const movie = {
     title: input.title,
     description: input.description === undefined ? undefined : input.description || null,
     durationMinutes: input.duration,
@@ -142,10 +143,11 @@ function movieBody(input: Partial<Movie>) {
     director: input.director === undefined ? undefined : input.director || null,
     actors: input.cast === undefined ? undefined : input.cast || null,
     language: input.language === undefined ? undefined : input.language || null,
-    posterUrl: input.image === undefined ? undefined : input.image || null,
+    posterUrl: input.posterFile || input.image === undefined ? undefined : input.image || null,
     trailerUrl: input.trailer === undefined ? undefined : input.trailer || null,
     genreIds: input.genreIds,
   };
+  return imageWriteBody(movie, input.posterFile, 'movie', 'poster');
 }
 
 async function getOrNull<T>(path: string, signal?: AbortSignal): Promise<T | null> {
@@ -237,7 +239,7 @@ export function createHttpAdminApi(): AdminApi {
     },
   };
 
-  const movies: CrudResource<Movie> = {
+  const movies: AdminApi['movies'] = {
     async list(query = {}, signal) {
       const page = await requestPage<MovieDto>(
         '/movies',
@@ -253,14 +255,14 @@ export function createHttpAdminApi(): AdminApi {
     async create(input) {
       const dto = await request<MovieDto>('/movies', {
         method: 'POST',
-        body: JSON.stringify(movieBody(input)),
+        body: movieBody(input),
       });
       return mapMovie(dto);
     },
     async update(id, input) {
       const dto = await request<MovieDto>(`/movies/${id}`, {
         method: 'PATCH',
-        body: JSON.stringify(movieBody(input)),
+        body: movieBody(input),
       });
       return mapMovie(dto);
     },
