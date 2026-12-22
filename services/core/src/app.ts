@@ -8,6 +8,10 @@ import express from 'express';
 import helmet from 'helmet';
 import pino from 'pino';
 import { pinoHttp } from 'pino-http';
+import {
+  apiContentSecurityPolicy,
+  swaggerContentSecurityPolicy,
+} from '../../shared/content-security-policy.js';
 import { httpLogging } from '../../shared/http-logging.js';
 import swaggerUi from 'swagger-ui-express';
 import YAML from 'yaml';
@@ -133,14 +137,19 @@ export function createApp(bankPayments?: PaymentCoordinator): express.Express {
       autoLogging: { ignore: (req) => req.url === '/health' },
     }),
   );
-  app.use(helmet({ contentSecurityPolicy: false }));
+  app.use(helmet({ contentSecurityPolicy: apiContentSecurityPolicy }));
   app.use(cors({ origin: config.corsOrigins, credentials: true }));
   // Global per-IP limit; sensitive auth routes add stricter limits of their own.
   app.use(createRateLimiter({ windowMs: 60 * 1000, limit: 300 }));
   app.use('/api/v1', createPaymentWebhook(db, config.payment?.bank?.webhookSecret));
   app.use(express.json({ limit: '1mb' }));
 
-  app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(openapiSpec));
+  app.use(
+    '/api-docs',
+    helmet.contentSecurityPolicy(swaggerContentSecurityPolicy),
+    swaggerUi.serve,
+    swaggerUi.setup(openapiSpec, { swaggerOptions: { validatorUrl: null } }),
+  );
 
   app.get('/health', (_req, res) => {
     ok(res, { status: 'ok', service: 'core-service' });

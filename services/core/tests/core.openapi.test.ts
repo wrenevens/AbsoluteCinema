@@ -48,6 +48,21 @@ it('returns a distinct code when the request does not match a route', async () =
   });
 });
 
+it('sets separate content security policies for JSON and Swagger UI', async () => {
+  const app = request(createApp());
+  const health = await app.get('/health').expect(200);
+  expect(health.headers['content-security-policy']).toContain("default-src 'none'");
+  expect(health.headers['content-security-policy']).toContain("script-src 'none'");
+
+  const docs = await app.get('/api-docs/').expect(200);
+  const policy = docs.headers['content-security-policy'];
+  expect(policy).toContain("script-src 'self';");
+  expect(policy).toContain("connect-src 'self'");
+  expect(policy).not.toContain('upgrade-insecure-requests');
+  const script = await app.get('/api-docs/swagger-ui-init.js').expect(200);
+  expect(script.text).toContain('swaggerDoc');
+});
+
 it('publishes the generated OpenAPI 3.1 contract', () => {
   expect(spec.openapi).toBe('3.1.0');
   expect(spec).toEqual(YAML.parse(updateCoreOpenApi(metadata)));
