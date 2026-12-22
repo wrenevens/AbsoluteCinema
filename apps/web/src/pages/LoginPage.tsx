@@ -1,3 +1,4 @@
+import { apiErrorMessage } from '../lib/api-error';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
@@ -10,10 +11,9 @@ function loginError(error: unknown) {
     if (error.code === 'INVALID_CREDENTIALS') return 'Email hoặc mật khẩu không đúng.';
     if (error.code === 'EMAIL_NOT_VERIFIED') return 'Hãy xác thực email trước khi đăng nhập.';
     if (error.code === 'ACCOUNT_LOCKED') return 'Tài khoản đã bị khóa.';
-    if (error.status === 429) return 'Bạn đã thử quá nhiều lần. Vui lòng thử lại sau.';
     if (error.status === 422) return 'Vui lòng kiểm tra email và mật khẩu.';
   }
-  return 'Không thể đăng nhập. Vui lòng thử lại.';
+  return apiErrorMessage(error, 'Không thể đăng nhập. Vui lòng thử lại.');
 }
 
 export function LoginPage() {

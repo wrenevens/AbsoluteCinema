@@ -1,3 +1,4 @@
+import { apiErrorMessage } from '@/lib/api-error';
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
@@ -56,7 +57,7 @@ export function RoomCreatePage() {
       );
       navigate('/admin/rooms');
     } catch (err) {
-      setError(err.message);
+      setError(apiErrorMessage(err, 'Không thể lưu phòng chiếu.'));
     } finally {
       setSaving(false);
     }

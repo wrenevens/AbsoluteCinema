@@ -1,3 +1,6 @@
+import { VietnamDateInput } from '@/admin/components/forms/vietnam-date-input';
+import { parseVietnamDate } from '@/lib/format';
+import { apiErrorMessage, FormInputError } from '@/lib/api-error';
 import { useId, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router';
@@ -9,7 +12,6 @@ import { FormField } from '@/admin/components/forms/form-field';
 import { FormDialog } from '@/admin/components/forms/form-dialog';
 import { GenrePicker } from '@/admin/components/forms/genre-picker';
 import { ImageFilePicker } from '@/admin/components/forms/image-file-picker';
-import { imageUploadError } from '@/admin/lib/image-upload';
 import { Input, Select } from '@/admin/components/ui/input';
 import { Textarea } from '@/admin/components/ui/textarea';
 import { useToast } from '@/admin/components/feedback/toast';
@@ -181,6 +183,8 @@ export function AdminFormFields({ fields, record, errors = {}, register, disable
                 </option>
               ))}
             </Select>
+          ) : type === 'date' ? (
+            <VietnamDateInput {...inputProps} pickerLabel={`Chọn ${label.toLowerCase()}`} />
           ) : type === 'textarea' ? (
             <Textarea {...inputProps} />
           ) : (
@@ -204,6 +208,11 @@ export function readFormFields(fields, form) {
           return [name, file instanceof File && file.name ? file : undefined];
         }
         const value = String(data.get(name) ?? '').trim();
+        if (type === 'date' && value) {
+          const date = parseVietnamDate(value);
+          if (!date) throw new FormInputError('Nhập ngày khởi chiếu hợp lệ theo dd/MM/yyyy.');
+          return [name, date];
+        }
         return [
           name,
           type === 'number' ? (value === '' && !required ? null : Number(value)) : value,
@@ -223,17 +232,13 @@ function useCatalogForm(domain, record) {
   async function save(form) {
     const input = readFormFields(fields, form);
     if (fields.some((field) => field.required && field.multiple && !input[field.name]?.length)) {
-      throw new Error('Vui lòng chọn ít nhất một thể loại.');
+      throw new FormInputError('Vui lòng chọn ít nhất một thể loại.');
     }
     if (fields.some((field) => field.required && input[field.name] === '')) {
-      throw new Error('Vui lòng điền đầy đủ các trường bắt buộc.');
+      throw new FormInputError('Vui lòng điền đầy đủ các trường bắt buộc.');
     }
-    try {
-      if (record) await adminApi[domain].update(record.id, input);
-      else await adminApi[domain].create(input);
-    } catch (error) {
-      throw imageUploadError(error);
-    }
+    if (record) await adminApi[domain].update(record.id, input);
+    else await adminApi[domain].create(input);
     if (
       domain === 'rooms' &&
       record &&
@@ -282,7 +287,7 @@ export function CatalogForm({ domain }) {
       await save(event.currentTarget);
       navigate(config.path);
     } catch (err) {
-      setError(err.message);
+      setError(apiErrorMessage(err, 'Không thể lưu thay đổi.'));
     } finally {
       setSaving(false);
     }

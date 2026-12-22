@@ -1,9 +1,15 @@
+import { phonePattern } from '@/lib/phone';
 import { customerAuthApi, type RegistrationInput } from '../../customer/api/auth';
 import { ApiError } from '../../services/apiClient';
 
-export const nonBlankPattern = String.raw`.*\S.*`;
-export const accountPhonePattern = '[0-9]{9,15}';
-export const accountPhoneHint = 'Nhập số điện thoại có từ 9 đến 15 chữ số.';
+export const accountPhoneHint = 'Nhập từ 9 đến 15 chữ số, ví dụ 0912 345 678 hoặc +84 912 345 678.';
+const accountPhonePattern = new RegExp(`^${phonePattern}$`);
+
+export function accountPhoneDigits(value: string): string | null {
+  const phone = value.trim();
+  if (!phone) return '';
+  return accountPhonePattern.test(phone) ? phone.replace(/\D/g, '') : null;
+}
 
 export function passwordIssue(password: string) {
   if (password.length < 8) return 'Mật khẩu phải có ít nhất 8 ký tự.';

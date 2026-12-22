@@ -1,10 +1,11 @@
+import { apiErrorMessage } from '@/lib/api-error';
 import { Button } from '@/admin/components/ui/button';
 
 export function CoreData({ query, children }) {
   if (query.isError && !query.data) {
     return (
       <div role="alert" className="flex flex-wrap items-center gap-3 p-4">
-        <p>Không tải được dữ liệu. {query.error.message}</p>
+        <p>{apiErrorMessage(query.error, 'Không tải được dữ liệu. Vui lòng thử lại.')}</p>
         <Button type="button" variant="secondary" onClick={() => query.refetch()}>
           Thử lại
         </Button>

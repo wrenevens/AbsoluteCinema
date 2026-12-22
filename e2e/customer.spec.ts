@@ -108,19 +108,16 @@ test('registration, email verification, profile editing and booking history', as
   request,
 }) => {
   await page.goto('/register');
+  await page.getByLabel('Email', { exact: true }).fill('khong-phai-email');
+  await page.getByRole('button', { name: 'Đăng ký', exact: true }).click();
+  await expect(page.getByRole('alert')).toHaveText('Nhập địa chỉ email hợp lệ.');
+  await page.getByLabel('Email', { exact: true }).fill('kiem-tra@example.test');
+  await page.getByLabel('Mật khẩu', { exact: true }).fill('Cinema42');
+  await page.getByLabel('Họ và tên', { exact: true }).fill('Khách thử nghiệm');
   const phone = page.getByLabel('Số điện thoại');
-  for (const [number, invalid] of [
-    ['12345678', true],
-    ['123456789', false],
-    ['123456789012345', false],
-    ['1234567890123456', true],
-    ['090123456x', true],
-  ] as const) {
-    await phone.fill(number);
-    expect(await phone.evaluate((input: HTMLInputElement) => input.validity.patternMismatch)).toBe(
-      invalid,
-    );
-  }
+  await phone.fill('090123456x');
+  await page.getByRole('button', { name: 'Đăng ký', exact: true }).click();
+  await expect(phone).toHaveAccessibleDescription(/Nhập từ 9 đến 15 chữ số/);
   const { email, password } = await registerCustomer(page, request);
   await login(page, '/login', email, password);
   await expect(page).toHaveURL(/\/account$/);
@@ -134,11 +131,9 @@ test('registration, email verification, profile editing and booking history', as
   const save = page.getByRole('button', { name: 'Lưu thay đổi' });
   await phone.fill('12345678');
   await save.click();
-  expect(await phone.evaluate((input: HTMLInputElement) => input.validity.patternMismatch)).toBe(
-    true,
-  );
+  await expect(phone).toHaveAccessibleDescription(/Nhập từ 9 đến 15 chữ số/);
   await expect(page).toHaveURL(/\/account\/edit$/);
-  await phone.fill('090987654321234');
+  await phone.fill('090 987 654 321 234');
   await save.click();
   await expect(page).toHaveURL(/\/account$/);
   await page.reload();

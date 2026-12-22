@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../../services/apiClient';
 import {
+  accountPhoneDigits,
   passwordIssue,
   registerAccount,
   resendVerification,
@@ -16,6 +17,13 @@ function mockResponse(data: unknown, status: number) {
 }
 
 afterEach(() => vi.unstubAllGlobals());
+
+it('accepts familiar Vietnamese phone formats without changing the stored digit representation', () => {
+  expect(accountPhoneDigits('0912 345 678')).toBe('0912345678');
+  expect(accountPhoneDigits('+84 912 345 678')).toBe('84912345678');
+  expect(accountPhoneDigits('0912abc678')).toBeNull();
+  expect(accountPhoneDigits('')).toBe('');
+});
 
 describe('registration password policy', () => {
   it.each(['Cinema42', `a1${'é'.repeat(35)}`])('accepts a valid password', (password) => {

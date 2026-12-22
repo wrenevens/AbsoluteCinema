@@ -1,4 +1,4 @@
-export { formatCurrency, formatDate, formatTime } from '@/lib/format';
+export { formatCurrency, formatDate, formatReportPeriod, formatTime } from '@/lib/format';
 
 /** Rút gọn số tiền cho trục biểu đồ: 1,2 tỷ / 48 triệu / 750 nghìn. */
 export function formatCompactVnd(value) {

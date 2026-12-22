@@ -10,6 +10,7 @@ const STATUS_META = {
   ended: { label: 'Đã kết thúc', variant: 'neutral', dot: 'bg-neutral-400' },
   draft: { label: 'Bản nháp', variant: 'neutral', dot: 'bg-neutral-400' },
   scheduled: { label: 'Đã lên lịch', variant: 'primary', dot: 'bg-primary-600' },
+  on_sale: { label: 'Đang mở bán', variant: 'success', dot: 'bg-success' },
   'on-sale': { label: 'Đang mở bán', variant: 'success', dot: 'bg-success' },
   cancelled: { label: 'Đã hủy', variant: 'error', dot: 'bg-error' },
   started: { label: 'Đang diễn ra', variant: 'primary', dot: 'bg-primary-600' },
@@ -28,11 +29,15 @@ const STATUS_META = {
 };
 
 export function statusLabel(status) {
-  return STATUS_META[status]?.label ?? status;
+  return STATUS_META[status]?.label ?? 'Không xác định';
 }
 
 export function StatusBadge({ status, label, variant, showDot = true, className }) {
-  const meta = STATUS_META[status] ?? { label: status, variant: 'neutral', dot: 'bg-neutral-400' };
+  const meta = STATUS_META[status] ?? {
+    label: 'Không xác định',
+    variant: 'neutral',
+    dot: 'bg-neutral-400',
+  };
 
   return (
     <Badge variant={variant ?? meta.variant} className={className}>

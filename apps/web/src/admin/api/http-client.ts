@@ -1,21 +1,6 @@
 import { withAccessToken } from '@/features/auth/session';
-import { apiClient, ApiError, apiPage, type ApiResponse } from '@/services/apiClient';
+import { apiClient, apiPage, type ApiResponse } from '@/services/apiClient';
 import type { ListQuery, Paged } from './types';
-
-export class AdminApiError extends ApiError {
-  readonly status: number;
-  readonly code: string;
-  readonly details?: unknown;
-
-  constructor(status: number, code: string, message: string, details?: unknown) {
-    super(status, code);
-    this.message = message;
-    this.name = 'AdminApiError';
-    this.status = status;
-    this.code = code;
-    this.details = details;
-  }
-}
 
 export function buildQuery(query?: ListQuery): string {
   if (!query) return '';
@@ -35,16 +20,7 @@ function authenticatedRequest<T>(
   return withAccessToken(async (token) => {
     const headers = new Headers(init?.headers);
     headers.set('Authorization', `Bearer ${token}`);
-    try {
-      return await send({ ...init, headers });
-    } catch (error) {
-      if (!(error instanceof ApiError)) throw error;
-      const message =
-        error.code === 'INVALID_API_RESPONSE'
-          ? 'Phản hồi từ API không đúng định dạng.'
-          : (error.serverMessage ?? error.message);
-      throw new AdminApiError(error.status, error.code ?? 'REQUEST_FAILED', message, error.details);
-    }
+    return send({ ...init, headers });
   });
 }
 

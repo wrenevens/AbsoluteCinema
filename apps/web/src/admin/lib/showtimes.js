@@ -1,3 +1,5 @@
+import { parseVietnamDate } from '@/lib/format';
+import { apiErrorMessage } from '@/lib/api-error';
 const vietnamDateTime = new Intl.DateTimeFormat('sv-SE', {
   timeZone: 'Asia/Ho_Chi_Minh',
   year: 'numeric',
@@ -26,12 +28,7 @@ export function formatShowtimeInput(local) {
   return `${formatShowtimeDate(date)} ${time}`;
 }
 
-export function parseShowtimeDate(value) {
-  const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value);
-  if (!match) return '';
-  const [, day, month, year] = match;
-  return `${year}-${month}-${day}`;
-}
+export const parseShowtimeDate = parseVietnamDate;
 
 export function parseShowtimeInput(value) {
   const [date, time, ...extra] = value.trim().split(/\s+/);
@@ -60,14 +57,14 @@ export function showtimeCollection(cinemaId) {
 }
 
 export function showtimeSaveError(error) {
-  if (error.code === 'SHOWTIME_HAS_ACTIVE_BOOKINGS') {
+  if (error?.code === 'SHOWTIME_HAS_ACTIVE_BOOKINGS') {
     return 'Suất chiếu còn đơn đang hoạt động. Hãy xử lý các đơn đặt vé trước khi hủy suất chiếu.';
   }
-  if (error.code === 'SHOWTIME_OVERLAP') return 'Phòng đã có suất chiếu trùng thời gian này.';
-  if (error.code === 'RESOURCE_NOT_FOUND')
+  if (error?.code === 'SHOWTIME_OVERLAP') return 'Phòng đã có suất chiếu trùng thời gian này.';
+  if (error?.code === 'RESOURCE_NOT_FOUND')
     return 'Không tìm thấy suất chiếu, phim hoặc phòng của cụm rạp.';
-  if (error.code === 'INVALID_STATUS_TRANSITION') {
+  if (error?.code === 'INVALID_STATUS_TRANSITION') {
     return 'Không thể đổi trạng thái. Kiểm tra giờ chiếu, sơ đồ và bảng giá ghế của phòng.';
   }
-  return error.message;
+  return apiErrorMessage(error, 'Không thể lưu suất chiếu.');
 }
