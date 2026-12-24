@@ -130,7 +130,7 @@ export function createBookingService(
   const receipts = createBookingRepository(db);
   return {
     async hold(showtimeId: string, owner: Owner, seatIds: string[]) {
-      return db.transaction(async (trx) => {
+      const held = await db.transaction(async (trx) => {
         const showtime = await lockShowtime(trx, showtimeId);
         requireOnSale(showtime);
         await expireShowtimeBookings(trx, showtimeId, showtime.now);
@@ -181,6 +181,9 @@ export function createBookingService(
         );
         return { seatIds, expiresAt: expiresAt.toISOString() };
       });
+      // Wake Payment after commit. Its availability must never block a seat hold.
+      void coordinator?.warmup().catch(() => undefined);
+      return held;
     },
 
     async release(showtimeId: string, owner: Owner) {

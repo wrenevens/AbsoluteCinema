@@ -35,6 +35,7 @@ const owner = { userId: null, sessionHash: 'a'.repeat(64) },
 let coordinator: ReturnType<typeof createPaymentCoordinator>,
   service: ReturnType<typeof createBookingService>,
   state: BankPayment | undefined;
+let bankClient: BankPaymentClient;
 let captureOnCancel = false,
   refundComplete = false;
 const assertOutsideTransaction = () => expect(db.client.pool.numUsed()).toBe(0);
@@ -95,6 +96,9 @@ beforeEach(async () => {
   captureOnCancel = false;
   refundComplete = false;
   const client: BankPaymentClient = {
+    warmup: vi.fn(async () => {
+      throw new Error('Payment is starting');
+    }),
     async create(input) {
       assertOutsideTransaction();
       state ??= {
@@ -138,6 +142,7 @@ beforeEach(async () => {
       };
     },
   };
+  bankClient = client;
   coordinator = createPaymentCoordinator(db, client);
   service = createBookingService(db, undefined, coordinator);
 });
@@ -160,6 +165,37 @@ async function booking(identity = owner, seatId = seats[0]) {
 }
 
 describe('Core payment coordination with production SQL', () => {
+  it('recovers a lost checkout response with the original payment key', async () => {
+    const id = await booking();
+    const create = bankClient.create;
+    const calls = vi.spyOn(bankClient, 'create').mockImplementationOnce(async (input, key) => {
+      await create(input, key);
+      throw new Error('Timeout after creation');
+    });
+    await service.pay(id, owner);
+    const original = state!.id;
+    await db('core.booking_payments')
+      .where({ booking_id: id })
+      .update({ next_attempt_at: db.fn.now() });
+    await coordinator.process();
+    expect(calls).toHaveBeenCalledTimes(2);
+    expect(calls.mock.calls[1]).toEqual(calls.mock.calls[0]);
+    expect(state!.id).toBe(original);
+    await expect(service.get(id, owner)).resolves.toMatchObject({
+      paymentStatus: 'pending',
+      payment: { qr: { bankUrl: 'http://bank/?pay=test' } },
+    });
+  });
+
+  it('keeps the hold when warmup fails and only creates a QR on payment', async () => {
+    const id = await booking();
+    expect(coordinator.warmup).toHaveBeenCalledOnce();
+    expect(state).toBeUndefined();
+    await expect(service.pay(id, owner)).resolves.toMatchObject({
+      payment: { qr: { bankUrl: 'http://bank/?pay=test' } },
+    });
+  });
+
   it('allows ten minutes after checkout, then rejects payment and makes the seat available', async () => {
     const id = await booking();
     const row = await db('core.bookings').where({ id }).first('created_at', 'hold_expires_at');
