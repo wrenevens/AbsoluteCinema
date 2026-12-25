@@ -37,7 +37,12 @@ function fixture() {
     { format: '2D', seat_type: 'vip', price: 60_000 },
     { format: '3D', seat_type: 'regular', price: 80_000 },
   ];
-  const select = vi.fn(() => ({ orderBy: async () => rows }));
+  const select = vi.fn(() => ({
+    orderBy: async () => rows,
+    where: ({ format, seat_type }: { format: string; seat_type: string }) => ({
+      first: async () => rows.find((row) => row.format === format && row.seat_type === seat_type),
+    }),
+  }));
   const db = vi.fn(() => ({ select }));
   const app = express();
   app.use(express.json());
@@ -147,7 +152,7 @@ describe('customer chat', () => {
     expect(db).not.toHaveBeenCalled();
   });
 
-  it('sends separate system and conversation roles and returns only searched, paginated public data', async () => {
+  it('looks up requested details and retries the answer without repeating catalog calls', async () => {
     const { app, db, active } = fixture();
     const fetch = vi
       .fn()
@@ -163,7 +168,7 @@ describe('customer chat', () => {
                   name: 'search_catalog',
                   arguments: JSON.stringify({
                     resource: 'seat_prices',
-                    search: '2D',
+                    format: '2D',
                     limit: 1,
                     page: 2,
                   }),
@@ -174,7 +179,34 @@ describe('customer chat', () => {
           'tool_calls',
         ),
       )
-      .mockResolvedValueOnce(completion({ content: 'Ghế VIP 2D giá 60.000 đồng.' }, 'stop'));
+      .mockResolvedValueOnce(
+        completion(
+          {
+            content: null,
+            tool_calls: [
+              {
+                id: 'call_price_details',
+                type: 'function',
+                function: {
+                  name: 'get_catalog_details',
+                  arguments: JSON.stringify({
+                    resource: 'seat_prices',
+                    ids: ['2D:vip'],
+                    fields: ['price'],
+                  }),
+                },
+              },
+            ],
+          },
+          'tool_calls',
+        ),
+      )
+      .mockRejectedValueOnce(new TypeError('temporary network error'))
+      .mockResolvedValueOnce(new Response(null, { status: 503 }))
+      .mockResolvedValueOnce(completion({ content: ' ' }, 'stop'))
+      .mockResolvedValueOnce(
+        completion({ content: 'Ghế VIP 2D giá 60.000 đồng.', tool_calls: null }, 'stop'),
+      );
     vi.stubGlobal('fetch', fetch);
     const response = await request(app)
       .post('/api/v1/chat/messages')
@@ -191,27 +223,141 @@ describe('customer chat', () => {
     ]);
     const second = JSON.parse(fetch.mock.calls[1][1].body);
     expect(JSON.parse(second.messages.at(-1).content)).toEqual({
-      items: [{ format: '2D', seatType: 'vip', price: 60_000, currency: 'VND' }],
+      items: [{ id: '2D:vip' }],
       pagination: { page: 2, limit: 1, totalItems: 2, totalPages: 2 },
     });
-    expect(db).toHaveBeenCalledExactlyOnceWith('core.seat_prices');
-    expect(active).toHaveBeenCalledTimes(3);
+    const third = JSON.parse(fetch.mock.calls[2][1].body);
+    expect(JSON.parse(third.messages.at(-1).content)).toEqual({
+      items: [{ id: '2D:vip', price: 60_000 }],
+    });
+    expect(fetch).toHaveBeenCalledTimes(6);
+    expect(fetch.mock.calls.slice(2).map(([, request]) => request.body)).toEqual(
+      Array.from({ length: 4 }, () => fetch.mock.calls[2][1].body),
+    );
+    expect(db).toHaveBeenCalledTimes(2);
+    expect(db).toHaveBeenNthCalledWith(1, 'core.seat_prices');
+    expect(db).toHaveBeenNthCalledWith(2, 'core.seat_prices');
+    expect(active).toHaveBeenCalledTimes(4);
     const { history, messages } = response.body.data;
     expect(openHistory(key, user, history)).toEqual(messages);
     expect(messages).toHaveLength(4);
+    expect(messages.at(-1)).toEqual({
+      role: 'assistant',
+      content: 'Ghế VIP 2D giá 60.000 đồng.',
+    });
   });
 
-  it('maps provider failures to a business code in a successful HTTP response', async () => {
+  it('returns a rate-limit error after three retries', async () => {
     const { app } = fixture();
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue(new Response('provider details', { status: 429 })),
-    );
+    const fetch = vi.fn(async () => new Response('provider details', { status: 429 }));
+    vi.stubGlobal('fetch', fetch);
     const response = await request(app)
       .post('/api/v1/chat/messages')
       .set('Authorization', 'Bearer customer')
       .send({ message: 'Có phim gì?' })
       .expect(200);
+    expect(fetch).toHaveBeenCalledTimes(4);
     expect(response.body.data).toEqual({ status: 'error', error: { code: 'LLM_RATE_LIMITED' } });
+  });
+
+  it.each([
+    { status: 401, headers: new Headers(), code: 'LLM_UNAVAILABLE' },
+    { status: 429, headers: new Headers({ 'Retry-After': '60' }), code: 'LLM_RATE_LIMITED' },
+  ])(
+    'does not retry upstream $status when waiting would not help: $code',
+    async ({ status, headers, code }) => {
+      const { app } = fixture();
+      const fetch = vi.fn(async () => new Response(null, { status, headers }));
+      vi.stubGlobal('fetch', fetch);
+      const response = await request(app)
+        .post('/api/v1/chat/messages')
+        .set('Authorization', 'Bearer customer')
+        .send({ message: 'Có phim gì?' })
+        .expect(200);
+      expect(fetch).toHaveBeenCalledOnce();
+      expect(response.body.data).toEqual({ status: 'error', error: { code } });
+    },
+  );
+
+  it('answers with available data when the requested lookups exceed the remaining budget', async () => {
+    const { app, db } = fixture();
+    const calls = Array.from({ length: 6 }, (_, index) => ({
+      id: `call_${index}`,
+      type: 'function',
+      function: {
+        name: 'search_catalog',
+        arguments: JSON.stringify({ resource: 'seat_prices', format: '2D' }),
+      },
+    }));
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(completion({ tool_calls: calls.slice(0, 4) }, 'tool_calls'))
+      .mockResolvedValueOnce(completion({ tool_calls: calls.slice(4) }, 'tool_calls'))
+      .mockResolvedValueOnce(completion({ content: 'Có hai loại ghế 2D.' }, 'stop'));
+    vi.stubGlobal('fetch', fetch);
+
+    const response = await request(app)
+      .post('/api/v1/chat/messages')
+      .set('Authorization', 'Bearer customer')
+      .send({ message: 'Có những loại ghế 2D nào?' })
+      .expect(200);
+
+    const finalRequest = JSON.parse(fetch.mock.calls[2][1].body);
+    expect(finalRequest.tool_choice).toBe('none');
+    expect(finalRequest.messages.at(-2).tool_calls).toEqual([calls[4]]);
+    expect(finalRequest.messages.at(-1).tool_call_id).toBe(calls[4].id);
+    expect(db).toHaveBeenCalledTimes(5);
+    expect(response.body.data.status).toBe('answered');
+    expect(response.body.data.messages.at(-1).content).toBe('Có hai loại ghế 2D.');
+  });
+
+  it.each([
+    'Tôi sẽ sử dụng search_catalog để lấy dữ liệu.',
+    '🎬 **Câu trả lời nhanh**\n\nBạn muốn xem phim gì?',
+    'Bạn muốn xem phim gì?\n\n**Lưu ý:** Hãy hỏi ngắn gọn.',
+  ])('rewrites extra content before returning or saving an answer: %s', async (draft) => {
+    const { app } = fixture();
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(completion({ content: draft }, 'stop'))
+      .mockResolvedValueOnce(completion({ content: 'Bạn muốn xem phim gì?' }, 'stop'));
+    vi.stubGlobal('fetch', fetch);
+
+    const response = await request(app)
+      .post('/api/v1/chat/messages')
+      .set('Authorization', 'Bearer customer')
+      .send({ message: 'Bạn giúp được gì?' })
+      .expect(200);
+
+    expect(fetch).toHaveBeenCalledTimes(2);
+    const retry = JSON.parse(fetch.mock.calls[1][1].body);
+    expect(retry.tool_choice).toBe('none');
+    expect(retry.messages).toHaveLength(2);
+    const { history, messages } = response.body.data;
+    expect(messages.at(-1)).toEqual({ role: 'assistant', content: 'Bạn muốn xem phim gì?' });
+    expect(openHistory(key, user, history)).toEqual(messages);
+  });
+
+  it('rejects an answer that still exposes internal tools after three retries', async () => {
+    const { app } = fixture();
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(completion({ content: 'Tôi sẽ gọi search_catalog.' }, 'stop'))
+      .mockImplementation(async () =>
+        completion({ content: 'Hàm dùng tham số movieSort.' }, 'stop'),
+      );
+    vi.stubGlobal('fetch', fetch);
+
+    const response = await request(app)
+      .post('/api/v1/chat/messages')
+      .set('Authorization', 'Bearer customer')
+      .send({ message: 'Bạn giúp được gì?' })
+      .expect(200);
+
+    expect(fetch).toHaveBeenCalledTimes(4);
+    expect(response.body.data).toEqual({
+      status: 'error',
+      error: { code: 'LLM_INVALID_RESPONSE' },
+    });
   });
 });

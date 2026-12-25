@@ -18,7 +18,7 @@ const messagesByCode: Partial<Record<string, string>> = {
   LLM_RATE_LIMITED: 'Trợ lý đang quá tải. Vui lòng thử lại sau.',
   LLM_TIMEOUT: 'Trợ lý mất quá nhiều thời gian để trả lời. Vui lòng thử lại.',
   LLM_CONTEXT_LIMIT: 'Câu hỏi hoặc dữ liệu tra cứu quá dài. Hãy thử hỏi cụ thể hơn.',
-  LLM_TOOL_LIMIT: 'Câu hỏi cần quá nhiều lượt tra cứu. Hãy chia thành các câu hỏi nhỏ hơn.',
+  LLM_TOOL_LIMIT: 'Hãy thử chia câu hỏi thành các câu hỏi nhỏ hơn.',
   RATE_LIMIT_EXCEEDED: 'Bạn đã gửi quá nhiều câu hỏi. Vui lòng thử lại sau ít phút.',
   FORBIDDEN: 'Tài khoản của bạn không có quyền dùng trợ lý.',
   VALIDATION_ERROR: 'Vui lòng kiểm tra độ dài câu hỏi và thử lại.',
@@ -36,7 +36,6 @@ function Conversation({ sessionId }: { sessionId: string }) {
   const [messages, setMessages] = useState<ChatTurn[]>([]);
   const [draft, setDraft] = useState('');
   const [error, setError] = useState('');
-  const [omitted, setOmitted] = useState(0);
   const [restoring, setRestoring] = useState(Boolean(initial));
   const [sending, setSending] = useState(false);
   const [restoreFailed, setRestoreFailed] = useState(false);
@@ -103,7 +102,6 @@ function Conversation({ sessionId }: { sessionId: string }) {
       history.current = result.history;
       saveChatHistory(sessionId, result.history);
       setMessages(result.messages);
-      setOmitted(result.omittedWords);
       setDraft('');
     } catch (cause) {
       if (!isCurrent()) return;
@@ -112,7 +110,6 @@ function Conversation({ sessionId }: { sessionId: string }) {
         history.current = undefined;
         clearChatHistory();
         setMessages([]);
-        setOmitted(0);
       }
       setError(chatError(code));
     } finally {
@@ -160,9 +157,6 @@ function Conversation({ sessionId }: { sessionId: string }) {
           </li>
         ))}
       </ol>
-      {omitted > 0 && (
-        <p className="chat-page__hint">Đã lược {omitted} từ khỏi dữ liệu gửi cho trợ lý.</p>
-      )}
       {error && (
         <p role="alert" className="chat-page__error">
           {error}

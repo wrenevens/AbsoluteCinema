@@ -92,6 +92,29 @@ it('restores only the ciphertext and clears the saved and rendered chat when the
   vi.restoreAllMocks();
 });
 
+it('shows the reply without attaching a context-truncation note', async () => {
+  Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+    configurable: true,
+    value: vi.fn(),
+  });
+  vi.mocked(customerChatApi.send).mockResolvedValue({
+    status: 'answered',
+    history: 'encrypted-history',
+    messages: [
+      { role: 'user', content: 'Giá ghế thường?' },
+      { role: 'assistant', content: 'Ghế thường giá 55.000 đồng.' },
+    ],
+    omittedWords: 12,
+  });
+  openChat();
+  const input = await screen.findByLabelText('Câu hỏi của bạn');
+  fireEvent.change(input, { target: { value: 'Giá ghế thường?' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Gửi câu hỏi' }));
+
+  expect(await screen.findByText('Ghế thường giá 55.000 đồng.')).toBeTruthy();
+  expect(screen.queryByText(/Đã lược 12 từ/)).toBeNull();
+});
+
 it('renders assistant Markdown while keeping user text literal and ignoring unsafe markup', async () => {
   saveChatHistory(sessionId, 'encrypted-history');
   vi.mocked(customerChatApi.restore).mockResolvedValue({

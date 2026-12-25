@@ -40,6 +40,8 @@ async function find(db: Knex, id: string) {
 
 export function createComboRepository(db: Knex) {
   return {
+    findById: (id: string) => find(db, id),
+
     async list(query: ComboQuery) {
       const base = activeCombos(db);
       if (query.search) {
