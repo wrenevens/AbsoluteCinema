@@ -12,6 +12,7 @@ import { FormField } from '@/admin/components/forms/form-field';
 import { FormDialog } from '@/admin/components/forms/form-dialog';
 import { GenrePicker } from '@/admin/components/forms/genre-picker';
 import { ImageFilePicker } from '@/admin/components/forms/image-file-picker';
+import { SuggestionInput } from '@/admin/components/forms/suggestion-input';
 import { Input, Select } from '@/admin/components/ui/input';
 import { Textarea } from '@/admin/components/ui/textarea';
 import { useToast } from '@/admin/components/feedback/toast';
@@ -93,10 +94,18 @@ const configs = {
   branches: {
     path: '/admin/branches',
     label: 'cụm rạp',
-    fields: () => [
+    fields: (_record, { branches }) => [
       { name: 'name', label: 'Tên cụm rạp', required: true, maxLength: 100 },
       { name: 'address', label: 'Địa chỉ', required: true, maxLength: 255 },
-      { name: 'city', label: 'Tỉnh/thành', required: true, maxLength: 100 },
+      {
+        name: 'city',
+        label: 'Tỉnh/thành',
+        required: true,
+        maxLength: 100,
+        suggestions: [...new Set(branches.map(({ city }) => city))].sort((left, right) =>
+          left.localeCompare(right, 'vi'),
+        ),
+      },
       { name: 'phone', label: 'Điện thoại', type: 'tel', maxLength: 20 },
     ],
   },
@@ -131,7 +140,19 @@ const configs = {
 export function AdminFormFields({ fields, record, errors = {}, register, disabled }) {
   const formId = useId();
   return fields.map(
-    ({ label, name, options, multiple, type, initial, wide, imageField, imageLabel, ...attrs }) => {
+    ({
+      label,
+      name,
+      options,
+      suggestions,
+      multiple,
+      type,
+      initial,
+      wide,
+      imageField,
+      imageLabel,
+      ...attrs
+    }) => {
       const id = `${formId}-${name}`;
       if (type === 'file') {
         return (
@@ -183,6 +204,8 @@ export function AdminFormFields({ fields, record, errors = {}, register, disable
                 </option>
               ))}
             </Select>
+          ) : suggestions?.length ? (
+            <SuggestionInput {...inputProps} label={label} suggestions={suggestions} />
           ) : type === 'date' ? (
             <VietnamDateInput {...inputProps} pickerLabel={`Chọn ${label.toLowerCase()}`} />
           ) : type === 'textarea' ? (

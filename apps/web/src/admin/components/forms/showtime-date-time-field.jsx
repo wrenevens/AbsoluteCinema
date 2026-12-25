@@ -14,13 +14,14 @@ export function ShowtimeDateTimeField({ label, pickerLabel, field, error, disabl
 }
 
 function ShowtimeDateTimeInput({ field, pickerLabel, disabled, ...inputProps }) {
-  const date = parseShowtimeDate(field.value.trim().split(/\s+/)[0]);
+  const [date, time = ''] = field.value.trim().split(/\s+/);
 
   return (
     <div className="relative min-w-0">
       <Input
         {...inputProps}
         {...field}
+        onChange={(event) => field.onChange(event.target.value)}
         type="text"
         placeholder="dd/MM/yyyy HH:mm"
         autoComplete="off"
@@ -30,12 +31,12 @@ function ShowtimeDateTimeInput({ field, pickerLabel, disabled, ...inputProps }) 
       />
       <VietnamDatePicker
         label={pickerLabel}
-        date={date}
+        date={parseShowtimeDate(date)}
+        time={time}
         disabled={disabled}
-        onSelect={(value) => {
-          const time = field.value.trim().replace(/^\S+\s*/, '');
-          field.onChange(`${formatShowtimeDate(value)} ${time}`.trimEnd());
-        }}
+        onSelect={(value, selectedTime) =>
+          field.onChange(`${formatShowtimeDate(value)} ${selectedTime}`)
+        }
       />
     </div>
   );

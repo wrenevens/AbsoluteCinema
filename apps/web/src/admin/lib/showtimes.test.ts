@@ -5,6 +5,7 @@ import {
   nextShowtimeStatus,
   parseShowtimeInput,
   showtimeCollection,
+  showtimeEndInput,
   showtimeSaveError,
   toVietnamDateTime,
 } from './showtimes';
@@ -29,6 +30,10 @@ describe('admin showtime helpers', () => {
 
   it('does not treat an AM/PM suffix as a 24-hour value', () => {
     expect(parseShowtimeInput('22/12/2026 11:10 PM')).toBe('');
+  });
+
+  it('adds the movie runtime across midnight in Vietnam', () => {
+    expect(showtimeEndInput('2026-12-31T23:10', 105)).toBe('01/01/2027 00:55');
   });
 
   it.each([

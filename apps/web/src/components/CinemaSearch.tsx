@@ -1,19 +1,10 @@
 import { X } from 'lucide-react';
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { useId, useRef, useState, type KeyboardEvent } from 'react';
 import type { Cinema } from '../features/booking/venues';
 import '../styles/cinema-venue-search.css';
+import { SuggestionList, suggestionSearchKey, useSuggestionList } from './SearchSuggestions';
 
 const suggestionLimit = 6;
-
-function searchKey(value: string) {
-  return value
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/\p{M}/gu, '')
-    .replaceAll('đ', 'd')
-    .trim()
-    .replace(/\s+/g, ' ');
-}
 
 export function CinemaSearch({
   cinemas,
@@ -25,24 +16,20 @@ export function CinemaSearch({
   onSelect: (id: string) => void;
 }) {
   const inputId = useId();
-  const listId = useId();
   const input = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState<string | null>(null);
-  const [active, setActive] = useState(-1);
   const selectedName = cinemas.find(({ id }) => id === selectedId)?.name ?? '';
-  const term = searchKey(draft ?? '');
+  const term = suggestionSearchKey(draft ?? '');
   const options = term
-    ? cinemas.filter(({ name }) => searchKey(name).includes(term)).slice(0, suggestionLimit)
+    ? cinemas
+        .filter(({ name }) => suggestionSearchKey(name).includes(term))
+        .slice(0, suggestionLimit)
     : [];
-  const activeId = options[active] ? `${listId}-${active}` : undefined;
-
-  useEffect(() => {
-    if (activeId) document.getElementById(activeId)?.scrollIntoView({ block: 'nearest' });
-  }, [activeId]);
+  const suggestions = useSuggestionList(options.length);
 
   function dismiss() {
     setDraft(null);
-    setActive(-1);
+    suggestions.reset();
   }
 
   function choose(id: string) {
@@ -58,13 +45,12 @@ export function CinemaSearch({
     }
     if (event.key === 'Enter' && draft !== null) {
       event.preventDefault();
-      const option = options[active] ?? options[0];
+      const option = options[suggestions.active] ?? options[0];
       if (option) choose(option.id);
     }
     if (options.length && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
       event.preventDefault();
-      const next = event.key === 'ArrowDown' ? active + 1 : active < 0 ? -1 : active - 1;
-      setActive((next + options.length) % options.length);
+      suggestions.move(event.key === 'ArrowDown' ? 1 : -1);
     }
   }
 
@@ -81,19 +67,15 @@ export function CinemaSearch({
           ref={input}
           id={inputId}
           type="text"
-          role="combobox"
+          {...suggestions.inputAttributes}
           placeholder="Tìm tên rạp"
           autoComplete="off"
           enterKeyHint="search"
-          aria-autocomplete="list"
-          aria-expanded={options.length > 0}
-          aria-controls={options.length ? listId : undefined}
-          aria-activedescendant={activeId}
           value={draft ?? selectedName}
           onChange={(event) => {
             const value = event.target.value;
             setDraft(value);
-            setActive(-1);
+            suggestions.reset();
             if (!value && selectedId) onSelect('');
           }}
           onKeyDown={handleKeyDown}
@@ -115,21 +97,20 @@ export function CinemaSearch({
       {term && (
         <div className="cinema-search__suggestions cinema-venue-search__suggestions">
           {options.length ? (
-            <ul id={listId} role="listbox" aria-label="Rạp gợi ý">
-              {options.map(({ id, name, city }, index) => (
-                <li
-                  id={`${listId}-${index}`}
-                  key={id}
-                  role="option"
-                  aria-selected={index === active}
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => choose(id)}
-                >
+            <SuggestionList
+              id={suggestions.id}
+              label="Rạp gợi ý"
+              active={suggestions.active}
+              options={options}
+              optionKey={({ id }) => id}
+              onSelect={({ id }) => choose(id)}
+              renderOption={({ name, city }) => (
+                <>
                   {name}
                   <small>{city}</small>
-                </li>
-              ))}
-            </ul>
+                </>
+              )}
+            />
           ) : (
             <p role="status">Không tìm thấy rạp.</p>
           )}

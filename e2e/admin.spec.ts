@@ -248,14 +248,30 @@ test('admin configures a cinema, auditorium layout, catalog, price, combo and sc
   await calendar
     .getByRole('button', { name: `${day}, tháng ${month}, năm ${year}`, exact: true })
     .click();
+  const startTime = page.getByRole('dialog', { name: 'Chọn giờ và phút' });
+  await startTime
+    .getByRole('listbox', { name: 'Giờ', exact: true })
+    .getByRole('option', { name: '23', exact: true })
+    .click();
+  await startTime
+    .getByRole('listbox', { name: 'Phút', exact: true })
+    .getByRole('option', { name: '10', exact: true })
+    .click();
+  await startTime.getByRole('button', { name: 'Xác nhận giờ' }).click();
   await expect(startsAt).toHaveValue(vietnamShowtimeInput(screeningStart + 86_400_000));
   await page.getByRole('combobox', { name: /^Phòng chiếu/ }).selectOption({ label: room });
   await page.getByRole('combobox', { name: /^Phim/ }).selectOption({ label: movie });
   const endsAt = page.getByLabel('Kết thúc (giờ Việt Nam)');
+  await expect(endsAt).toHaveValue(
+    vietnamShowtimeInput(screeningStart + 86_400_000 + 105 * 60_000),
+  );
   await startsAt.fill('22/12/2026 23:10');
+  await expect(endsAt).toHaveValue('23/12/2026 00:55');
   await endsAt.fill('22/12/2026 12:10');
   await save(page).click();
   await expect(endsAt).toHaveAccessibleDescription('Giờ kết thúc phải sau giờ bắt đầu.');
+  await startsAt.fill('22/12/2026 23:15');
+  await expect(endsAt).toHaveValue('23/12/2026 01:00');
   await startsAt.fill('31/02/2027 23:10');
   await save(page).click();
   await expect(startsAt).toHaveAccessibleDescription(
@@ -263,6 +279,13 @@ test('admin configures a cinema, auditorium layout, catalog, price, combo and sc
   );
   await schedule(page, screeningStart);
   await expect(page.getByRole('heading', { name: movie, exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'Chỉnh sửa', exact: true }).click();
+  await expect(endsAt).toHaveValue(vietnamShowtimeInput(screeningStart + 3 * 3_600_000));
+  const editedStart = screeningStart + 5 * 60_000;
+  await startsAt.fill(vietnamShowtimeInput(editedStart));
+  await expect(endsAt).toHaveValue(vietnamShowtimeInput(editedStart + 105 * 60_000));
+  await save(page).click();
+  await expect(page).toHaveURL(/\/admin\/showtimes\/[\da-f-]+\?cinema=/);
   await changeShowtimeStatus(page, 'Đã lên lịch');
   await changeShowtimeStatus(page, 'Đang mở bán');
 });
