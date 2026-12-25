@@ -15,6 +15,17 @@ export async function createBankPaymentClient(options: {
   const signingKey = await importJWK(options.privateJwk, 'EdDSA');
   let clockOffsetMs = 0;
   const trustedHttps = new URL(options.url).protocol === 'https:';
+  let nextWarmup = 0;
+  async function warmup() {
+    // A sleeping Payment instance can take longer to start than a signed request lasts.
+    if (Date.now() < nextWarmup) return;
+    nextWarmup = Date.now() + 60_000;
+    const response = await (options.fetcher ?? fetch)(new URL('/health', options.url), {
+      redirect: 'error',
+      signal: AbortSignal.timeout(45_000),
+    });
+    await response.body?.cancel();
+  }
   async function call<T>(
     schema: z.ZodType<T>,
     path: string,
@@ -85,6 +96,7 @@ export async function createBankPaymentClient(options: {
     return parsed.data;
   }
   return {
+    warmup,
     create: (
       input: {
         bookingId: string;

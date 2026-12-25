@@ -313,6 +313,7 @@ export function createPaymentCoordinator(db: Knex, client: BankPaymentClient) {
     }
   }
   return {
+    warmup: client.warmup,
     start,
     view,
     apply,
