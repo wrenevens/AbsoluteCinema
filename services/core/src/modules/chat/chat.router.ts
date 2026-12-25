@@ -9,7 +9,7 @@ import type { AuthRepository } from '../auth/auth.repository.js';
 import { hasPermission } from '../auth/permissions.js';
 import { createChatCatalog, type AuthorizeChat } from './chat-catalog.js';
 import { openHistory, sealHistory } from './chat-history.js';
-import { answerChat, type ChatProvider } from './chat-provider.js';
+import { answerChat, CHAT_DEADLINE_MS, type ChatProvider } from './chat-provider.js';
 import { chatHistoryBody, chatMessageBody } from './chat.schemas.js';
 
 export type ChatConfig = { historyKey: Buffer | null; provider: ChatProvider | null };
@@ -79,7 +79,7 @@ export function createChatRouter(
     res.once('close', abort);
     pending.add(session.id);
     try {
-      const signal = AbortSignal.any([disconnect.signal, AbortSignal.timeout(25_000)]);
+      const signal = AbortSignal.any([disconnect.signal, AbortSignal.timeout(CHAT_DEADLINE_MS)]);
       const outcome = await answerChat(provider, catalog, req.user, previous, message, signal);
       if (disconnect.signal.aborted) return;
       await authorizeSession(req.user);

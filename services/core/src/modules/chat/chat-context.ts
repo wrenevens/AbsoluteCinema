@@ -1,7 +1,6 @@
 import type { ChatTurn } from './chat.schemas.js';
 
 const HISTORY_BUDGET = 3500;
-const TOOL_BUDGET = 1450;
 
 function wordCount(text: string) {
   return text.match(/\S+/gu)?.length ?? 0;
@@ -48,32 +47,33 @@ export function historyContext(history: ChatTurn[]) {
   };
 }
 
-export function catalogContext<T extends Record<string, unknown>>(
-  items: T[],
-  pagination: { page: number; limit: number; totalItems: number; totalPages: number },
+const textBudgets: Record<string, number> = {
+  title: 170,
+  name: 170,
+  movieTitle: 135,
+  cinemaName: 135,
+  address: 240,
+  actors: 200,
+  description: 400,
+};
+
+export function catalogContext(
+  items: Record<string, unknown>[],
+  metadata: Record<string, unknown>,
 ) {
   let omittedWords = 0;
-  const rows = items.map((item) => {
-    if (typeof item.description !== 'string') return item;
-    const trimmed = trimContextText(item.description, 180);
-    omittedWords += trimmed.omittedWords;
-    return { ...item, description: trimmed.content };
-  });
-  function result(visible: T[], skipRows: boolean) {
-    return JSON.stringify({
-      pagination,
-      items: visible,
-      ...(omittedWords > 0 && {
-        note: `Context truncated. Omitted ${omittedWords} words from this page.${skipRows ? ' Retry with a smaller limit for omitted rows.' : ''}`,
+  const rows = items.map((item) =>
+    Object.fromEntries(
+      Object.entries(item).map(([key, value]) => {
+        if (typeof value !== 'string' || key === 'id') return [key, value];
+        const trimmed = trimContextText(value, textBudgets[key] ?? 150);
+        omittedWords += trimmed.omittedWords;
+        return [key, trimmed.omittedWords ? `${trimmed.content}…` : trimmed.content];
       }),
-    });
-  }
-  let length = rows.length;
-  let content = result(rows, false);
-  while (Buffer.byteLength(JSON.stringify(content)) > TOOL_BUDGET && length > 0) {
-    length -= 1;
-    omittedWords += wordCount(Object.values(rows[length]).join(' '));
-    content = result(rows.slice(0, length), true);
-  }
-  return { content, omittedWords };
+    ),
+  );
+  return {
+    content: JSON.stringify({ items: rows, ...metadata }),
+    omittedWords,
+  };
 }

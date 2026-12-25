@@ -63,7 +63,13 @@ function toDto(row: MovieRow): MovieDto {
   };
 }
 
-export function buildMovieListQueries(db: Knex, query: ListMoviesQuery) {
+type ReleaseRange = { from?: string; to?: string };
+
+export function buildMovieListQueries(
+  db: Knex,
+  query: ListMoviesQuery,
+  releaseRange?: ReleaseRange,
+) {
   const filtered = db('core.movies as movie').innerJoin(
     'core.movie_details as details',
     'details.movie_id',
@@ -85,6 +91,8 @@ export function buildMovieListQueries(db: Knex, query: ListMoviesQuery) {
   if (query.ageRating) {
     filtered.where('details.age_rating', query.ageRating);
   }
+  if (releaseRange?.from) filtered.where('details.release_date', '>=', releaseRange.from);
+  if (releaseRange?.to) filtered.where('details.release_date', '<=', releaseRange.to);
   if (
     query.cinemaId ||
     query.city ||
@@ -274,13 +282,16 @@ export function createMovieRepository(db: Knex) {
       return (await db('core.movies').where('id', movieId).delete()) > 0;
     },
 
-    async list(query: ListMoviesQuery): Promise<{ items: MovieDto[]; totalItems: number }> {
+    async list(
+      query: ListMoviesQuery,
+      releaseRange?: ReleaseRange,
+    ): Promise<{ items: MovieDto[]; totalItems: number }> {
       // PostgreSQL text cannot contain a zero byte, so this substring cannot match.
       if (query.search?.includes('\0')) return { items: [], totalItems: 0 };
 
       return db.transaction(
         async (trx) => {
-          const { count, items } = buildMovieListQueries(trx, query);
+          const { count, items } = buildMovieListQueries(trx, query, releaseRange);
           const countRow = await count;
           const totalItems = Number(countRow?.count ?? 0);
           if (query.page > Math.ceil(totalItems / query.limit)) {

@@ -18,6 +18,12 @@ export function fromVietnamDateTime(value) {
   return new Date(`${value}+07:00`).toISOString();
 }
 
+export function showtimeEndInput(localStart, duration) {
+  if (!Number.isInteger(duration) || duration <= 0) return '';
+  const end = toVietnamDateTime(Date.parse(fromVietnamDateTime(localStart)) + duration * 60_000);
+  return end.length === 16 ? formatShowtimeInput(end) : '';
+}
+
 export function formatShowtimeDate(date) {
   const [year, month, day] = date.split('-');
   return `${day}/${month}/${year.padStart(4, '0')}`;

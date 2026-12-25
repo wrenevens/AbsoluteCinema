@@ -120,6 +120,12 @@ it('recommends recent high-scoring releases before older movies and upcoming rel
   expect(page.items.map(({ title }) => title)).toEqual(['Old favorite', 'Recent low score']);
   const sorted = await movies.list(listMoviesQuerySchema.parse({ genreId, sortBy: 'score' }));
   expect(sorted.items.map(({ score }) => score)).toEqual([10, 9.9, 8.2, 7.5, 6.4, null]);
+  const released = await movies.list(
+    listMoviesQuerySchema.parse({ genreId, sortBy: 'score', limit: 2 }),
+    { from: recent, to: recent },
+  );
+  expect(released.totalItems).toBe(4);
+  expect(released.items.map(({ title }) => title)).toEqual(['Recent favorite', 'Recent good']);
   const cleared = await movies.update(recommended.items[0].id, { score: null });
   expect(cleared?.score).toBeNull();
 });

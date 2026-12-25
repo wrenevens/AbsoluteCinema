@@ -24,6 +24,7 @@ import {
   nextShowtimeStatus,
   parseShowtimeInput,
   showtimeCollection,
+  showtimeEndInput,
   showtimeSaveError,
   showtimeStatuses,
   toVietnamDateTime,
@@ -346,9 +347,11 @@ function ShowtimeForm({ record, initialCinema }) {
     });
   const {
     control,
+    getValues,
     register,
     resetField,
     setError,
+    setValue,
     handleSubmit,
     formState: { errors, isSubmitting },
   } = useForm({ defaultValues: values, resolver: zodResolver(schedule) });
@@ -372,6 +375,18 @@ function ShowtimeForm({ record, initialCinema }) {
       options: formats.map((value) => [value, value]),
     },
   ];
+
+  function suggestEnd(start, movieId) {
+    const parsed = showtimeFields.shape.startsAt.safeParse(start);
+    const duration = movies.find((movie) => movie.id === movieId)?.duration;
+    const suggested = parsed.success ? showtimeEndInput(parsed.data, duration) : '';
+    if (suggested && suggested !== getValues('endsAt')) {
+      setValue('endsAt', suggested, {
+        shouldDirty: true,
+        shouldValidate: Boolean(errors.endsAt),
+      });
+    }
+  }
 
   async function save(input) {
     if (isSubmitting) return;
@@ -433,7 +448,17 @@ function ShowtimeForm({ record, initialCinema }) {
                 </select>
               </label>
               <AdminFormFields
-                register={register}
+                register={(name) =>
+                  register(
+                    name,
+                    name === 'movieId'
+                      ? {
+                          onChange: (event) =>
+                            suggestEnd(getValues('startsAt'), event.target.value),
+                        }
+                      : undefined,
+                  )
+                }
                 fields={fields}
                 disabled={isSubmitting}
                 errors={Object.fromEntries(fields.map(({ name }) => [name, errors[name]?.message]))}
@@ -445,7 +470,13 @@ function ShowtimeForm({ record, initialCinema }) {
                   <ShowtimeDateTimeField
                     label="Bắt đầu (giờ Việt Nam)"
                     pickerLabel="Chọn ngày bắt đầu"
-                    field={field}
+                    field={{
+                      ...field,
+                      onChange: (value) => {
+                        field.onChange(value);
+                        suggestEnd(value, getValues('movieId'));
+                      },
+                    }}
                     error={fieldState.error?.message}
                     disabled={isSubmitting}
                   />
